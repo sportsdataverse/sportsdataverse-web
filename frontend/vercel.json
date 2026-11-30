@@ -78,6 +78,10 @@
     {
       "source": "/sitemap",
       "destination": "/sitemap.xml"
+    },
+    {
+      "source": "/cheatsheets/cfbplotR-cfb4th-cfbseedR.pdf",
+      "destination": "/cheatsheets/sdvplotR-cfb4th-cfbseedR.pdf"
     }
   ]
 }
