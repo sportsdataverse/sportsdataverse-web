@@ -182,7 +182,11 @@ export default function DelegatedKeysCard() {
             <div className="flex min-w-56 flex-1 flex-col gap-1">
               <Input
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  // a note describes one person; never carry it to another login
+                  setNote("");
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && canIssue) issue();
                 }}
@@ -200,7 +204,11 @@ export default function DelegatedKeysCard() {
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={500}
                 disabled={busy}
-                placeholder="Note: who it's for and why (e.g. Jane Doe, ACME, research)"
+                placeholder={
+                  active.length
+                    ? "Note for the new key (blank keeps the current one)"
+                    : "Note: who it's for and why (e.g. Jane Doe, ACME, research)"
+                }
                 aria-label="Note for the new key"
                 autoComplete="off"
               />
