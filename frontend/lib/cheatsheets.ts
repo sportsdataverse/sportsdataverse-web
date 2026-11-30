@@ -8,7 +8,7 @@
  * plus the PDF. Nothing here touches the database.
  *
  * `covers` lists the packages a sheet documents. It is usually one, but
- * `sdvplotR-cfb4th-cfbseedR.pdf` is a single sheet spanning three packages,
+ * `sdvplotR-cfb4th-cfbseedR.pdf` is a single sheet spanning several packages,
  * which is why the card lookup is a many-to-one map rather than a 1:1 pairing.
  */
 
@@ -142,8 +142,9 @@ export const SHEETS: Cheatsheet[] = [
   {
     file: "sdvplotR-cfb4th-cfbseedR.pdf",
     title: "sdvplotR · cfb4th · cfbseedR",
-    // sdvplotR has its own sheet; this one covers its college football use.
-    covers: ["cfb4th", "cfbseedR"],
+    // sdvplotR keeps its own sheet. cfbplotR is retired; its card points here
+    // for the cfbplotR -> sdvplotR map on page 1.
+    covers: ["cfbplotR", "cfb4th", "cfbseedR"],
     ecosystem: "R",
     pages: 2,
     variants: "light + dark",
