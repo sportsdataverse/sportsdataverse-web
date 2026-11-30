@@ -28,6 +28,7 @@ interface KeyMeta {
   issued_by?: string | null;
   disabled_by?: string | null;
   disabled_at?: string | null;
+  note?: string | null;
 }
 
 /** Mirrors the server's `normalizeLogin` so the form can pre-empt a 422. */
@@ -58,6 +59,7 @@ type Pending =
  */
 export default function DelegatedKeysCard() {
   const [input, setInput] = useState("");
+  const [note, setNote] = useState("");
   const [lookup, setLookup] = useState("");
   const [minted, setMinted] = useState<MintedKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +106,10 @@ export default function DelegatedKeysCard() {
       if (!res.ok) {
         throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`);
       }
-      if (reveal) setMinted(body as MintedKey);
+      if (reveal) {
+        setMinted(body as MintedKey);
+        setNote("");
+      }
       mutate();
       toast.success(ok);
     } catch (err) {
@@ -120,14 +125,14 @@ export default function DelegatedKeysCard() {
   const issue = () =>
     call(
       "/api/platform/keys/for",
-      {},
+      { note },
       { reveal: true, ok: `Issued a read key for ${login}`, fail: "Issue failed" }
     );
 
   const rotate = () =>
     call(
       "/api/platform/keys/for/rotate",
-      {},
+      { note },
       { reveal: true, ok: `Rotated ${login}'s key`, fail: "Rotate failed" }
     );
 
@@ -190,6 +195,14 @@ export default function DelegatedKeysCard() {
               <p className="min-h-4 font-mono text-xs text-muted-foreground">
                 {status()}
               </p>
+              <Input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={500}
+                placeholder="Note: who it's for and why (e.g. Jane Doe, ACME, research)"
+                aria-label="Note for the new key"
+                autoComplete="off"
+              />
             </div>
             {active.length ? (
               <Button
@@ -232,6 +245,7 @@ export default function DelegatedKeysCard() {
                       · {k.scopes.join(",")} · issued {timeAgo(k.created_at)}
                       {k.issued_by ? ` by ${atLogin(k.issued_by)}` : " (self)"}
                     </span>
+                    {k.note ? <span className="font-sans">· {k.note}</span> : null}
                     {k.disabled ? (
                       <span>
                         · revoked

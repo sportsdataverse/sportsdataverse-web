@@ -1,5 +1,5 @@
 import { forward } from "@lib/platform/orch";
-import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
+import { keyNote, keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
 
 /**
  * Rotate someone else's key: every active key they hold is revoked and one
@@ -17,7 +17,12 @@ export async function POST(req: Request) {
   return forward(
     await keysApi("/v1/keys/rotate", {
       method: "POST",
-      body: JSON.stringify({ owner, scopes: ["read"], issued_by: actor }),
+      body: JSON.stringify({
+        owner,
+        scopes: ["read"],
+        issued_by: actor,
+        note: keyNote(body.note),
+      }),
     })
   );
 }
