@@ -8,7 +8,7 @@
  * plus the PDF. Nothing here touches the database.
  *
  * `covers` lists the packages a sheet documents. It is usually one, but
- * `cfbplotR-cfb4th-cfbseedR.pdf` is a single sheet spanning three packages,
+ * `sdvplotR-cfb4th-cfbseedR.pdf` is a single sheet spanning several packages,
  * which is why the card lookup is a many-to-one map rather than a 1:1 pairing.
  */
 
@@ -140,15 +140,17 @@ export const SHEETS: Cheatsheet[] = [
     docs: "https://oddsapiR.sportsdataverse.org",
   },
   {
-    file: "cfbplotR-cfb4th-cfbseedR.pdf",
-    title: "cfbplotR · cfb4th · cfbseedR",
+    file: "sdvplotR-cfb4th-cfbseedR.pdf",
+    title: "sdvplotR · cfb4th · cfbseedR",
+    // sdvplotR keeps its own sheet. cfbplotR is retired; its card points here
+    // for the cfbplotR -> sdvplotR map on page 1.
     covers: ["cfbplotR", "cfb4th", "cfbseedR"],
     ecosystem: "R",
     pages: 2,
     variants: "light + dark",
     blurb:
-      "The college football toolkit sheet: team logos and scales in plots, fourth-down decision modelling, and season simulation with CFP seeding.",
-    docs: "https://cfbplotR.sportsdataverse.org",
+      "The college football toolkit sheet: team logos and scales in plots with sdvplotR (league = \"cfb\"), fourth-down decision modelling, and season simulation with CFP seeding.",
+    docs: "https://cfbseedR.sportsdataverse.org",
   },
   {
     file: "sportyR.pdf",
