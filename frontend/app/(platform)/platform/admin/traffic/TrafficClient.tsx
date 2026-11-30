@@ -20,6 +20,9 @@ type RequestRow = {
   status: number;
   duration_ms: number;
   key_id: string | null;
+  /** From api.api_keys via the Data API; null for an unknown/deleted key. */
+  key_owner?: string | null;
+  key_note?: string | null;
   ip: string | null;
   ua: string | null;
   referrer: string | null;
@@ -98,7 +101,27 @@ const columns = [
     header: "Duration",
     cell: (c) => `${Math.round(c.getValue())} ms`,
   }),
-  columnHelper.accessor("key_id", { header: "Key" }),
+  columnHelper.accessor("key_id", {
+    header: "Key",
+    cell: (c) => {
+      const r = c.row.original;
+      if (!r.key_id) return null;
+      return (
+        <div className="min-w-0">
+          <div className="font-mono text-xs">{r.key_id}</div>
+          {r.key_owner ? (
+            <div
+              className="max-w-56 truncate text-xs text-muted-foreground"
+              title={r.key_note ?? undefined}
+            >
+              {r.key_owner}
+              {r.key_note ? ` · ${r.key_note}` : ""}
+            </div>
+          ) : null}
+        </div>
+      );
+    },
+  }),
   columnHelper.accessor("ip", { header: "IP" }),
 ];
 

@@ -1,4 +1,5 @@
 import { forward } from "@lib/platform/orch";
+import { keyNote } from "@lib/platform/key-note";
 import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
 
 /**
@@ -13,7 +14,8 @@ import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
  * get access.
  *
  * GET  ?login=<login>  -> that person's key metadata (never a secret)
- * POST { login }       -> mint them a read key; 409 upstream if they hold one
+ * POST { login, note? } -> mint them a read key; 409 upstream if they hold one.
+ *                         `note` labels the key (who it is for) on the admin pages.
  *
  * Rotate and revoke live in ./rotate and ./revoke.
  */
@@ -33,7 +35,12 @@ export async function POST(req: Request) {
   return forward(
     await keysApi("/v1/keys/issue", {
       method: "POST",
-      body: JSON.stringify({ owner, scopes: ["read"], issued_by: actor }),
+      body: JSON.stringify({
+        owner,
+        scopes: ["read"],
+        issued_by: actor,
+        note: keyNote(body.note),
+      }),
     })
   );
 }
