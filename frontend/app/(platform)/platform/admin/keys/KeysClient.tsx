@@ -52,7 +52,7 @@ export default function KeysClient() {
               {rows.map((r) => (
                 <tr key={r.key_id} className="border-t border-border">
                   <td className="px-4 py-2 font-mono text-xs">{r.key_id}</td>
-                  <td className="px-4 py-2">
+                  <td className="min-w-64 px-4 py-2">
                     <div className="font-mono text-xs">
                       {r.owner ?? "—"}
                       {r.disabled ? " · revoked" : ""}
