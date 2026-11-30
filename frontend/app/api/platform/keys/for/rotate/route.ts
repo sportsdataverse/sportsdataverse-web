@@ -1,5 +1,6 @@
 import { forward } from "@lib/platform/orch";
-import { keyNote, keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
+import { keyNote } from "@lib/platform/key-note";
+import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
 
 /**
  * Rotate someone else's key: every active key they hold is revoked and one

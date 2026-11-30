@@ -92,9 +92,3 @@ export async function keysApi(path: string, init?: RequestInit): Promise<Respons
     cache: "no-store",
   });
 }
-
-/** The optional free-text label on a delegated key (recipient, purpose).
- *  Trimmed and capped at the Data API's 500 chars; anything else is dropped. */
-export function keyNote(raw: unknown): string | undefined {
-  return typeof raw === "string" ? raw.trim().slice(0, 500) || undefined : undefined;
-}

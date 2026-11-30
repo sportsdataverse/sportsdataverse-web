@@ -54,7 +54,7 @@ export default function KeysClient() {
                   <td className="px-4 py-2 font-mono text-xs">{r.key_id}</td>
                   <td className="px-4 py-2">
                     <div className="font-mono text-xs">
-                      {r.owner ?? "unknown key"}
+                      {r.owner ?? "—"}
                       {r.disabled ? " · revoked" : ""}
                     </div>
                     {r.note || r.issued_by ? (

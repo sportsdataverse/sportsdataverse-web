@@ -199,6 +199,7 @@ export default function DelegatedKeysCard() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={500}
+                disabled={busy}
                 placeholder="Note: who it's for and why (e.g. Jane Doe, ACME, research)"
                 aria-label="Note for the new key"
                 autoComplete="off"
