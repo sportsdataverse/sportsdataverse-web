@@ -48,10 +48,10 @@ export const CHECKOUT_TIERS: TierName[] = ["plus", "pro", "team"];
  * free through commercial (sdv-db `DENIED_SCHEMAS` / `DENIED_TABLE_PREFIXES`).
  */
 export const NOT_SOLD = [
-  "Sportsbook odds tables: game lines, player props, and prediction-market prices (the spread and total columns in play-by-play and schedules are included)",
-  "PFF data and anything derived from it",
+  "Sportsbook odds tables: game lines, player props, and prediction-market prices",
+  "PFF data and the aggregates built from it",
   "KenPom data",
-  "stats.nba.com and stats.wnba.com (NBA and WNBA league stats)",
+  "stats.nba.com and stats.wnba.com league stats",
 ];
 
 export const fmtCalls = (n: number) => n.toLocaleString("en-US");

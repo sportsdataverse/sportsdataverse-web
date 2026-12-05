@@ -5,14 +5,15 @@ import { CHECKOUT_TIERS, PRICING_CARDS, TIERS } from '../lib/tiers.ts';
 // The owner's decisions (2026-12-05): $5 / $15 / $50 monthly, Commercial from $250, Team = 3 keys.
 test('the prices and the Team key count are the decided ones', () => {
   assert.deepEqual(PRICING_CARDS.map((n) => [n, TIERS[n].priceUsd]), [['free', 0], ['plus', 5], ['pro', 15], ['team', 50], ['commercial', 250]]);
-  assert.equal(TIERS.commercial.priceFrom, true);
+  assert.deepEqual(Object.entries(TIERS).filter(([, t]) => t.priceFrom).map(([n]) => n), ['commercial']);
   assert.equal(TIERS.team.keys, 3);
   assert.deepEqual(CHECKOUT_TIERS, ['plus', 'pro', 'team']);
 });
 
 // A literal copy of sdv-db python/src/sdv_db/api/tiers.py `TIERS` (main, 2026-12-05):
 // [monthly calls, per minute, max rows, max keys, live, bulk export, redistribution].
-// A change there is a deliberate edit here too.
+// It catches an edit to lib/tiers.ts alone; it can't see a change in sdv-db, so
+// a change there means updating both by hand.
 const SDV_DB: Record<string, [number, number, number | null, number, boolean, boolean, boolean]> = {
   free: [1_000, 30, 1_000, 1, false, false, false],
   academic: [3_000, 30, 1_000, 1, false, false, false],

@@ -24,7 +24,7 @@ function features(t: Tier): string[] {
     `${from}${fmtCalls(t.perMinute)} requests a minute`,
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
     "Historical play-by-play, box scores and models",
-    ...(t.live ? ["Live play-by-play"] : []),
+    ...(t.live ? ["Live play-by-play (college football and NFL)"] : []),
     ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
     ...(t.keys > 1 ? [`${t.keys} API keys on one account`] : []),
     ...(t.redistribution ? ["Licence to redistribute the data in your product"] : []),
@@ -45,14 +45,14 @@ function Action({ t, signup }: { t: Tier; signup: boolean }) {
         <Link href="/signup">Create a free account</Link>
       </Button>
     ) : (
-      <Button variant="outline" className="w-full" disabled>
+      <Button variant="outline" className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
         Sign-up opens soon
       </Button>
     );
   }
   // ponytail: checkout lands with the Stripe lane (L5); until then the buttons say so
   return (
-    <Button className="w-full" disabled>
+    <Button className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
       Checkout coming soon
     </Button>
   );
@@ -64,7 +64,7 @@ export default function PricingPage() {
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
         The packages and the open data releases stay free. These plans are for the hosted Data API. Plus, Pro and Team
-        are billed monthly and can be cancelled any time; checkout opens soon.
+        are billed monthly; checkout opens soon.
       </PageHeader>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -88,7 +88,7 @@ export default function PricingPage() {
               </ul>
               {t.name === "free" ? (
                 <p className="mt-4 text-xs text-muted-foreground">
-                  A .edu or .ac.uk address gets Academic: {fmtCalls(TIERS.academic.monthlyCalls)} calls a month, free.
+                  Sign up with a .edu or .ac.uk email for Academic: {fmtCalls(TIERS.academic.monthlyCalls)} calls a month, free.
                 </p>
               ) : null}
               <div className="mt-5">
