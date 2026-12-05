@@ -1,0 +1,115 @@
+/**
+ * `/account`'s calls to sdv-db for the signed-in owner, through the site proxy
+ * (sdv-db#315): usage (`GET /v1/me/usage`), keys (`GET /v1/me/keys`), a new key
+ * (`POST /v1/me/keys`) and a revoke (`POST /v1/me/keys/{id}/revoke`). No
+ * next-auth import: test/accountKeys.test.ts loads this under node --test.
+ */
+
+/** sdv-db key ids (`sdv_…`); anything else never reaches a URL path. */
+export const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** sdv-db `SelfMintRequest.note` */
+export const MAX_NOTE = 500;
+
+export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null };
+export type Usage = {
+  tier: string;
+  metered: boolean;
+  period: string;
+  used: number;
+  quota: number | null;
+  reset_at: string | null;
+  rate_per_min: number | null;
+  keys: { key_id: string; calls: number }[];
+};
+
+/** One owner-scoped sdv-db call (ownerApi); `create` lets it make a missing account. */
+export type OwnerSend = (
+  method: "GET" | "POST",
+  path: `/v1/me/${string}`,
+  body?: unknown,
+  create?: boolean
+) => Promise<Response>;
+
+/** sdv-db's `detail.error`, when a refusal carries one. */
+async function detailError(res: Response): Promise<unknown> {
+  const out = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
+  return out?.detail?.error;
+}
+
+/** What `/account` shows: the owner's usage and keys, or why it can't. */
+export async function loadAccount(
+  send: OwnerSend
+): Promise<{ usage: Usage; keys: KeyMeta[] } | { problem: "no-plan" | "unavailable" }> {
+  try {
+    // one at a time: only this first call may create the account (ownerApi)
+    const u = await send("GET", "/v1/me/usage", undefined, true);
+    if (!u.ok) return { problem: u.status === 403 && (await detailError(u)) === "no_self_serve_account" ? "no-plan" : "unavailable" };
+    const k = await send("GET", "/v1/me/keys");
+    if (!k.ok) return { problem: "unavailable" };
+    const usage = (await u.json()) as Usage;
+    const keys = ((await k.json()) as { keys: KeyMeta[] }).keys;
+    return { usage, keys };
+  } catch (e) {
+    console.warn(`account load failed: ${(e as Error).message}`);
+    return { problem: "unavailable" };
+  }
+}
+
+export type KeysDeps = {
+  /** `SDV_SIGNUP_ENABLED` */
+  enabled: boolean;
+  owner: () => Promise<string | undefined>;
+  /** A 429 to return, or null. */
+  limited: (owner: string) => Promise<Response | null>;
+  /** never creates an account: issue and revoke need one already */
+  send: (owner: string, method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
+};
+
+const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
+const TRY_LATER = "Keys can't be changed right now. Try again later.";
+
+/**
+ * `POST /api/account/keys` (`{note?}`: a new key, its token shown once) and
+ * `POST /api/account/keys/revoke` (`{key_id}`). Our own text, never sdv-db's.
+ */
+export async function keysPost(req: Request, action: "issue" | "revoke", deps: KeysDeps): Promise<Response> {
+  if (!deps.enabled) return json(404, { ok: false, message: "Not found." });
+  const owner = await deps.owner();
+  if (!owner) return json(401, { ok: false, message: "Sign in to manage keys." });
+  const limited = await deps.limited(owner);
+  if (limited) return limited;
+  const parsed: unknown = await req.json().catch(() => null);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json(400, { ok: false, message: "Bad request." });
+  const raw = parsed as Record<string, unknown>; // each field is type-checked below
+  let res: Response;
+  try {
+    if (action === "issue") {
+      const note = typeof raw.note === "string" ? raw.note.trim() : "";
+      if ([...note].length > MAX_NOTE) return json(422, { ok: false, message: `Keep the label to ${MAX_NOTE} characters.` });
+      res = await deps.send(owner, "POST", "/v1/me/keys", note ? { note } : {});
+    } else {
+      const id = typeof raw.key_id === "string" && KEY_ID.test(raw.key_id) ? raw.key_id : null;
+      if (!id) return json(404, { ok: false, message: "No such key on this account." });
+      res = await deps.send(owner, "POST", `/v1/me/keys/${id}/revoke`);
+    }
+  } catch (e) {
+    console.warn(`account keys ${action} failed: ${(e as Error).message}`);
+    return json(503, { ok: false, message: TRY_LATER });
+  }
+  if (res.ok) {
+    const out = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (action === "revoke") return json(200, { ok: true });
+    if (typeof out?.token !== "string" || typeof out.key_id !== "string") return json(503, { ok: false, message: TRY_LATER });
+    return json(200, { ok: true, key_id: out.key_id, owner: out.owner, token: out.token, note: out.note ?? null });
+  }
+  if (res.status === 409) return json(409, { ok: false, message: "Your plan's keys are all in use. Revoke one first." });
+  if (res.status === 404 && action === "revoke") return json(404, { ok: false, message: "No such key on this account." });
+  if (res.status === 403 && (await detailError(res)) === "no_self_serve_account") {
+    return json(403, { ok: false, message: "This account has no self-serve plan." });
+  }
+  if (res.status === 429) {
+    const wait = res.headers.get("retry-after");
+    return Response.json({ ok: false, message: "Too many changes at once. Try again later." }, { status: 429, headers: wait && /^\d+$/.test(wait) ? { "Retry-After": wait } : {} });
+  }
+  return json(503, { ok: false, message: TRY_LATER });
+}

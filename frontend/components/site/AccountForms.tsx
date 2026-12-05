@@ -85,7 +85,18 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function SignInPanel({ google, callbackUrl, error }: { google: boolean; callbackUrl: string; error: string | null }) {
+export function SignInPanel({
+  google,
+  callbackUrl,
+  githubCallbackUrl = callbackUrl,
+  error,
+}: {
+  google: boolean;
+  callbackUrl: string;
+  /** where a GitHub sign-in goes: members have no /account plan */
+  githubCallbackUrl?: string;
+  error: string | null;
+}) {
   const [busy, setBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState<string | null>(pageError(error));
   const [linkMsg, setLinkMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -126,7 +137,7 @@ export function SignInPanel({ google, callbackUrl, error }: { google: boolean; c
               Google
             </Button>
           ) : null}
-          <Button type="button" variant="outline" className="gap-2" disabled={busy} onClick={() => signIn("github", { callbackUrl })}>
+          <Button type="button" variant="outline" className="gap-2" disabled={busy} onClick={() => signIn("github", { callbackUrl: githubCallbackUrl })}>
             <Github className="size-4" aria-hidden /> GitHub
           </Button>
         </div>
@@ -240,7 +251,7 @@ export function VerifyEmailForm({ token }: { token: string }) {
           onClick={async () => {
             setBusy(true);
             const s = await signIn("password", { email: made.email, password: made.password, redirect: false });
-            fullLoad(s?.ok && !s.error ? "/" : "/signin");
+            fullLoad(s?.ok && !s.error ? "/account" : "/signin");
           }}
         >
           Sign in
@@ -338,7 +349,7 @@ export function MagicLinkConfirm({ token, email }: { token: string; email: strin
           setBusy(true);
           const s = await signIn("magic-link", { token, redirect: false });
           if (s?.ok && !s.error) {
-            fullLoad("/");
+            fullLoad("/account");
             return;
           }
           setBusy(false);

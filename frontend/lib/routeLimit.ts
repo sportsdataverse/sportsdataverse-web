@@ -21,6 +21,10 @@ export const LIMITS = {
   feedback: { limit: 10, windowSec: 3600 },
   /** feedback from one IP, whoever is signed in (loose: a campus shares one NAT) */
   feedbackIp: { limit: 60, windowSec: 3600 },
+  /** /account key issues and revokes by one signed-in owner (sdv-db caps active keys by plan) */
+  accountKeys: { limit: 20, windowSec: 3600 },
+  /** the same, from one IP whoever is signed in */
+  accountKeysIp: { limit: 60, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
   /** a signed-in account opening a checkout or the billing portal */

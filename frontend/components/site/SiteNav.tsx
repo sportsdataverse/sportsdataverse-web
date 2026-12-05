@@ -62,13 +62,21 @@ function ThemeToggle() {
 
 function MemberAction() {
   const { data: session, status } = useSession();
+  const pathname = usePathname();
   if (status === "loading") return null;
   // a customer (Google, email) account: member sign-in means nothing to them
   if (session && session.provider !== "github") {
     return (
-      <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
-        Sign out
-      </Button>
+      <>
+        <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
+          <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined}>
+            Account
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
+          Sign out
+        </Button>
+      </>
     );
   }
   if (session?.isOrgMember) {
@@ -174,7 +182,7 @@ export default function SiteNav() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72 p-6">
+            <SheetContent side="right" className="w-72 overflow-y-auto p-6">
               <SheetTitle className="font-script text-xl text-primary">
                 SportsDataverse
               </SheetTitle>
@@ -205,12 +213,21 @@ export default function SiteNav() {
                   </Link>
                 ))}
                 {session && session.provider !== "github" ? (
-                  <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
-                    className="mt-2 rounded-md border border-border px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-foreground"
-                  >
-                    Sign out
-                  </button>
+                  <>
+                    <Link
+                      href="/account"
+                      aria-current={pathname === "/account" ? "page" : undefined}
+                      className="mt-2 rounded-md px-3 py-2.5 font-display text-lg font-semibold uppercase tracking-wide text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      Account
+                    </Link>
+                    <button
+                      onClick={() => signOut({ callbackUrl: "/" })}
+                      className="mt-2 rounded-md border border-border px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-foreground"
+                    >
+                      Sign out
+                    </button>
+                  </>
                 ) : session?.isOrgMember ? (
                   <Link
                     href="/platform"
