@@ -4,7 +4,9 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Sentry is inert unless SENTRY_DSN is set at build time (see lib/sentryOptions.ts).
 // The DSN is public by design; it is inlined into the client bundle below.
-const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN || "";
+// The one switch. NEXT_PUBLIC_SENTRY_DSN is derived from it below (`env` wins over a
+// NEXT_PUBLIC_ variable of the same name), so unsetting SENTRY_DSN turns Sentry off.
+const SENTRY_DSN = process.env.SENTRY_DSN || "";
 
 /** The DSN's ingest origin (e.g. https://o123.ingest.us.sentry.io), for connect-src. */
 function sentryIngestOrigin(dsn: string): string | null {
