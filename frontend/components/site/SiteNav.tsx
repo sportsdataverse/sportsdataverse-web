@@ -62,13 +62,16 @@ function ThemeToggle() {
 
 function MemberAction() {
   const { data: session, status } = useSession();
+  const pathname = usePathname();
   if (status === "loading") return null;
   // a customer (Google, email) account: member sign-in means nothing to them
   if (session && session.provider !== "github") {
     return (
       <>
         <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
-          <Link href="/account">Account</Link>
+          <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined}>
+            Account
+          </Link>
         </Button>
         <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
           Sign out
@@ -213,6 +216,7 @@ export default function SiteNav() {
                   <>
                     <Link
                       href="/account"
+                      aria-current={pathname === "/account" ? "page" : undefined}
                       className="mt-2 rounded-md px-3 py-2.5 font-display text-lg font-semibold uppercase tracking-wide text-muted-foreground hover:bg-secondary hover:text-foreground"
                     >
                       Account

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import AccountKeys from "@components/site/AccountKeys";
 import { Button } from "@components/ui/button";
+import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadAccount, type KeyMeta, type Usage } from "@lib/accountKeys";
@@ -22,7 +23,9 @@ export default async function AccountPage() {
   if (!owner) redirect("/signin?callbackUrl=%2Faccount");
   const who = session.user?.email ?? session.login ?? owner;
   // the first visit of a Google or email-link customer makes their account (free or academic)
-  const got = await loadAccount((method, path, body) => ownerApi({ method, path, owner, body, createAccount: true }));
+  const got = await loadAccount((method, path, body) =>
+    ownerApi({ method, path, owner, body, createAccount: path === "/v1/me/usage" })
+  );
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">
@@ -34,11 +37,24 @@ export default async function AccountPage() {
         <p role="alert" className="mt-8 text-sm">
           {got.problem === "no-plan" ? (
             <>
-              This account has no self-serve plan. Maintainers manage their keys on the{" "}
-              <Link className="underline" href="/platform">
-                platform
-              </Link>
-              .
+              This account has no self-serve plan.{" "}
+              {session.isOrgMember ? (
+                <>
+                  Members manage their keys on the{" "}
+                  <Link className="underline" href="/platform">
+                    platform
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  If that looks wrong, write to{" "}
+                  <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+                    {CONTACT_EMAIL}
+                  </a>
+                  .
+                </>
+              )}
             </>
           ) : (
             "Your account can't be loaded right now. Try again later."
@@ -76,6 +92,7 @@ function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}
+              aria-valuetext={`${fmtCalls(u.used)} of ${fmtCalls(u.quota)} calls`}
               className="h-2 overflow-hidden rounded-full bg-muted"
             >
               <div className={`h-full ${pct >= 90 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} />
@@ -88,7 +105,9 @@ function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
       </section>
 
       <AccountKeys
-        initial={keys.filter((k) => !k.disabled).map((k) => ({ ...k, calls: calls[k.key_id] ?? 0 }))}
+        initial={keys
+          .filter((k) => !k.disabled)
+          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, calls: calls[k.key_id] ?? 0 }))}
         allowed={tier?.keys ?? 1}
       />
 

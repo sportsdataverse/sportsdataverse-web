@@ -20,16 +20,16 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; message
 export default function AccountKeys({ initial, allowed }: { initial: Row[]; allowed: number }) {
   const [rows, setRows] = useState(initial);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"issue" | "revoke" | null>(null);
   const [minted, setMinted] = useState<MintedKey | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function issue(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setBusy("issue");
     setError(null);
     const out = await post("/api/account/keys", { note });
-    setBusy(false);
+    setBusy(null);
     if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
       return;
@@ -41,13 +41,17 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
 
   async function revoke(id: string) {
     if (!window.confirm(`Revoke ${id}? Anything using it stops working at once.`)) return;
-    setBusy(true);
+    setBusy("revoke");
     setError(null);
     const out = await post("/api/account/keys/revoke", { key_id: id });
-    setBusy(false);
-    // already gone counts as done
-    if (out.ok || out.message === "No such key on this account.") setRows((r) => r.filter((k) => k.key_id !== id));
-    else setError(out.message ?? "Keys can't be changed right now. Try again later.");
+    setBusy(null);
+    // sdv-db answers 200 for an already-revoked key; a 404 is a key it won't revoke here
+    if (!out.ok) {
+      setError(out.message ?? "Keys can't be changed right now. Try again later.");
+      return;
+    }
+    setRows((r) => r.filter((k) => k.key_id !== id));
+    setMinted((m) => (m?.key_id === id ? null : m));
   }
 
   return (
@@ -72,7 +76,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
                   {fmtCalls(k.calls)} calls this month
                 </p>
               </div>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => revoke(k.key_id)}>
+              <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`Revoke ${k.key_id}`} onClick={() => revoke(k.key_id)}>
                 Revoke
               </Button>
             </li>
@@ -87,8 +91,8 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
           <span className="text-sm font-medium">Label (optional)</span>
           <input className={FIELD} value={note} maxLength={MAX_NOTE} placeholder="laptop" onChange={(e) => setNote(e.target.value)} />
         </label>
-        <Button type="submit" disabled={busy}>
-          {busy ? "Working…" : "New key"}
+        <Button type="submit" disabled={busy !== null}>
+          {busy === "issue" ? "Working…" : "New key"}
         </Button>
       </form>
       {error ? (

@@ -22,6 +22,7 @@ export default async function SignInPage({
         <SignInPanel
           google={Boolean(process.env.GOOGLE_ID && process.env.GOOGLE_SECRET)}
           callbackUrl={callbackUrl ? safeCallback(callbackUrl) : "/account"}
+          githubCallbackUrl={callbackUrl ? safeCallback(callbackUrl) : "/"}
           error={typeof error === "string" ? error : null}
         />
       </div>
