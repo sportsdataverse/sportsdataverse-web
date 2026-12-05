@@ -1,6 +1,6 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
+import { captureClientError } from "@lib/sentryClient";
 import { useEffect } from "react";
 
 /**
@@ -16,7 +16,7 @@ export default function RootLayoutError({
 }) {
   useEffect(() => {
     // server-side errors (with a digest) were captured by onRequestError
-    if (!error.digest) Sentry.captureException(error);
+    if (!error.digest) captureClientError(error);
   }, [error]);
 
   return (

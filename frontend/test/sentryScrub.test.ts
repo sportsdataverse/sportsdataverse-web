@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILTERED, scrubEvent, scrubString } from '../lib/sentryScrub.ts';
+import { FILTERED, scrubEvent, scrubSpan, scrubString } from '../lib/sentryScrub.ts';
 
 test('emails are filtered out of free text', () => {
   assert.equal(scrubString('no member for jane.doe+x@example.co.uk here'), `no member for ${FILTERED} here`);
@@ -97,15 +97,38 @@ test('stack-frame locations keep their paths; structural ids survive', () => {
   assert.equal(out.request.query_string, undefined);
 });
 
-test('transaction spans and breadcrumb data URLs are scrubbed', () => {
-  const out = scrubEvent({
-    type: 'transaction',
-    spans: [{ description: 'GET /api/q?api_key=k1', data: { 'http.query': '?token=t1' } }],
-    breadcrumbs: [{ category: 'fetch', data: { url: 'https://x.org/cb?code=c1', method: 'GET' } }],
+test('streamed spans: name and attributes are scrubbed, ids kept', () => {
+  const span = {
+    trace_id: 't', span_id: 's', name: 'GET /api/join/confirm?t=signed.tok&x=1', start_timestamp: 1, status: 'ok' as const, is_segment: true,
+    attributes: { 'url.full': 'https://x.org/cb?code=c1', 'user.email': 'a@b.io', 'http.request.header.x-vercel-ip-city': 'Boston', 'http.route': '/api/x' },
+  };
+  const out = scrubSpan(span);
+  assert.equal(out.span_id, 's');
+  assert.equal(out.name, `GET /api/join/confirm?t=${FILTERED}&x=1`);
+  assert.deepEqual(out.attributes, {
+    'url.full': `https://x.org/cb?code=${FILTERED}`,
+    'user.email': FILTERED,
+    'http.request.header.x-vercel-ip-city': FILTERED,
+    'http.route': '/api/x',
   });
-  assert.equal(out.spans[0].description, `GET /api/q?api_key=${FILTERED}`);
-  assert.equal(out.spans[0].data['http.query'], `?token=${FILTERED}`);
+});
+
+test('breadcrumb data URLs and Vercel geo headers are scrubbed', () => {
+  const out = scrubEvent({
+    breadcrumbs: [{ category: 'fetch', data: { url: 'https://x.org/cb?code=c1', method: 'GET' } }],
+    request: { headers: { 'x-vercel-ip-latitude': '42.3', 'x-vercel-proxied-for': '1.2.3.4', 'user-agent': 'UA' } },
+  });
   assert.deepEqual(out.breadcrumbs[0].data, { url: `https://x.org/cb?code=${FILTERED}`, method: 'GET' });
+  assert.deepEqual(out.request.headers, { 'x-vercel-ip-latitude': FILTERED, 'x-vercel-proxied-for': FILTERED, 'user-agent': 'UA' });
+});
+
+test('a frameless error whose filename is the page URL loses its query and fragment', () => {
+  const out = scrubEvent({
+    exception: { values: [{ stacktrace: { frames: [{ filename: 'https://www.sportsdataverse.org/platform/admin/community?q=jane@x.io#access_token=abc' }] } }] },
+    extra: { module: 'sent for a@b.io' },
+  });
+  assert.equal(out.exception.values[0].stacktrace.frames[0].filename, 'https://www.sportsdataverse.org/platform/admin/community');
+  assert.equal(out.extra.module, `sent for ${FILTERED}`); // pass-through applies only inside frames
 });
 
 test('an object referenced twice is scrubbed both times, not cut as a cycle', () => {
@@ -120,6 +143,20 @@ test('oversized strings are truncated, and a long run with no @ scans quickly', 
   const out = scrubString(big);
   assert.ok(performance.now() - t0 < 500);
   assert.ok(out.length < 10_100 && out.endsWith('…[truncated]'));
+});
+
+test('truncation never leaves half a secret behind', () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6ImFsaWNlQGV4LmNvbSJ9.c2lnbmF0dXJlc2lnbmF0dXJl';
+  const s = 'x '.repeat(4_990) + jwt + ' tail';
+  const out = scrubString(s);
+  assert.ok(!out.includes('eyJ'));
+  assert.ok(out.endsWith('…[truncated]'));
+});
+
+test('long keyword runs in a query name scan quickly', () => {
+  const t0 = performance.now();
+  for (let i = 0; i < 20; i++) scrubString('key'.repeat(3_300));
+  assert.ok(performance.now() - t0 < 1_000);
 });
 
 test('cycles do not loop forever', () => {

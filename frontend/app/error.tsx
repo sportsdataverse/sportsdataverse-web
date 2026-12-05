@@ -1,6 +1,6 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
+import { captureClientError } from "@lib/sentryClient";
 import { useEffect } from "react";
 import PageHeader from "@components/site/PageHeader";
 
@@ -14,7 +14,7 @@ export default function RouteError({
   useEffect(() => {
     // A digest means the error came from the server, where onRequestError
     // (instrumentation.ts) already captured it with the real stack.
-    if (!error.digest) Sentry.captureException(error);
+    if (!error.digest) captureClientError(error);
   }, [error]);
 
   return (

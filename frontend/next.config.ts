@@ -93,6 +93,12 @@ export default withSentryConfig(nextConfig, {
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   telemetry: false,
+  // No managed /sentry-tunnel route: on Vercel builds the plugin otherwise writes a
+  // public POST route plus a rewrite. The browser posts to the ingest host instead.
+  tunnelRoute: false,
+  // The client route manifest names routes for traces; keep the /platform tree
+  // (admin pages included) out of the public bundle, and inject nothing without a DSN.
+  routeManifestInjection: SENTRY_DSN ? { exclude: [/^\/platform(\/|$)/] } : false,
   widenClientFileUpload: uploadSourceMaps,
   sourcemaps: {
     disable: !uploadSourceMaps,

@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as Sentry from '@sentry/nextjs';
+import { sentryOptions } from '../lib/sentryOptions.ts';
+
+// End to end through the real SDK (server build): init with the site's options and a
+// transport that keeps every envelope, then check what would have left the process.
+// These are the tests that catch an option the installed SDK version ignores.
+
+process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://k@o1.ingest.us.sentry.io/1';
+const SDV_KEY = 'sdv_' + 'Ab3_-xY9'.repeat(5);
+
+// Request data the SDK filters through dataCollection when it builds an event. (Bodies are
+// governed by httpBodies when the HTTP instrumentation reads them, so a body set by hand here
+// is checked only in the full-options test, where the scrubber drops request.data.)
+const REQUEST_LEAKS = ['SECRETQ', 'cookie-value', 'Boston', '8.8.4.4', 'Bearer xyz'];
+
+type Envelope = [unknown, [{ type: string }, unknown][]];
+
+async function capture(overrides: Record<string, unknown>): Promise<{ raw: string; kinds: Set<string> }> {
+  const sent: Envelope[] = [];
+  Sentry.init({
+    ...sentryOptions(),
+    tracesSampleRate: 1,
+    ...overrides,
+    transport: () => ({
+      send: async (envelope: Envelope) => {
+        sent.push(envelope);
+        return {};
+      },
+      flush: async () => true,
+    }),
+  });
+  Sentry.withIsolationScope((scope) => {
+    scope.setUser({ id: '1', email: 'u@v.io', ip_address: '9.9.9.9' });
+    scope.setSDKProcessingMetadata({
+      normalizedRequest: {
+        url: 'https://www.sportsdataverse.org/api/join/confirm?t=SECRETQ',
+        method: 'POST',
+        query_string: 't=SECRETQ',
+        headers: {
+          cookie: 'session=cookie-value',
+          authorization: 'Bearer xyz12345678',
+          'x-vercel-ip-city': 'Boston',
+          'x-forwarded-for': '8.8.4.4',
+          'user-agent': 'UA',
+        },
+        cookies: { session: 'cookie-value' },
+        data: '{"email":"body@c.io"}',
+      },
+    });
+    Sentry.startSpan(
+      { name: 'GET /api/auth/callback/github?code=SECRETCODE', attributes: { 'url.full': 'https://x.org/cb?code=SECRETCODE', 'user.email': 'u@v.io' } },
+      () => {
+        Sentry.captureException(new Error(`lookup failed for b@c.io with ${SDV_KEY}`));
+      },
+    );
+  });
+  await Sentry.flush(2_000);
+  await Sentry.close(1_000);
+  const kinds = new Set<string>();
+  for (const envelope of sent) for (const [header] of envelope[1]) kinds.add(header.type);
+  return { raw: JSON.stringify(sent), kinds };
+}
+
+test('dataCollection alone keeps request data out (scrubbing hooks disabled)', async () => {
+  const { raw, kinds } = await capture({ beforeSend: undefined, beforeSendSpan: undefined, integrations: undefined });
+  assert.ok(kinds.has('event'), `an error event was sent (got ${[...kinds].join(',')})`);
+  assert.ok(raw.includes('UA'), 'the allowed user-agent header is kept');
+  for (const leak of REQUEST_LEAKS) assert.ok(!raw.includes(leak), `SDK collected ${leak}`);
+});
+
+test('with the full options nothing personal leaves: errors, spans, envelope headers', async () => {
+  const { raw, kinds } = await capture({});
+  assert.ok(kinds.has('event'), `an error event was sent (got ${[...kinds].join(',')})`);
+  for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'u@v.io', 'b@c.io', '9.9.9.9', SDV_KEY]) {
+    assert.ok(!raw.includes(leak), `envelope leaks ${leak}`);
+  }
+  assert.ok(raw.includes('[Filtered]'), 'the scrubber ran');
+});

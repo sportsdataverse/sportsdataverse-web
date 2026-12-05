@@ -1,10 +1,11 @@
 /**
- * PII scrubbing for every Sentry event this site sends (client, server, edge).
+ * PII scrubbing for every Sentry error and span this site sends.
  *
- * `sendDefaultPii: false` already keeps the SDK from attaching IPs, cookies and
- * request bodies; this is the second layer, for what leaks in through error
- * messages, breadcrumbs, URLs and extra context. It is pure (no Sentry import)
- * so `node --test` can exercise it, and it errs toward over-scrubbing.
+ * `dataCollection` (lib/sentryOptions.ts) already stops the SDK from attaching
+ * IPs, cookies, headers, bodies and query strings; this is the second layer, for
+ * what leaks in through error messages, breadcrumbs, URLs, span names and extra
+ * context. It is pure (no Sentry import) so `node --test` can exercise it, and it
+ * errs toward over-scrubbing.
  */
 
 export const FILTERED = "[Filtered]";
@@ -13,7 +14,7 @@ export const FILTERED = "[Filtered]";
 // against the whole key and its last dot-separated segment, so OpenTelemetry-style
 // span attributes (`http.request.header.authorization`, `user.email`) match too.
 const SENSITIVE_KEY =
-  /^(?:authorization|proxy-authorization|cookie|cookies|set-cookie|x-api-key|api[-_]?key|apikey|x-vercel-oidc-token|[a-z_-]*token|[a-z_-]*secret|password|passwd|email|e-mail|ip_address|ip|client\.address|x-forwarded-for|x-real-ip|forwarded|cf-connecting-ip|x-vercel-forwarded-for)$/i;
+  /^(?:authorization|proxy-authorization|cookie|cookies|set-cookie|x-api-key|api[-_]?key|apikey|x-vercel-oidc-token|[a-z_-]*token|[a-z_-]*secret|password|passwd|email|e-mail|ip_address|ip|client\.address|x-forwarded-for|x-real-ip|forwarded|cf-connecting-ip|x-vercel-forwarded-for|x-vercel-proxied-for|x-vercel-ip-[a-z-]+)$/i;
 
 function isSensitiveKey(key: string): boolean {
   if (SENSITIVE_KEY.test(key)) return true;
@@ -21,21 +22,21 @@ function isSensitiveKey(key: string): boolean {
   return dot >= 0 && SENSITIVE_KEY.test(key.slice(dot + 1));
 }
 
-// Stack-frame location fields: left as-is so source maps and grouping keep working
-// (a path such as `.pnpm/next@16.0.1-canary.abc/` would otherwise read as an email).
-const FRAME_LOCATION_KEY = /^(?:filename|abs_path|module|function)$/;
-
 // Strings longer than this are truncated before scrubbing, which bounds the
 // regex cost on an oversized `extra`/`contexts` blob.
 const MAX_STRING = 10_000;
 
 // [pattern, replacement] pairs applied to every string, in order.
-const STRING_RULES: ReadonlyArray<readonly [RegExp, string]> = [
-  // credentials in a URL: scheme://user:pass@host (e.g. a MongoDB URI)
-  [/([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, `$1${FILTERED}@`],
+const SECRET_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  // credentials in a URL: scheme://user:pass@host (e.g. a MongoDB URI). The lookbehind
+  // starts a scheme only at the start of a run and the runs are bounded, keeping the scan linear.
+  [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/@:]{1,256}:[^\s/@]{1,256}@/gi, `$1${FILTERED}@`],
   // query/fragment parameters that carry secrets or identity (OAuth code/state too),
-  // including the first parameter of a bare query string (`code=…&state=…`)
-  [/((?:^|[?&#])[\w.-]*(?:key|token|secret|password|passwd|code|state|email|signature|sig|session)[\w.-]*=)[^&#\s"'<>]*/gi, `$1${FILTERED}`],
+  // including the first parameter of a bare query string (`code=…&state=…`).
+  // Name runs are bounded so a long word run cannot make the scan quadratic.
+  [/((?:^|[?&#])[\w.-]{0,64}?(?:key|token|secret|password|passwd|code|state|email|signature|sig|session)[\w.-]{0,64}=)[^&#\s"'<>]*/gi, `$1${FILTERED}`],
+  // short parameters that carry a person or a signed token (/api/join/confirm?t=, ?login=, ?q=)
+  [/((?:^|[?&#])(?:t|q|query|search|login|user|username|name|address)=)[^&#\s"'<>]*/gi, `$1${FILTERED}`],
   // Authorization header values
   [/\b(Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${FILTERED}`],
   // SportsDataverse API keys (sdv_ + token_urlsafe(32)) and checkout tokens
@@ -45,21 +46,53 @@ const STRING_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, FILTERED],
   [/\bre_[A-Za-z0-9_]{20,}/g, FILTERED],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, FILTERED],
-  // email addresses, plain or URL-encoded (%40). The lookbehind makes a match start
-  // only at the beginning of a run, which keeps the scan linear.
-  [/(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi, FILTERED],
 ];
 
-export function scrubString(value: string): string {
-  let out = value.length > MAX_STRING ? `${value.slice(0, MAX_STRING)}…[truncated]` : value;
-  for (const [pattern, replacement] of STRING_RULES) out = out.replace(pattern, replacement);
+// email addresses, plain or URL-encoded (%40). The lookbehind makes a match start
+// only at the beginning of a run, which keeps the scan linear.
+const EMAIL_RULE: readonly [RegExp, string] = [/(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi, FILTERED];
+
+function truncate(value: string): string {
+  if (value.length <= MAX_STRING) return value;
+  // Cut back to the last delimiter so no secret is left half-matched (and so unscrubbed).
+  return `${value.slice(0, MAX_STRING).replace(/[^\s"'<>,;&?#=/]*$/, "")}…[truncated]`;
+}
+
+function applyRules(value: string, rules: ReadonlyArray<readonly [RegExp, string]>): string {
+  let out = value;
+  for (const [pattern, replacement] of rules) out = out.replace(pattern, replacement);
   return out;
+}
+
+export function scrubString(value: string): string {
+  return applyRules(applyRules(truncate(value), SECRET_RULES), [EMAIL_RULE]);
+}
+
+/**
+ * A stack-frame file location: query and fragment dropped (the browser SDK uses
+ * `location.href` as the filename of a frameless error), every rule but the email
+ * one applied, so package paths like `.pnpm/next@16.0.1-canary.abc/` survive for
+ * source maps and grouping.
+ */
+function scrubFrameLocation(value: string): string {
+  return applyRules(truncate(value).replace(/[?#].*$/s, ""), SECRET_RULES);
 }
 
 const MAX_DEPTH = 12;
 
+function scrubFrame(frame: Record<string, unknown>, depth: number, ancestors: WeakSet<object>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(frame)) {
+    if (typeof v === "string" && (k === "filename" || k === "abs_path")) out[k] = scrubFrameLocation(v);
+    else if (typeof v === "string" && (k === "module" || k === "function")) out[k] = applyRules(truncate(v), SECRET_RULES);
+    else if (isSensitiveKey(k)) out[k] = FILTERED;
+    else out[k] = scrubValue(v, depth + 1, ancestors);
+  }
+  return out;
+}
+
 /** Returns a scrubbed copy of `value`: sensitive keys dropped, every string rewritten. */
-export function scrubValue<T>(value: T, depth = 0, ancestors: WeakSet<object> = new WeakSet()): T {
+export function scrubValue<T>(value: T, depth = 0, ancestors: WeakSet<object> = new WeakSet(), key = ""): T {
   if (typeof value === "string") return scrubString(value) as T;
   if (value === null || typeof value !== "object") return value;
   // `ancestors` holds only the objects on the current path: a cycle is cut, while
@@ -68,13 +101,14 @@ export function scrubValue<T>(value: T, depth = 0, ancestors: WeakSet<object> = 
   ancestors.add(value);
   let out: unknown;
   if (Array.isArray(value)) {
-    out = value.map((v) => scrubValue(v, depth + 1, ancestors));
+    out =
+      key === "frames"
+        ? value.map((f) => (f && typeof f === "object" && !Array.isArray(f) ? scrubFrame(f as Record<string, unknown>, depth + 1, ancestors) : scrubValue(f, depth + 1, ancestors)))
+        : value.map((v) => scrubValue(v, depth + 1, ancestors));
   } else {
     const obj: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (isSensitiveKey(k)) obj[k] = FILTERED;
-      else if (typeof v === "string" && FRAME_LOCATION_KEY.test(k)) obj[k] = v;
-      else obj[k] = scrubValue(v, depth + 1, ancestors);
+      obj[k] = isSensitiveKey(k) ? FILTERED : scrubValue(v, depth + 1, ancestors, k);
     }
     out = obj;
   }
@@ -82,12 +116,9 @@ export function scrubValue<T>(value: T, depth = 0, ancestors: WeakSet<object> = 
   return out as T;
 }
 
-/**
- * `beforeSend` / `beforeSendTransaction` hook. Structural type so this file
- * needs no Sentry import; the SDK's Event satisfies it.
- */
 type EventShape = { user?: unknown; request?: unknown; sdkProcessingMetadata?: unknown; [key: string]: unknown };
 
+/** `beforeSend` hook. Structural type so this file needs no Sentry import; the SDK's ErrorEvent satisfies it. */
 export function scrubEvent<E extends object>(event: E): E {
   // sdkProcessingMetadata holds live SDK objects (scopes) and is never sent: pass it through untouched.
   const { sdkProcessingMetadata, ...rest } = event as EventShape;
@@ -102,4 +133,17 @@ export function scrubEvent<E extends object>(event: E): E {
     delete request.query_string;
   }
   return scrubbed as E;
+}
+
+/**
+ * `beforeSendSpan` hook (v11 streams spans by default, so `beforeSendTransaction`
+ * never runs). It must return a span, so it rewrites the name and attributes.
+ */
+export function scrubSpan<S extends { name: string; attributes?: unknown; links?: unknown }>(span: S): S {
+  return {
+    ...span,
+    name: scrubString(span.name),
+    attributes: scrubValue(span.attributes),
+    ...(span.links === undefined ? {} : { links: scrubValue(span.links) }),
+  };
 }
