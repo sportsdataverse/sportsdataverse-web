@@ -19,9 +19,10 @@ function sentryIngestOrigin(dsn: string): string | null {
 }
 const SENTRY_ORIGIN = sentryIngestOrigin(SENTRY_DSN);
 
-// ponytail: CSP ships Report-Only (violations go to the browser console, no
-// report endpoint). Enforce it once the preview and prod consoles are clean;
-// a nonce-based script-src needs every page dynamic, so 'unsafe-inline' stays.
+// ponytail: CSP is enforced, with no report endpoint (violations show in the browser
+// console). A new third-party script, iframe or fetch host must be added here first,
+// or the browser blocks it. A nonce-based script-src needs every page dynamic, so
+// 'unsafe-inline' stays.
 const CSP = [
   "default-src 'self'",
   // vercel.live + pusher: the toolbar Vercel injects on preview deployments
@@ -48,7 +49,7 @@ const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
-  { key: "Content-Security-Policy-Report-Only", value: CSP },
+  { key: "Content-Security-Policy", value: CSP },
 ];
 
 const nextConfig: NextConfig = {
