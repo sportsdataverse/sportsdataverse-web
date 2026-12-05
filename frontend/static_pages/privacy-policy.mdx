@@ -1,7 +1,7 @@
 ---
 slug: privacy
 title: Privacy Policy
-date: 2026-09-25
+date: 2026-12-05
 published: true
 author:
   name: Saiem Gilani
@@ -9,7 +9,30 @@ author:
 image: https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-web/main/public/logo/cover.png
 ---
 
-At [sportsdataverse.org](https://sportsdataverse.org), we value your privacy and take it seriously. We collect personal information only when you give it to us on purpose — today that means what you enter in the newsletter sign-up, the join form or the survey — your name, email and where you're based, plus a mailing address if you ask for stickers. Browsing the site does not require an account and we do not collect names or contact details otherwise.
+{/* LEGAL-REVIEW: remove this notice once counsel signs off on the account, API, payment and error-monitoring sections, and confirm each of those services is live when this is published. */}
+> **Draft update.** This version adds sign-in, API keys, payments, feedback and error monitoring, and is waiting on legal review. Some of the services it describes are still being built.
+
+SportsDataverse LLC runs [sportsdataverse.org](https://sportsdataverse.org), its documentation sites and the SportsDataverse API, and is responsible for the personal information this policy describes. We value your privacy and take it seriously. We collect personal information when you give it to us on purpose: what you enter in the newsletter sign-up, the join form, the survey or the contact form (your name, email and where you're based, plus a mailing address if you ask for stickers), and what we need to run an account, an API key or a paid plan. When you use the API we also log each request (see **API keys and usage**). Browsing the site does not require an account, and we do not collect names or contact details otherwise. The open-source packages run on your own computer and send us nothing unless you call the API. {/* LEGAL-REVIEW: confirm SportsDataverse LLC as the controller for the site, the API and the community records. */}
+
+**Sign-in.** You can sign in with GitHub, with Google, with a one-time link sent to your email, or with an email address and password.
+- *GitHub:* we receive your GitHub username and check whether you're a member of the `sportsdataverse` GitHub organization, your role there, and whether you've had a pull request merged in it. We use that to decide what you can see and do on the site. It's kept in your encrypted sign-in cookie, not in a database.
+- *Google:* we receive your name and email address from Google.
+- *Email link:* we send a one-time sign-in link to your email through Resend.
+- *Email and password:* we store your email address and a one-way hash of your password (Argon2id), never the password itself. We email you a link to confirm your address and, if you ask, a link to reset your password; both links work once and expire.
+
+{/* LEGAL-REVIEW: confirm exactly what the Google and email-link sign-ins store once they ship (sdv-web lane). */}
+
+**API keys and usage.** When you create an API key, we show it to you once and store only a one-way hash of it. Each API request is logged with your account, your plan, which of your keys was used, your IP address, your browser or client's user agent and referrer, the address requested, the response status, size and timing. We use these logs to enforce quotas and rate limits, stop abuse, show you your usage and keep the API running. Request logs are deleted after 90 days. We keep longer: monthly call counts per account (for quotas and billing) and daily totals per account and plan (requests, errors, data sent, response times), which hold no IP addresses.
+
+**Payments.** Paid plans are billed through [Stripe](https://stripe.com). You enter your card details with Stripe, and we never see or store your card number. We store your Stripe customer and subscription ids, your plan, the payment status, and a record of each change to your plan.
+
+**Feedback.** If you send us feedback about the API or the site, we store your message, the page you were on and the category you chose, together with your account, the key you used and your plan. A short summary is posted to a channel in our Discord server so we see it quickly: {/* LEGAL-REVIEW: confirm that channel is visible to staff only. */} the first few lines of your message, with email addresses, phone, card and account numbers and anything that looks like a key or token removed, and your account shown only in part. Only SportsDataverse admins can read the full message.
+
+**Saved queries.** If you're a SportsDataverse org member using the members' data platform, the queries you save there are stored with your GitHub username.
+
+**Error monitoring.** We use [Sentry](https://sentry.io) to find and fix errors on the site. When something breaks, Sentry receives a report of the error: what went wrong, the page it happened on, and your browser and operating system. We set Sentry not to collect IP addresses, cookies, request headers, request bodies or query strings, and we remove email addresses, keys, tokens and the ids of people in page addresses from each report before it is sent. {/* LEGAL-REVIEW: confirm Sentry is live and configured this way when this is published (sportsdataverse-web PR 148). */}
+
+**Contact form.** The contact form on our About page sends your first and last name, email, subject and message to our inbox through [EmailJS](https://www.emailjs.com). We use it only to answer you.
 
 **Newsletter.** When you subscribe, we store your email address in our own database and pass it to [Resend](https://resend.com), the service that delivers our email, so we can send you the newsletter. If you subscribed through the join form, we also pass the profile answers you most recently gave us on the join form or the survey — your role, the languages and sports you use, how you found us and how you'd like to hear from us — so we can send you the parts of the newsletter that are relevant to you instead of all of it. We use this for nothing else. To be removed, use the unsubscribe link in any email or write to [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com) and we will delete your record.
 
@@ -25,9 +48,19 @@ You can ask us to delete your record at any time — write to [sportsdataverse@g
 
 **Analytics.** We use [Plausible](https://plausible.io), a cookie-less analytics service, to count page views and clicks on our own links (for example which social or donation link was used, and from where on the page). Plausible does not collect personal data or track you across sites; the counts are not linked to any specific user and are used for internal purposes only. We also keep a visitor count for blog posts in our own database, likewise not linked to anyone.
 
-We do not share any information collected through this website with any third parties other than the email delivery, Discord, and analytics services named above, except as required by law.
+**Who handles data for us.** We don't sell personal data, share it for advertising, or use it to train AI models. These services handle data only to provide their service to us: [Vercel](https://vercel.com) (hosts the site), [Supabase](https://supabase.com) and [MongoDB](https://www.mongodb.com) (site and community records), [DigitalOcean](https://www.digitalocean.com) (the API and its database), [Resend](https://resend.com) (email), [Stripe](https://stripe.com) (payments), [Sentry](https://sentry.io) (error reports), [Plausible](https://plausible.io) (analytics), [Discord](https://discord.com) (invites and feedback summaries), [EmailJS](https://www.emailjs.com) (the contact form), and GitHub and Google (sign-in). Most of them are in the United States. We don't otherwise share what we collect, except when the law requires it, to enforce our [Terms of Use](/terms) or stop fraud or abuse, or to a new owner if SportsDataverse LLC is sold or merged, which must keep honoring this policy. {/* LEGAL-REVIEW: the processor list, international transfers (Data Privacy Framework or standard contractual clauses), and whether a DPA is needed for API customers. */}
 
-We reserve the right to update this Privacy Policy at any time, and will notify you of any changes by posting the updated policy.
+**How long we keep it.** Request logs: 90 days. Account, key and plan records: while your account is open, then deleted within 90 days of closing it, except billing records we must keep for tax law. Community records, feedback and sticker requests: as described above, or until you ask us to delete them. Newsletter: until you unsubscribe. {/* LEGAL-REVIEW: retention periods, including how long billing records are kept and whether feedback needs its own limit. */}
+
+**Your rights.** Write to [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com) to see, correct, export or delete your data, or to close your account. We answer within 30 days, and we'll confirm the request with you by email first. Wherever you live, we give you the rights that privacy laws such as the GDPR, the UK GDPR and U.S. state laws (California and others) provide, and we won't treat you differently for using them. If you're in the EU or the UK, we rely on our contract with you (accounts, keys, payments), our legitimate interests (security, abuse prevention, cookieless traffic counts) and legal obligations (tax records), and you can complain to your data-protection authority. {/* LEGAL-REVIEW: the legal bases, and whether an EU or UK representative is needed. */}
+
+**Cookies.** We set only cookies the site needs to work: your sign-in session, and security cookies set by the sign-in system and our hosting. Our analytics use no cookies, and we use no advertising or cross-site tracking cookies, so there's no cookie banner. If that ever changes, we'll ask first.
+
+**Security.** API keys and passwords are stored only as one-way hashes, connections use TLS, and only the people who run the Services can reach production data. No system is perfectly secure; if a breach affects your data, we'll tell you as the law requires.
+
+**Children.** The site and the API aren't for children under 13, and we don't knowingly collect their data.
+
+We may update this Privacy Policy. We post every change here with a new date, and email account holders about material changes before they take effect.
 
 If you have any questions or concerns about the Privacy Policy, please contact us at [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com).
 

@@ -48,6 +48,12 @@ const GROUPS: {
   },
 ];
 
+const LEGAL = [
+  { href: "/terms", label: "Terms" },
+  { href: "/api-terms", label: "API terms" },
+  { href: "/privacy", label: "Privacy" },
+];
+
 export default function SiteFooter() {
   return (
     <footer className="border-t border-border bg-card">
@@ -106,6 +112,14 @@ export default function SiteFooter() {
         <TrackedLink href={KOFI_URL} event="support_click" platform="kofi" placement="footer-bar" className="transition-colors hover:text-primary">
           Donate
         </TrackedLink>
+        {LEGAL.map((l) => (
+          <span key={l.href}>
+            {" · "}
+            <Link href={l.href} className="transition-colors hover:text-primary">
+              {l.label}
+            </Link>
+          </span>
+        ))}
       </div>
     </footer>
   );
