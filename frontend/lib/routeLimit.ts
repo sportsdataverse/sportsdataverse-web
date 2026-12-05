@@ -11,6 +11,10 @@ export const LIMITS = {
   keysFor: { limit: 30, windowSec: 3600 },
   /** member query passthrough (run, tables, meta) */
   query: { limit: 300, windowSec: 300 },
+  /** magic sign-in links asked for from one IP */
+  magicIp: { limit: 5, windowSec: 3600 },
+  /** magic sign-in links sent to one address, from anywhere */
+  magicTo: { limit: 3, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
 } satisfies Record<string, Omit<RateLimitOpts, "now">>;

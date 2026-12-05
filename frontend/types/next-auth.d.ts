@@ -20,6 +20,10 @@ declare module "next-auth" {
     isContributor?: boolean;
     /** Org role, when a member: "admin" | "member". */
     role?: "admin" | "member" | null;
+    /** Sign-in provider: "github" (members), or "google" / "password" / "magic-link" (customers). */
+    provider?: string;
+    /** The Data API account: `gh:<login>` for GitHub, `email:<address>` for every customer sign-in. */
+    owner?: string;
   }
 }
 
@@ -31,6 +35,10 @@ declare module "next-auth/jwt" {
     role?: "admin" | "member" | null;
     /** GitHub OAuth access token — kept on the JWT only, never on the client session. */
     accessToken?: string;
+    /** Set at sign-in; a token without one predates it and is a GitHub token. */
+    provider?: string;
+    /** `email:<address>` for a customer sign-in; GitHub derives `gh:<login>` in the session callback. */
+    owner?: string;
     /** Epoch ms of the last org-membership re-validation (for TTL refresh). */
     membershipCheckedAt?: number;
   }

@@ -1,0 +1,147 @@
+/**
+ * Server-side client for sdv-db's email + password account routes (`/v1/auth/*`,
+ * sdv-db docs/api-tiers.md "Email + password accounts"). Those routes take no
+ * bearer key; the web app calls them server to server and names the browser in
+ * `X-SDV-Client-IP`, proven by `X-SDV-Proxy-Key: $SDV_API_AUTH_PROXY_KEY`, so
+ * sdv-db throttles per visitor instead of putting every visitor in one bucket.
+ *
+ * No next-auth import: test/accountApi.test.ts loads this under node --test.
+ */
+
+import { normalizeEmail } from "./accountEmail.ts";
+
+const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
+
+/**
+ * Customer accounts (Google, magic link, email + password) are off until the
+ * owner sets `SDV_SIGNUP_ENABLED=1` on Vercel, the web side of sdv-db's
+ * `SDV_API_SIGNUP_ENABLED`. Off, the providers are not registered and every
+ * customer page and route answers 404; GitHub member sign-in is unaffected.
+ */
+export function signupEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.SDV_SIGNUP_ENABLED === "1";
+}
+
+export type AuthCall = {
+  path: "/v1/auth/register" | "/v1/auth/verify-email" | "/v1/auth/login" | "/v1/auth/password-reset" | "/v1/auth/password-reset/confirm";
+  body: Record<string, string>;
+  clientIp: string;
+};
+
+export async function authApi(
+  call: AuthCall,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  const proxyKey = env.SDV_API_AUTH_PROXY_KEY;
+  // Without it sdv-db keys every visitor on this server's IP, so five sign-ups
+  // an hour would lock the whole site out: refuse loudly instead.
+  if (!proxyKey) throw new Error("SDV_API_AUTH_PROXY_KEY is not set");
+  return fetchImpl(new URL(call.path, env.SDV_DATA_API_URL ?? BASE), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-SDV-Proxy-Key": proxyKey,
+      "X-SDV-Client-IP": call.clientIp,
+    },
+    body: JSON.stringify(call.body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+/**
+ * What the browser is told for an sdv-db status. Our own fixed text, never
+ * sdv-db's body, and nothing that depends on whether the address has an
+ * account (sdv-db already answers register and reset alike for every address).
+ */
+export function publicError(status: number): { status: number; message: string } {
+  switch (status) {
+    case 400:
+      return { status: 400, message: "This link is invalid or has expired. Ask for a new one." };
+    case 404:
+      return { status: 404, message: "Accounts are not open yet." };
+    case 422:
+      return { status: 422, message: "Check the email address, or use a password of 12 to 256 characters." };
+    case 429:
+      return { status: 429, message: "Too many attempts. Wait a while and try again." };
+    default:
+      return { status: 503, message: "Email is not available right now. Try again later." };
+  }
+}
+
+/** The one reply register, reset and magic-link requests give for every address. */
+export const SENT_MESSAGE = "If this address can receive mail, a message is on its way to it.";
+
+/** 12 to 256 characters after NFKC, sdv-db's rule (no composition rules). */
+export function passwordProblem(password: unknown): string | null {
+  if (typeof password !== "string") return "Enter a password.";
+  const n = [...password.normalize("NFKC")].length;
+  if (n < 12) return "Use at least 12 characters.";
+  if (n > 256) return "Use at most 256 characters.";
+  return null;
+}
+
+type Field = "email" | "token" | "password";
+
+/**
+ * One `/api/account/*` handler: validate the fields, call sdv-db, answer with
+ * our own text. Off (404) until `SDV_SIGNUP_ENABLED=1`. A 202 from sdv-db is
+ * the same reply for every address; a 200 (a verified address) also returns
+ * the address, so the page can sign the visitor straight in.
+ */
+export async function accountPost(
+  req: Request,
+  path: AuthCall["path"],
+  fields: Field[],
+  clientIp: string,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<Response> {
+  if (!signupEnabled(env)) return Response.json({ ok: false, message: "Not found." }, { status: 404 });
+  const raw = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const body: Record<string, string> = {};
+  for (const f of fields) {
+    const v = raw?.[f];
+    if (f === "email") {
+      const email = normalizeEmail(v);
+      if (!email) return Response.json({ ok: false, message: "Enter a valid email address." }, { status: 422 });
+      body.email = email;
+    } else if (f === "password") {
+      const problem = passwordProblem(v);
+      if (problem) return Response.json({ ok: false, message: problem }, { status: 422 });
+      body.password = v as string;
+    } else {
+      if (typeof v !== "string" || v.length < 10 || v.length > 200) {
+        return Response.json({ ok: false, message: publicError(400).message }, { status: 400 });
+      }
+      body.token = v;
+    }
+  }
+  let res: Response;
+  try {
+    res = await authApi({ path, body, clientIp }, env, fetchImpl);
+  } catch (e) {
+    console.warn(`account ${path} failed: ${(e as Error).message}`);
+    const { status, message } = publicError(503);
+    return Response.json({ ok: false, message }, { status });
+  }
+  if (res.status === 202) return Response.json({ ok: true, message: SENT_MESSAGE }, { status: 202 });
+  if (res.ok) {
+    const out = (await res.json().catch(() => null)) as { email?: unknown } | null;
+    return Response.json({ ok: true, email: typeof out?.email === "string" ? out.email : undefined });
+  }
+  const { status, message } = publicError(res.status);
+  return Response.json({ ok: false, message }, { status, headers: retryAfter(res) });
+}
+
+function retryAfter(res: Response): Record<string, string> {
+  const v = res.headers.get("retry-after");
+  return v && /^\d+$/.test(v) ? { "Retry-After": v } : {};
+}
+
+/** A same-site path to return to after sign-in, else "/": no scheme, no `//host`, no `/\host`. */
+export function safeCallback(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
+  return /[\u0000-\u001f\\]/.test(raw) ? "/" : raw;
+}
