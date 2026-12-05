@@ -28,7 +28,8 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const res = await keysApi("/v1/billing/checkout-session", {
     method: "POST",
-    body: JSON.stringify({ owner, tier: body.tier }),
+    headers: { "X-SDV-Owner": owner }, // the admin key acts for the signed-in owner
+    body: JSON.stringify({ tier: body.tier }),
   }).catch(() => null); // Data API unreachable: a 503 below, not a crash
   const out = billingReply(res?.status ?? 503, await res?.json().catch(() => null));
   return NextResponse.json(out.body, { status: out.status });

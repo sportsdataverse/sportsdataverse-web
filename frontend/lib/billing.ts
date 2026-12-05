@@ -4,7 +4,7 @@
  * The site never holds a Stripe key: `/api/billing/checkout` and
  * `/api/billing/portal` call the Data API (`POST /v1/billing/checkout-session`,
  * `/v1/billing/portal-session`) with the admin key, naming the session's own
- * owner, and hand the browser the Stripe URL to go to. Stripe sends the buyer back
+ * owner in the `X-SDV-Owner` header, and hand the browser the Stripe URL to go to. Stripe sends the buyer back
  * to `/billing/success` or `/billing/cancel`, and the portal back to `/account`.
  *
  * Wiring a button (the /pricing and /account pages):
