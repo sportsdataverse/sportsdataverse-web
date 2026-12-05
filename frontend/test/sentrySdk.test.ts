@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Sentry from '@sentry/nextjs';
-import { sentryOptions } from '../lib/sentryOptions.ts';
+import { sentryOptions, TRACE_TARGET } from '../lib/sentryOptions.ts';
 
 // End to end through the real SDK (server build): init with the site's options and a
 // transport that keeps every envelope, then check what would have left the process.
 // These are the tests that catch an option the installed SDK version ignores.
 
 process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://k@o1.ingest.us.sentry.io/1';
+// Built, not written out: frames carry the source lines around the throw.
+const ORG_QUERY = 'ORG' + 'QUERY';
 const SDV_KEY = 'sdv_' + 'Ab3_-xY9'.repeat(5);
 
 // Request data the SDK filters through dataCollection when it builds an event. (Bodies are
@@ -37,7 +39,9 @@ async function capture(overrides: Record<string, unknown>): Promise<{ raw: strin
   });
   Sentry.withIsolationScope((scope) => {
     scope.setUser({ id: '1', email: 'u@v.io', ip_address: '9.9.9.9' });
-    // A release-health session copies the user's IP and id; send one on purpose.
+    // A release-health session copies the user's IP and id; send one on purpose. (The first
+    // test's session is also ended and sent by the second test's init, through the shared
+    // scope: that is what checks the hook integration is registered before the others.)
     Sentry.startSession();
     Sentry.captureSession();
     scope.setSDKProcessingMetadata({
@@ -57,7 +61,7 @@ async function capture(overrides: Record<string, unknown>): Promise<{ raw: strin
       },
     });
     Sentry.startSpan(
-      { name: 'GET /api/auth/callback/github?code=SECRETCODE', attributes: { 'url.full': 'https://x.org/cb?code=SECRETCODE', 'user.email': 'u@v.io' } },
+      { name: 'GET /api/auth/callback/github?code=SECRETCODE&f.org=' + ORG_QUERY, attributes: { 'url.full': 'https://x.org/cb?code=SECRETCODE', 'user.email': 'u@v.io' } },
       () => {
         Sentry.captureException(new Error(`lookup failed for b@c.io with ${SDV_KEY}`));
       },
@@ -80,8 +84,14 @@ test('dataCollection alone keeps request data out (scrubbing hooks disabled)', a
 test('with the full options nothing personal leaves: errors, spans, envelope headers', async () => {
   const { raw, kinds } = await capture({});
   for (const kind of ['event', 'span', 'session']) assert.ok(kinds.has(kind), `a ${kind} was sent (got ${[...kinds].join(',')})`);
-  for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'u@v.io', 'b@c.io', '9.9.9.9', '"did":"1"', SDV_KEY]) {
+  for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'ORGQUERY', 'u@v.io', 'b@c.io', '9.9.9.9', '"did":"1"', SDV_KEY]) {
     assert.ok(!raw.includes(leak), `envelope leaks ${leak}: ${around(raw, leak)}`);
   }
   assert.ok(raw.includes('[Filtered]'), 'the scrubber ran');
+});
+
+test('trace headers go only to relative URLs', () => {
+  assert.equal(sentryOptions().tracePropagationTargets[0], TRACE_TARGET);
+  assert.ok(TRACE_TARGET.test('/api/x'));
+  for (const url of ['//x.io/a', 'https://api.stripe.com/v1', 'https://data.sportsdataverse.org/x']) assert.ok(!TRACE_TARGET.test(url), url);
 });

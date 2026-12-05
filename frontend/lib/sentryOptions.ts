@@ -1,7 +1,10 @@
 import type { init } from "@sentry/nextjs";
 import { scrubEvent, scrubSpan, scrubSpanName } from "./sentryScrub.ts";
 
-type SentryInitOptions = NonNullable<Parameters<typeof init>[0]>;
+/** Matches a relative URL (`/api/x`), never a protocol-relative or absolute one. */
+export const TRACE_TARGET = /^\/(?!\/)/;
+
+type SentryInitOptions =NonNullable<Parameters<typeof init>[0]>;
 type Integration = Extract<NonNullable<SentryInitOptions["integrations"]>, readonly unknown[]>[number];
 
 /**
@@ -60,8 +63,9 @@ export function sentryOptions() {
     integrations: (defaults: Integration[]) => [scrubOutsideHooks, ...defaults],
     // Low: the free tier's span quota, and the site needs errors far more than traces.
     tracesSampleRate: 0.05,
-    // Trace headers only on same-origin relative requests; the server default is every
-    // outgoing fetch, which would hand Stripe, GitHub and the rest our release and routes.
-    tracePropagationTargets: [/^\/(?!\/)/],
+    // Trace headers only on same-origin relative requests: in the browser that matches the
+    // default; on the server outgoing URLs are absolute, so none get them (the server
+    // default is every fetch, which would hand Stripe, GitHub and the rest our routes).
+    tracePropagationTargets: [TRACE_TARGET],
   } satisfies SentryInitOptions;
 }

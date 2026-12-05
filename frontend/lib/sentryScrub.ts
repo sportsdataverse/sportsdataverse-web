@@ -53,7 +53,7 @@ const SECRET_RULES: ReadonlyArray<readonly [RegExp, string]> = [
 const EMAIL_RULE: readonly [RegExp, string] = [/(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi, FILTERED];
 
 // person ids in the paths of the routes that take one (/platform/admin/community/[id],
-// /api/platform/people/[id]/…). Not applied to stack frames, whose paths name the route files.
+// /api/platform/people/[id]/…). The lookahead leaves route-file paths (`[id]`, `%5Bid%5D`) alone.
 const PERSON_PATH_RULE: readonly [RegExp, string] = [/(\/(?:community|people)\/)(?!\[|%5B)[^/?#\s"'<>]+/gi, "$1[id]"];
 
 function truncate(value: string): string {
@@ -75,11 +75,11 @@ export function scrubString(value: string): string {
 /**
  * A stack-frame file location: query and fragment dropped (the browser SDK uses
  * `location.href` as the filename of a frameless error), every rule but the email
- * one applied, so package paths like `.pnpm/next@16.0.1-canary.abc/` survive for
+ * one applied (person ids in a page URL included), so package paths like `.pnpm/next@16.0.1-canary.abc/` survive for
  * source maps and grouping.
  */
 function scrubFrameLocation(value: string): string {
-  return applyRules(truncate(value).replace(/[?#].*$/s, ""), SECRET_RULES);
+  return applyRules(truncate(value).replace(/[?#].*$/s, ""), [...SECRET_RULES, PERSON_PATH_RULE]);
 }
 
 const MAX_DEPTH = 12;
@@ -129,6 +129,8 @@ export function scrubEvent<E extends object>(event: E): E {
   const scrubbed = scrubValue(rest) as EventShape;
   // The site never identifies users to Sentry; drop whatever an integration attached.
   delete scrubbed.user;
+  // The SDK fills this with a route template or a pathname; drop a query if one slips in.
+  if (typeof scrubbed.transaction === "string") scrubbed.transaction = scrubSpanName(scrubbed.transaction);
   if (sdkProcessingMetadata !== undefined) scrubbed.sdkProcessingMetadata = sdkProcessingMetadata;
   const request = scrubbed.request as { cookies?: unknown; data?: unknown; query_string?: unknown } | undefined;
   if (request) {
@@ -145,6 +147,7 @@ export function scrubSpanName(value: string): string {
 }
 
 // Span attributes that hold a path or URL (Next sets http.target to the raw request URL).
+const QUERY_ATTRIBUTES = new Set(["url.query", "url.fragment", "http.query", "http.fragment"]);
 const URL_ATTRIBUTES = new Set(["http.target", "http.url", "url.full", "url.path", "sentry.segment.name"]);
 
 /**
@@ -156,7 +159,7 @@ export function scrubSpan<S extends { name: string; attributes?: unknown; links?
   if (attributes && typeof attributes === "object") {
     const attrs = attributes as Record<string, unknown>;
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === "url.query") attrs[k] = FILTERED;
+      if (QUERY_ATTRIBUTES.has(k)) attrs[k] = FILTERED;
       else if (URL_ATTRIBUTES.has(k) && typeof v === "string") attrs[k] = scrubSpanName(v);
     }
   }

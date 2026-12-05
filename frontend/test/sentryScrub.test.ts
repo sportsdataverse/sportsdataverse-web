@@ -182,3 +182,12 @@ test('cycles do not loop forever', () => {
   const out = scrubEvent(event);
   assert.equal(out.extra.self, FILTERED);
 });
+
+test('a page-URL frame loses person ids; an event transaction loses its query', () => {
+  const out = scrubEvent({
+    transaction: '/platform/admin/community/p1?f.org=Acme',
+    exception: { values: [{ stacktrace: { frames: [{ filename: 'https://www.sportsdataverse.org/platform/admin/community/p1' }] } }] },
+  });
+  assert.equal(out.exception.values[0].stacktrace.frames[0].filename, 'https://www.sportsdataverse.org/platform/admin/community/[id]');
+  assert.equal(out.transaction, '/platform/admin/community/[id]');
+});
