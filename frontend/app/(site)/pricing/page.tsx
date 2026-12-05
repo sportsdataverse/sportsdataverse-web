@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 function features(t: Tier): string[] {
   return [
     `${fmtCalls(t.monthlyCalls)} calls a month`,
-    `${t.perMinute} requests a minute`,
+    `${fmtCalls(t.perMinute)} requests a minute`,
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
     "Historical play-by-play, box scores and models",
     ...(t.live ? ["Live play-by-play"] : []),
