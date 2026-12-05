@@ -1,5 +1,5 @@
 import type { init } from "@sentry/nextjs";
-import { scrubEvent, scrubSpan, scrubString } from "./sentryScrub.ts";
+import { scrubEvent, scrubSpan, scrubSpanName } from "./sentryScrub.ts";
 
 type SentryInitOptions = NonNullable<Parameters<typeof init>[0]>;
 type Integration = Extract<NonNullable<SentryInitOptions["integrations"]>, readonly unknown[]>[number];
@@ -13,7 +13,7 @@ const scrubOutsideHooks: Integration = {
   name: "ScrubOutsideHooks",
   setup(client) {
     client.on("createDsc", (dsc) => {
-      if (dsc.transaction) dsc.transaction = scrubString(dsc.transaction);
+      if (dsc.transaction) dsc.transaction = scrubSpanName(dsc.transaction);
     });
     client.on("beforeSendSession", (session) => {
       if ("aggregates" in session) {
@@ -60,5 +60,8 @@ export function sentryOptions() {
     integrations: (defaults: Integration[]) => [scrubOutsideHooks, ...defaults],
     // Low: the free tier's span quota, and the site needs errors far more than traces.
     tracesSampleRate: 0.05,
+    // Trace headers only on same-origin relative requests; the server default is every
+    // outgoing fetch, which would hand Stripe, GitHub and the rest our release and routes.
+    tracePropagationTargets: [/^\/(?!\/)/],
   } satisfies SentryInitOptions;
 }

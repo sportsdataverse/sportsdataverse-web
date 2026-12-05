@@ -52,6 +52,10 @@ const SECRET_RULES: ReadonlyArray<readonly [RegExp, string]> = [
 // only at the beginning of a run, which keeps the scan linear.
 const EMAIL_RULE: readonly [RegExp, string] = [/(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi, FILTERED];
 
+// person ids in the paths of the routes that take one (/platform/admin/community/[id],
+// /api/platform/people/[id]/…). Not applied to stack frames, whose paths name the route files.
+const PERSON_PATH_RULE: readonly [RegExp, string] = [/(\/(?:community|people)\/)(?!\[|%5B)[^/?#\s"'<>]+/gi, "$1[id]"];
+
 function truncate(value: string): string {
   if (value.length <= MAX_STRING) return value;
   // Cut back to the last delimiter so no secret is left half-matched (and so unscrubbed).
@@ -65,7 +69,7 @@ function applyRules(value: string, rules: ReadonlyArray<readonly [RegExp, string
 }
 
 export function scrubString(value: string): string {
-  return applyRules(applyRules(truncate(value), SECRET_RULES), [EMAIL_RULE]);
+  return applyRules(applyRules(truncate(value), SECRET_RULES), [EMAIL_RULE, PERSON_PATH_RULE]);
 }
 
 /**
@@ -135,15 +139,31 @@ export function scrubEvent<E extends object>(event: E): E {
   return scrubbed as E;
 }
 
+/** A span or transaction name, or a URL attribute: query and fragment dropped, then scrubbed. */
+export function scrubSpanName(value: string): string {
+  return scrubString(value.replace(/[?#].*$/s, ""));
+}
+
+// Span attributes that hold a path or URL (Next sets http.target to the raw request URL).
+const URL_ATTRIBUTES = new Set(["http.target", "http.url", "url.full", "url.path", "sentry.segment.name"]);
+
 /**
  * `beforeSendSpan` hook (v11 streams spans by default, so `beforeSendTransaction`
  * never runs). It must return a span, so it rewrites the name and attributes.
  */
 export function scrubSpan<S extends { name: string; attributes?: unknown; links?: unknown }>(span: S): S {
+  const attributes = scrubValue(span.attributes);
+  if (attributes && typeof attributes === "object") {
+    const attrs = attributes as Record<string, unknown>;
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "url.query") attrs[k] = FILTERED;
+      else if (URL_ATTRIBUTES.has(k) && typeof v === "string") attrs[k] = scrubSpanName(v);
+    }
+  }
   return {
     ...span,
-    name: scrubString(span.name),
-    attributes: scrubValue(span.attributes),
+    name: scrubSpanName(span.name),
+    attributes,
     ...(span.links === undefined ? {} : { links: scrubValue(span.links) }),
   };
 }

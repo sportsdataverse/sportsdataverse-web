@@ -97,20 +97,36 @@ test('stack-frame locations keep their paths; structural ids survive', () => {
   assert.equal(out.request.query_string, undefined);
 });
 
-test('streamed spans: name and attributes are scrubbed, ids kept', () => {
+test('streamed spans: query strings and person ids leave names and URL attributes, ids kept', () => {
   const span = {
     trace_id: 't', span_id: 's', name: 'GET /api/join/confirm?t=signed.tok&x=1', start_timestamp: 1, status: 'ok' as const, is_segment: true,
-    attributes: { 'url.full': 'https://x.org/cb?code=c1', 'user.email': 'a@b.io', 'http.request.header.x-vercel-ip-city': 'Boston', 'http.route': '/api/x' },
+    attributes: {
+      'url.full': 'https://x.org/cb?code=c1',
+      'http.target': '/platform/admin/community/p123?f.org=Acme#top',
+      'url.query': 'f.state=MA',
+      'user.email': 'a@b.io',
+      'http.request.header.x-vercel-ip-city': 'Boston',
+      'http.route': '/api/platform/people/[id]/[action]',
+    },
   };
   const out = scrubSpan(span);
   assert.equal(out.span_id, 's');
-  assert.equal(out.name, `GET /api/join/confirm?t=${FILTERED}&x=1`);
+  assert.equal(out.name, 'GET /api/join/confirm');
   assert.deepEqual(out.attributes, {
-    'url.full': `https://x.org/cb?code=${FILTERED}`,
+    'url.full': 'https://x.org/cb',
+    'http.target': '/platform/admin/community/[id]',
+    'url.query': FILTERED,
     'user.email': FILTERED,
     'http.request.header.x-vercel-ip-city': FILTERED,
-    'http.route': '/api/x',
+    'http.route': '/api/platform/people/[id]/[action]',
   });
+});
+
+test('person ids in paths are replaced everywhere but stack frames', () => {
+  assert.equal(scrubString('GET /api/platform/people/p42/flag failed'), 'GET /api/platform/people/[id]/flag failed');
+  const chunk = 'app:///_next/static/chunks/app/(platform)/platform/admin/community/%5Bid%5D/page-1a.js';
+  const out = scrubEvent({ exception: { values: [{ stacktrace: { frames: [{ filename: chunk }] } }] } });
+  assert.equal(out.exception.values[0].stacktrace.frames[0].filename, chunk);
 });
 
 test('breadcrumb data URLs and Vercel geo headers are scrubbed', () => {

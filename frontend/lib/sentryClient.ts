@@ -7,7 +7,7 @@ let loading: Promise<SentryBrowser | null> | null = null;
 /**
  * Loads and starts the browser SDK on first use, and only when a DSN was built
  * in. The SDK sits in its own chunk, so without a DSN no page downloads it, and
- * with one it loads after hydration instead of on the critical path. Shortcut:
+ * with one it loads alongside hydration instead of blocking it. Shortcut:
  * an uncaught error thrown before that chunk arrives is not reported.
  */
 export function loadSentry(): Promise<SentryBrowser | null> {
@@ -17,7 +17,10 @@ export function loadSentry(): Promise<SentryBrowser | null> {
       Sentry.init(sentryOptions());
       return Sentry;
     })
-    .catch(() => null); // an ad blocker or a failed chunk load must never break the page
+    .catch(() => {
+      loading = null; // an ad blocker or a failed chunk load must never break the page; retry next time
+      return null;
+    });
   return loading;
 }
 
