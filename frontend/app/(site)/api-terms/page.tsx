@@ -7,6 +7,8 @@ import StaticProse from "@components/site/StaticProse";
 export const metadata: Metadata = {
   title: "API and Commercial Terms",
   description: "Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.",
+  // Draft until counsel signs off: drop this line when the draft notice comes out.
+  robots: { index: false },
 };
 
 export default function ApiTermsPage() {

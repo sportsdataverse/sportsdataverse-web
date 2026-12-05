@@ -7,6 +7,8 @@ import StaticProse from "@components/site/StaticProse";
 export const metadata: Metadata = {
   title: "Terms of Use",
   description: "The terms for using sportsdataverse.org, your account and the SportsDataverse API, including the acceptable-use rules.",
+  // Draft until counsel signs off: drop this line when the draft notice comes out.
+  robots: { index: false },
 };
 
 export default function TermsPage() {
