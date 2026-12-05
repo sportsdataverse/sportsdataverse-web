@@ -39,8 +39,9 @@ const CSP = [
   "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com https://vercel.live",
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  // next-auth's built-in sign-in page posts, then redirects to GitHub
-  "form-action 'self' https://github.com",
+  // next-auth's built-in sign-in/sign-out pages post to NEXTAUTH_URL, the apex
+  // sportsdataverse.org (308 to www), then redirect to GitHub. 'self' is only www.
+  "form-action 'self' https://sportsdataverse.org https://github.com",
   "object-src 'none'",
 ].join("; ");
 
