@@ -44,14 +44,14 @@ export const PRICING_CARDS: TierName[] = ["free", "plus", "pro", "team", "commer
 export const CHECKOUT_TIERS: TierName[] = ["plus", "pro", "team"];
 
 /**
- * Data no sold tier includes: the API answers 403 for these on every tier,
+ * Data /pricing names as unsold: the API answers 403 for these on every tier,
  * free through commercial (sdv-db `DENIED_SCHEMAS` / `DENIED_TABLE_PREFIXES`).
+ * A subset of that deny list: PFF and KenPom stay denied but go unnamed (owner,
+ * 2026-12-05). Say "tables" until sdv-db also denies the odds columns inside
+ * other tables (pbp spreads, schedule lines).
  */
 export const NOT_SOLD = [
   "Sportsbook odds tables: game lines, player props, and prediction-market prices",
-  "PFF data and the aggregates built from it",
-  "KenPom data",
-  "stats.nba.com and stats.wnba.com league stats",
 ];
 
 export const fmtCalls = (n: number) => n.toLocaleString("en-US");
