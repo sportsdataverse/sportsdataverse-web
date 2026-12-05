@@ -33,9 +33,9 @@ test('every directive is well formed and appears once', () => {
   }
 });
 
-test("next-auth's built-in forms can post to NEXTAUTH_URL (apex) and hop to GitHub", () => {
+test("next-auth's built-in forms can post to NEXTAUTH_URL ('self') and hop to GitHub", () => {
   const formAction = parse(buildCsp(null)).get('form-action') ?? [];
-  for (const s of ["'self'", 'https://sportsdataverse.org', 'https://github.com']) {
+  for (const s of ["'self'", 'https://github.com']) {
     assert.ok(formAction.includes(s), `form-action is missing ${s}`);
   }
 });

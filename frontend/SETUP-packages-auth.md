@@ -31,6 +31,9 @@ boundary is org membership — any active org member can add/edit/delete entries
 | Homepage URL | `https://sportsdataverse.org` |
 | Authorization callback URL | `https://sportsdataverse.org/api/auth/callback/github` |
 
+GitHub accepts a `redirect_uri` on a subdomain of the registered callback, so the
+`www` callback that `NEXTAUTH_URL` produces works without registering it separately.
+
 Add a second callback (or a second dev OAuth app) for local work:
 `http://localhost:3000/api/auth/callback/github`.
 
@@ -47,8 +50,12 @@ Local (`.env.local`) and on Vercel:
 GITHUB_ID=<oauth client id>
 GITHUB_SECRET=<oauth client secret>
 NEXTAUTH_SECRET=<openssl rand -base64 32>
-NEXTAUTH_URL=https://sportsdataverse.org   # http://localhost:3000 locally
+NEXTAUTH_URL=https://www.sportsdataverse.org   # http://localhost:3000 locally
 ```
+
+`NEXTAUTH_URL` must be the origin the site is served from (`www`). next-auth's
+built-in sign-in and sign-out forms post to it, and the CSP's `form-action 'self'`
+(`lib/csp.ts`) blocks a post to any other host, including the apex.
 
 `MONGODB_URI`, `DB_NAME`, `DEV_URL`, `PROD_URL` are unchanged. The legacy
 `PACKAGES_SECRET` is no longer used and can be removed.
