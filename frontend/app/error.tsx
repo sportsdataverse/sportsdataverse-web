@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import PageHeader from "@components/site/PageHeader";
 
-export default function GlobalError({
+export default function RouteError({
   error,
   reset,
 }: {

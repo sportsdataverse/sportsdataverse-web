@@ -63,6 +63,65 @@ test('scrubEvent drops the user, cookies, request bodies and sensitive headers',
   assert.equal(event.user.email, 'a@b.io'); // input not mutated
 });
 
+test('URL-encoded emails and a bare query string are filtered', () => {
+  assert.equal(scrubString('/u/jane%40example.com/profile'), `/u/${FILTERED}/profile`);
+  assert.equal(scrubString('code=abc&state=xyz&page=2'), `code=${FILTERED}&state=${FILTERED}&page=2`);
+});
+
+test('stack-frame locations keep their paths; structural ids survive', () => {
+  const frame = {
+    filename: '/var/task/node_modules/.pnpm/next@16.0.1-canary.abc/node_modules/next/dist/server.js',
+    abs_path: 'app:///_next/static/chunks/app/page-1a2b.js',
+    function: 'handler',
+    vars: { who: 'x@y.io' },
+  };
+  const out = scrubEvent({
+    event_id: 'abc123',
+    contexts: { trace: { trace_id: 'tid', span_id: 'sid', data: { 'http.request.header.authorization': 'Basic zzz', 'user.email': 'q@r.io', 'client.address': '1.2.3.4', 'http.route': '/api/x' } } },
+    exception: { values: [{ type: 'Error', value: 'no row for a@b.io', stacktrace: { frames: [frame] } }] },
+    request: { query_string: 'code=abc&state=xyz' },
+  });
+  assert.equal(out.event_id, 'abc123');
+  assert.equal(out.contexts.trace.trace_id, 'tid');
+  assert.deepEqual(out.contexts.trace.data, {
+    'http.request.header.authorization': FILTERED,
+    'user.email': FILTERED,
+    'client.address': FILTERED,
+    'http.route': '/api/x',
+  });
+  const f = out.exception.values[0].stacktrace.frames[0];
+  assert.equal(f.filename, frame.filename);
+  assert.equal(f.abs_path, frame.abs_path);
+  assert.equal(f.vars.who, FILTERED);
+  assert.equal(out.exception.values[0].value, `no row for ${FILTERED}`);
+  assert.equal(out.request.query_string, undefined);
+});
+
+test('transaction spans and breadcrumb data URLs are scrubbed', () => {
+  const out = scrubEvent({
+    type: 'transaction',
+    spans: [{ description: 'GET /api/q?api_key=k1', data: { 'http.query': '?token=t1' } }],
+    breadcrumbs: [{ category: 'fetch', data: { url: 'https://x.org/cb?code=c1', method: 'GET' } }],
+  });
+  assert.equal(out.spans[0].description, `GET /api/q?api_key=${FILTERED}`);
+  assert.equal(out.spans[0].data['http.query'], `?token=${FILTERED}`);
+  assert.deepEqual(out.breadcrumbs[0].data, { url: `https://x.org/cb?code=${FILTERED}`, method: 'GET' });
+});
+
+test('an object referenced twice is scrubbed both times, not cut as a cycle', () => {
+  const shared = { note: 'a@b.io' };
+  const out = scrubEvent({ extra: { first: shared, second: shared } });
+  assert.deepEqual(out.extra, { first: { note: FILTERED }, second: { note: FILTERED } });
+});
+
+test('oversized strings are truncated, and a long run with no @ scans quickly', () => {
+  const big = 'a'.repeat(200_000);
+  const t0 = performance.now();
+  const out = scrubString(big);
+  assert.ok(performance.now() - t0 < 500);
+  assert.ok(out.length < 10_100 && out.endsWith('…[truncated]'));
+});
+
 test('cycles do not loop forever', () => {
   const a: Record<string, unknown> = { msg: 'x' };
   a.self = a;
