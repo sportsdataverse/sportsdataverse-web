@@ -108,13 +108,13 @@ export default function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-border py-4 text-center font-mono text-xs text-muted-foreground">
-        © {new Date().getFullYear()} SportsDataverse · MIT-licensed code, open data ·{" "}
+        © {new Date().getFullYear()} SportsDataverse LLC · open-source code and data ·{" "}
         <TrackedLink href={KOFI_URL} event="support_click" platform="kofi" placement="footer-bar" className="transition-colors hover:text-primary">
           Donate
         </TrackedLink>
         {LEGAL.map((l) => (
           <span key={l.href}>
-            {" · "}
+            <span aria-hidden="true">{" · "}</span>
             <Link href={l.href} className="transition-colors hover:text-primary">
               {l.label}
             </Link>
