@@ -1,4 +1,5 @@
 import { globby } from "globby";
+import { SITE } from "./metadata";
 
 export default async function generate(): Promise<string> {
   const pages = await globby([
@@ -25,7 +26,7 @@ export default async function generate(): Promise<string> {
 
             return `
               <url>
-                  <loc>${`https://sportsdataverse.org${route}`}</loc>
+                  <loc>${`${SITE}${route}`}</loc>
               </url>
             `;
           })
