@@ -122,14 +122,23 @@ test('provedAccount: sdv-db checks the proof and names the owner; the site never
   }
 });
 
-test('peekMagicLink: the address a live link opens, else null; a bad token never reaches sdv-db', async () => {
+test('peekMagicLink: the address a live link opens; invalid only when sdv-db says so; a bad token never reaches sdv-db', async () => {
   const ok = recorder(200, { email: 'a@x.org' });
-  assert.equal(await peekMagicLink('t'.repeat(43), ON, ok.fetchImpl), 'a@x.org');
+  assert.deepEqual(await peekMagicLink('t'.repeat(43), ON, ok.fetchImpl), { email: 'a@x.org' });
   assert.equal(ok.calls[0].url, 'https://api.test/v1/auth/magic-link/peek');
   assert.deepEqual(JSON.parse(String(ok.calls[0].init.body)), { token: 't'.repeat(43) });
-  assert.equal(await peekMagicLink('t'.repeat(43), ON, recorder(400, { detail: 'invalid' }).fetchImpl), null);
-  assert.equal(await peekMagicLink('t'.repeat(43), ON, recorder(503).fetchImpl), null);
+  assert.deepEqual(await peekMagicLink('t'.repeat(43), ON, recorder(400, { detail: 'invalid' }).fetchImpl), { problem: 'invalid' });
+  // busy or down: the link may be fine, so never "invalid"
+  for (const status of [429, 502, 503]) {
+    assert.deepEqual(await peekMagicLink('t'.repeat(43), ON, recorder(status).fetchImpl), { problem: 'unavailable' }, String(status));
+  }
+  const down = (async () => {
+    throw new TypeError('fetch failed');
+  }) as unknown as typeof fetch;
+  assert.deepEqual(await peekMagicLink('t'.repeat(43), ON, down), { problem: 'unavailable' });
   const none = recorder(200, { email: 'a@x.org' });
-  for (const bad of [undefined, 'short', 't'.repeat(201), 42]) assert.equal(await peekMagicLink(bad, ON, none.fetchImpl), null);
+  for (const bad of [undefined, 'short', 't'.repeat(201), 42]) {
+    assert.deepEqual(await peekMagicLink(bad, ON, none.fetchImpl), { problem: 'invalid' });
+  }
   assert.equal(none.calls.length, 0);
 });

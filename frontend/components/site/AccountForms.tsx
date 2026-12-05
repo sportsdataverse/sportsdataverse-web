@@ -36,16 +36,21 @@ const SIGNIN_CODES: Record<string, string> = {
   not_proved: "Sign in again to confirm your address: Google or an email link both do it.",
 };
 
+/** The message for a known code only: never an inherited name such as `__proto__` from a URL. */
+function codeText(code: string | null | undefined): string | undefined {
+  return code && Object.hasOwn(SIGNIN_CODES, code) ? SIGNIN_CODES[code] : undefined;
+}
+
 /** What next-auth's `?error=` on /signin means to the visitor. */
 function pageError(error: string | null): string | null {
   if (!error) return null;
   // the signIn callback refused: sdv-db did not accept this Google account's address
   if (error === "AccessDenied") return "That Google account can't sign in here. Use the email link below instead.";
-  return SIGNIN_CODES[error] ?? "Sign-in failed. Try again.";
+  return codeText(error) ?? "Sign-in failed. Try again.";
 }
 
 function signInMessage(code: string | undefined): string {
-  return (code && SIGNIN_CODES[code]) || "That email and password don't match an account.";
+  return codeText(code) ?? "That email and password don't match an account.";
 }
 
 /** Drops `?token=` from the address bar once the page holds it, so it is not left in history or a shared screenshot. */
@@ -324,11 +329,21 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 }
 
 /** The email link's page. Only this button spends the token, so a mail scanner's fetch doesn't. */
-export function MagicLinkConfirm({ token, email }: { token: string; email: string | null }) {
+export function MagicLinkConfirm({ token, email, unavailable = false }: { token: string; email: string | null; unavailable?: boolean }) {
   useHideToken();
   const [busy, setBusy] = useState(false);
   // true: the link was refused; a string: why it could not be used right now
   const [failed, setFailed] = useState<boolean | string>(false);
+  if (!email && unavailable) {
+    // sdv-db could not check the link (busy or down): the link may well be fine
+    return (
+      <Panel title="Sign in">
+        <p role="alert" className="text-sm text-destructive">
+          We can&apos;t check sign-in links right now. Open the link from your email again in a few minutes.
+        </p>
+      </Panel>
+    );
+  }
   if (!email) {
     return (
       <Panel title="Sign in">
@@ -356,7 +371,7 @@ export function MagicLinkConfirm({ token, email }: { token: string; email: strin
             return;
           }
           setBusy(false);
-          setFailed(s?.code ? (SIGNIN_CODES[s.code] ?? true) : true);
+          setFailed(codeText(s?.code) ?? true);
         }}
       >
         Sign in to SportsDataverse

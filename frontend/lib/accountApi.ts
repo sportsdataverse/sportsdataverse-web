@@ -215,16 +215,26 @@ export async function provedAccount(
   return { owner: out.owner, email: out.email };
 }
 
-/** The address a live sign-in link opens, without spending it; null for a bad, used or expired link, or no answer. */
-export async function peekMagicLink(token: unknown, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<string | null> {
-  if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
+/**
+ * The address a live sign-in link opens, without spending it. `invalid`: a bad,
+ * used or expired link (400; a malformed one never reaches sdv-db).
+ * `unavailable`: sdv-db could not say (429, 5xx, no answer), so the link may
+ * still be good and the page must not call it invalid.
+ */
+export async function peekMagicLink(
+  token: unknown,
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ email: string } | { problem: "invalid" | "unavailable" }> {
+  if (typeof token !== "string" || token.length < 10 || token.length > 200) return { problem: "invalid" };
   try {
     const res = await authApi({ path: "/v1/auth/magic-link/peek", body: { token } }, env, fetchImpl);
-    if (!res.ok) return null;
+    if (res.status === 400 || res.status === 404 || res.status === 422) return { problem: "invalid" };
+    if (!res.ok) return { problem: "unavailable" };
     const out = (await res.json().catch(() => null)) as { email?: unknown } | null;
-    return typeof out?.email === "string" ? out.email : null;
+    return typeof out?.email === "string" ? { email: out.email } : { problem: "unavailable" };
   } catch {
-    return null;
+    return { problem: "unavailable" };
   }
 }
 
