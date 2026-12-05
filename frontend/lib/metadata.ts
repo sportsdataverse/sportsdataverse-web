@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-const SITE = "https://www.sportsdataverse.org";
+export const SITE = "https://www.sportsdataverse.org";
 const COVER =
   "https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-web/main/frontend/public/logo/cover.png";
 
