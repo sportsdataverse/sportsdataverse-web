@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMemberApp } from "@lib/platform/auth";
 import { forward } from "@lib/platform/orch";
 import { ghOwner, keysApi } from "@lib/platform/keys-server";
+import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
  * Self-service API keys for the signed-in org member. The owner is ALWAYS
@@ -28,6 +29,8 @@ export async function POST() {
   if (!session.login) {
     return NextResponse.json({ message: "session has no login" }, { status: 400 });
   }
+  const limited = await rateLimited(`keys:${session.login}`, LIMITS.keys);
+  if (limited) return limited;
   return forward(
     await keysApi("/v1/keys/issue", {
       method: "POST",

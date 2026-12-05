@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { forward } from "@lib/platform/orch";
 import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
+import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
  * Revoke one of someone else's keys, leaving them with none until they issue a
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}) as Record<string, unknown>);
   const { owner, actor, deny } = await requireKeyDelegation(body.login);
   if (deny) return deny;
+  const limited = await rateLimited(`keys-for:${actor}`, LIMITS.keysFor);
+  if (limited) return limited;
   const keyId = typeof body.key_id === "string" ? body.key_id.trim() : "";
   if (!keyId) {
     return NextResponse.json(

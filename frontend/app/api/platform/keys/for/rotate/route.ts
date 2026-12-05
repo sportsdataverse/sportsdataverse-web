@@ -1,6 +1,7 @@
 import { forward } from "@lib/platform/orch";
 import { keyNote } from "@lib/platform/key-note";
 import { keysApi, requireKeyDelegation } from "@lib/platform/keys-server";
+import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
  * Rotate someone else's key: every active key they hold is revoked and one
@@ -15,6 +16,8 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}) as Record<string, unknown>);
   const { owner, actor, deny } = await requireKeyDelegation(body.login);
   if (deny) return deny;
+  const limited = await rateLimited(`keys-for:${actor}`, LIMITS.keysFor);
+  if (limited) return limited;
   return forward(
     await keysApi("/v1/keys/rotate", {
       method: "POST",

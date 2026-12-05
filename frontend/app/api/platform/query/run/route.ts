@@ -1,4 +1,5 @@
 import { requireMemberApp } from "@lib/platform/auth";
+import { LIMITS, rateLimited } from "@lib/routeLimit";
 import { dataApi } from "@lib/platform/orch";
 
 /**
@@ -8,8 +9,10 @@ import { dataApi } from "@lib/platform/orch";
  * against information_schema, so the proxy stays dumb.
  */
 export async function GET(req: Request) {
-  const { deny } = await requireMemberApp();
+  const { session, deny } = await requireMemberApp();
   if (deny) return deny;
+  const limited = await rateLimited(`query:${session.login ?? "member"}`, LIMITS.query);
+  if (limited) return limited;
   const url = new URL(req.url);
   const schema = url.searchParams.get("schema") ?? "";
   const table = url.searchParams.get("table") ?? "";
