@@ -24,11 +24,11 @@ type Ctx = { params: Promise<{ slug: string }> };
 const notAPost = () => NextResponse.json({ message: "No such post." }, { status: 404 });
 
 export async function GET(_req: Request, ctx: Ctx) {
+  const { slug } = await ctx.params;
+  if (!isPublishedSlug(slug)) return notAPost();
   // Imported lazily so the module-scope Supabase client in @lib/supabase is
   // only created at request time, never during `next build` page-data collection.
   const { getViewBySlug } = await import("@lib/supabase");
-  const { slug } = await ctx.params;
-  if (!isPublishedSlug(slug)) return notAPost();
   const data = await getViewBySlug(slug);
   if (data === undefined) {
     return NextResponse.json(
@@ -44,11 +44,11 @@ export async function GET(_req: Request, ctx: Ctx) {
 }
 
 export async function POST(req: Request, ctx: Ctx) {
+  const { slug } = await ctx.params;
+  if (!isPublishedSlug(slug)) return notAPost();
   // Imported lazily so the module-scope Supabase client in @lib/supabase is
   // only created at request time, never during `next build` page-data collection.
   const { addView } = await import("@lib/supabase");
-  const { slug } = await ctx.params;
-  if (!isPublishedSlug(slug)) return notAPost();
   // check if the app in the production and req method is post only then add the view to the database
   if (process.env.NODE_ENV === "production") {
     const limited = await rateLimited(`views:${clientIp(req)}:${slug}`, LIMITS.views);
