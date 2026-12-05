@@ -5,14 +5,23 @@ type SentryInitOptions = NonNullable<Parameters<typeof init>[0]>;
 type Integration = Extract<NonNullable<SentryInitOptions["integrations"]>, readonly unknown[]>[number];
 
 /**
- * The envelope's trace header (dynamic sampling context) copies the root span's
- * name as `transaction` before any beforeSend* hook runs, so scrub it when created.
+ * Two places no beforeSend* hook reaches: the envelope trace header (dynamic
+ * sampling context) copies the root span name as `transaction`, and
+ * release-health sessions copy the scope user's IP and id. Scrub both as they are made.
  */
-const scrubTraceHeader: Integration = {
-  name: "ScrubTraceHeader",
+const scrubOutsideHooks: Integration = {
+  name: "ScrubOutsideHooks",
   setup(client) {
     client.on("createDsc", (dsc) => {
       if (dsc.transaction) dsc.transaction = scrubString(dsc.transaction);
+    });
+    client.on("beforeSendSession", (session) => {
+      if ("aggregates" in session) {
+        if (session.attrs) delete session.attrs.ip_address;
+      } else {
+        session.ipAddress = undefined;
+        session.did = undefined;
+      }
     });
   },
 };
@@ -47,7 +56,8 @@ export function sentryOptions() {
     // ...and a second pass over every error and span that is sent (lib/sentryScrub.ts).
     beforeSend: scrubEvent,
     beforeSendSpan: scrubSpan,
-    integrations: (defaults: Integration[]) => [...defaults, scrubTraceHeader],
+    // First, so its hooks exist before any other integration's setup can send a session.
+    integrations: (defaults: Integration[]) => [scrubOutsideHooks, ...defaults],
     // Low: the free tier's span quota, and the site needs errors far more than traces.
     tracesSampleRate: 0.05,
   } satisfies SentryInitOptions;

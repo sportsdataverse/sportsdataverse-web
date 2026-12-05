@@ -25,6 +25,7 @@ async function capture(overrides: Record<string, unknown>): Promise<{ raw: strin
   Sentry.init({
     ...sentryOptions(),
     tracesSampleRate: 1,
+    release: 'test', // sessions without a release are dropped (CI gets one from GITHUB_SHA)
     ...overrides,
     transport: () => ({
       send: async (envelope: Envelope) => {
@@ -36,6 +37,9 @@ async function capture(overrides: Record<string, unknown>): Promise<{ raw: strin
   });
   Sentry.withIsolationScope((scope) => {
     scope.setUser({ id: '1', email: 'u@v.io', ip_address: '9.9.9.9' });
+    // A release-health session copies the user's IP and id; send one on purpose.
+    Sentry.startSession();
+    Sentry.captureSession();
     scope.setSDKProcessingMetadata({
       normalizedRequest: {
         url: 'https://www.sportsdataverse.org/api/join/confirm?t=SECRETQ',
@@ -75,8 +79,8 @@ test('dataCollection alone keeps request data out (scrubbing hooks disabled)', a
 
 test('with the full options nothing personal leaves: errors, spans, envelope headers', async () => {
   const { raw, kinds } = await capture({});
-  assert.ok(kinds.has('event'), `an error event was sent (got ${[...kinds].join(',')})`);
-  for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'u@v.io', 'b@c.io', '9.9.9.9', SDV_KEY]) {
+  for (const kind of ['event', 'span', 'session']) assert.ok(kinds.has(kind), `a ${kind} was sent (got ${[...kinds].join(',')})`);
+  for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'u@v.io', 'b@c.io', '9.9.9.9', '"did":"1"', SDV_KEY]) {
     assert.ok(!raw.includes(leak), `envelope leaks ${leak}: ${around(raw, leak)}`);
   }
   assert.ok(raw.includes('[Filtered]'), 'the scrubber ran');
