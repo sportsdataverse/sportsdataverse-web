@@ -3,6 +3,7 @@ import { sentryOptions } from "./sentryOptions.ts";
 type SentryBrowser = typeof import("./sentryBrowser.ts");
 
 let loading: Promise<SentryBrowser | null> | null = null;
+let loaded: SentryBrowser | null = null;
 
 /**
  * Loads and starts the browser SDK on first use, and only when a DSN was built
@@ -15,6 +16,7 @@ export function loadSentry(): Promise<SentryBrowser | null> {
   loading ??= import("./sentryBrowser.ts")
     .then((Sentry) => {
       Sentry.init(sentryOptions());
+      loaded = Sentry;
       return Sentry;
     })
     .catch(() => {
@@ -22,6 +24,11 @@ export function loadSentry(): Promise<SentryBrowser | null> {
       return null;
     });
   return loading;
+}
+
+/** Starts a navigation trace if the SDK is up (whichever load attempt succeeded); no-op otherwise. */
+export function captureRouterTransition(href: string, navigationType: string): void {
+  loaded?.captureRouterTransitionStart(href, navigationType);
 }
 
 /** Reports an error caught by a React error boundary (loads the SDK if needed). */
