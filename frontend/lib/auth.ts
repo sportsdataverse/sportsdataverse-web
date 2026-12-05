@@ -5,7 +5,7 @@ import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { authApi, googleEnabled, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
-import { sessionFields, stampSignIn } from "./authToken.ts";
+import { googleSignIn, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
 import { clientIp } from "./routeLimit.ts";
 
@@ -164,16 +164,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
     session: { strategy: "jwt" },
     callbacks: {
       async signIn({ account }) {
-        if (account?.provider !== "google") return true;
-        // sdv-db checks Google's ID token itself (signature, audience, a verified
-        // address Google vouches for) and names the owner; the profile is not trusted
-        if (typeof account.id_token !== "string") return false;
-        const got = await provedAccount({ google_id_token: account.id_token });
-        if (got === "refused") return false;
-        if (typeof got === "string") return `/signin?error=${got}`;
-        // the jwt callback gets this same account object (lib/authToken.ts stampSignIn)
-        (account as { sdvOwner?: string }).sdvOwner = got.owner;
-        return true;
+        // sdv-db names a Google owner; the profile is not trusted (lib/authToken.ts)
+        return account?.provider === "google" ? googleSignIn(account, provedAccount) : true;
       },
       async jwt({ token, account, profile, user }) {
         // a customer's token never reaches the GitHub membership path below

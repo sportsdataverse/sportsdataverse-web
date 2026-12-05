@@ -193,8 +193,8 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
  * Sign in with a proof sdv-db checks itself (`POST /v1/auth/account`): a link
  * it mailed, or a Google ID token. On first use it makes the account (free, or
  * academic for .edu / .ac.uk) and marks the address proved. The owner comes
- * from sdv-db, never from the site. 400/403: refused (a used link, an address
- * that cannot sign in); 429: try later; anything else: unavailable.
+ * from sdv-db, never from the site. 400/403/422: refused (a used link, an
+ * address that cannot sign in); 429: try later; anything else: unavailable.
  */
 export async function provedAccount(
   proof: AccountProof,
@@ -207,7 +207,7 @@ export async function provedAccount(
   } catch {
     return "unavailable";
   }
-  if (res.status === 400 || res.status === 403) return "refused";
+  if (res.status === 400 || res.status === 403 || res.status === 422) return "refused";
   if (res.status === 429) return "rate_limited";
   if (res.status !== 200) return "unavailable";
   const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown } | null;
@@ -309,7 +309,10 @@ export async function accountPost(
     const out = (await res.json().catch(() => null)) as { email?: unknown } | null;
     return Response.json({ ok: true, email: typeof out?.email === "string" ? out.email : undefined });
   }
-  const { status, message } = publicError(res.status);
+  const { status, message } =
+    res.status === 422 && !fields.includes("password")
+      ? { status: 422, message: "Check the email address. Some addresses can't sign up here." } // a bad or blocked address
+      : publicError(res.status);
   return Response.json({ ok: false, message }, { status, headers: retryAfter(res) });
 }
 

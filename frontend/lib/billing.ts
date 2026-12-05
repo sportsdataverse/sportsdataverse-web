@@ -137,7 +137,11 @@ export function billingNext(
   const out = (body ?? {}) as { success?: unknown; url?: unknown; error?: unknown; message?: unknown };
   if (status === 200 && out.success === true && isStripeUrl(out.url)) return { go: out.url };
   if (status === 409 && out.error === "already_subscribed") return { go: "/account" };
-  if (status === 401) return { go: `/signin?callbackUrl=${encodeURIComponent(from)}` };
+  if (status === 401) {
+    // sdv-db never saw this email: owner prove its address: say so on the sign-in page
+    const why = out.error === NOT_PROVED ? "&error=not_proved" : "";
+    return { go: `/signin?callbackUrl=${encodeURIComponent(from)}${why}` };
+  }
   if (status === null || status >= 500) return { message: UNAVAILABLE };
   return { message: typeof out.message === "string" && out.message ? out.message : UNAVAILABLE };
 }

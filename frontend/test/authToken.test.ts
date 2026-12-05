@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { googleSignIn, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
     const token: AuthToken = {};
     // Google's owner is the one sdv-db named (the signIn callback sets sdvOwner); the others come as user.id
     const account = provider === 'google' ? { provider, sdvOwner: 'email:a@x.org' } : { provider };
-    assert.equal(stampSignIn(token, account, { id: 'email:a@x.org', email: 'A@x.org' }), true);
+    // Google's user.id is Google's own subject, never an owner: only sdvOwner can make this pass
+    const user = provider === 'google' ? { id: '108234', email: 'A@x.org' } : { id: 'email:a@x.org', email: 'A@x.org' };
+    assert.equal(stampSignIn(token, account, user), true);
     assert.equal(token.owner, 'email:a@x.org');
     // even a token that somehow holds member fields gives a customer none of them
     Object.assign(token, { login: 'octocat', isOrgMember: true, isContributor: true, role: 'admin' });
@@ -45,4 +47,39 @@ test('a Google owner comes from sdv-db, never from the profile', () => {
   const odd: AuthToken = {};
   stampSignIn(odd, { provider: 'google', sdvOwner: 'gh:octocat' }, undefined);
   assert.equal(odd.owner, undefined);
+});
+
+test("googleSignIn hands sdv-db's owner and address to the jwt callback on the same account object", async () => {
+  const sent: unknown[] = [];
+  const account: { provider: string; id_token?: unknown; sdvOwner?: string; sdvEmail?: string } = { provider: 'google', id_token: 'eyJ.a.b' };
+  const ok = await googleSignIn(account, async (proof) => {
+    sent.push(proof);
+    return { owner: 'email:ann@gmail.com', email: 'ann@gmail.com' };
+  });
+  assert.equal(ok, true);
+  assert.deepEqual(sent, [{ google_id_token: 'eyJ.a.b' }]);
+  // what @auth/core then does: jwt gets this same account
+  const token: AuthToken = { email: 'Ann+news@gmail.com' }; // the profile's form, from the default token
+  assert.equal(stampSignIn(token, account, { id: '108234', email: 'Ann+news@gmail.com' }), true);
+  assert.equal(token.owner, 'email:ann@gmail.com');
+  assert.equal(token.email, 'ann@gmail.com');
+});
+
+test('googleSignIn refuses without a token or on a refusal, and sends trouble to /signin', async () => {
+  let calls = 0;
+  const never = async () => {
+    calls += 1;
+    return 'unavailable' as const;
+  };
+  assert.equal(await googleSignIn({}, never), false); // no id_token: sdv-db is never asked
+  assert.equal(calls, 0);
+  for (const [answer, want] of [
+    ['refused', false],
+    ['rate_limited', '/signin?error=rate_limited'],
+    ['unavailable', '/signin?error=unavailable'],
+  ] as const) {
+    const account: { id_token: string; sdvOwner?: string } = { id_token: 't' };
+    assert.equal(await googleSignIn(account, async () => answer), want);
+    assert.equal(account.sdvOwner, undefined);
+  }
 });
