@@ -27,11 +27,10 @@
  * The portal is the same with `/api/billing/portal` and no body.
  */
 
-export const PLANS = ["plus", "pro", "team"] as const;
-export type Plan = (typeof PLANS)[number];
+import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
 
-export function isPlan(value: unknown): value is Plan {
-  return typeof value === "string" && (PLANS as readonly string[]).includes(value);
+export function isPlan(value: unknown): value is TierName {
+  return typeof value === "string" && (CHECKOUT_TIERS as readonly string[]).includes(value);
 }
 
 /**
@@ -61,9 +60,9 @@ export function isStripeUrl(value: unknown): value is string {
 const BASE = "https://data.sportsdataverse.org";
 
 /**
- * Call a billing route as `owner`, through the proxy key (the same header pair as
- * `authApi` in lib/accountApi.ts; sdv-db refuses `X-SDV-Owner` next to a bearer
- * key). The owner comes from the session, never from request input.
+ * Call a billing route as `owner`, through the proxy key (the same key
+ * `authApi` in lib/accountApi.ts sends; sdv-db refuses `X-SDV-Owner` next to a
+ * bearer key). The owner comes from the session, never from request input.
  */
 export async function billingApi(
   path: "/v1/billing/checkout-session" | "/v1/billing/portal-session",
@@ -84,6 +83,7 @@ export async function billingApi(
     headers: { "Content-Type": "application/json", "X-SDV-Proxy-Key": proxyKey, "X-SDV-Owner": owner },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    redirect: "error", // never resend the proxy key to wherever a redirect points
     signal: AbortSignal.timeout(15000),
   });
 }
@@ -108,9 +108,10 @@ const MESSAGES: Record<string, string> = {
 /**
  * Map the Data API's answer to what the browser gets: the Stripe URL, or an
  * error code and a message fit to show. Upstream detail text is not passed on
- * (it can name internal state). The site's own misconfiguration (a refused proxy
- * key, the proxy switched off) and 5xx become a 503 "try again"; a refusal the
- * buyer can't fix by retrying never says "try again".
+ * (it can name internal state). An answer without an error code (a refused
+ * proxy key, the proxy switched off, a route sdv-db doesn't have yet, a 422) is
+ * the site's fault, as is a 5xx: those become a 503 "try again". A coded refusal
+ * keeps its status, and one the buyer can't fix by retrying never says "try again".
  */
 export function billingReply(status: number, upstream: unknown): BillingReply {
   const data = (upstream ?? {}) as { url?: unknown; detail?: unknown };
@@ -120,8 +121,8 @@ export function billingReply(status: number, upstream: unknown): BillingReply {
   }
   const detail = data.detail as { error?: unknown } | string | undefined;
   const code = typeof detail === "object" && typeof detail?.error === "string" ? detail.error : null;
-  // 401: our proxy key refused; a 403 with plain text: the proxy is off. Ours, not the buyer's.
-  const ours = status >= 500 || status === 401 || (status === 403 && code === null);
+  // a 429 without a code is still the buyer's limit (sdv-db's own wording)
+  const ours = status >= 500 || (code === null && status !== 429);
   const error = ours ? "unavailable" : (code ?? (status === 429 ? "too_many" : "refused"));
   const message = MESSAGES[error] ?? "This request was refused. Contact us if it keeps happening.";
   return { status: ours ? 503 : status, body: { success: false, error, message } };
@@ -163,7 +164,13 @@ export async function billingPost(
     send = { tier };
   }
   const limited = await deps.limited(owner);
-  if (limited) return limited;
+  if (limited) {
+    const wait = limited.headers.get("retry-after");
+    return Response.json(
+      { success: false, error: "too_many", message: MESSAGES.too_many },
+      { status: 429, headers: wait ? { "Retry-After": wait } : undefined }
+    );
+  }
   const log = deps.log ?? console.error;
   const path = kind === "checkout" ? "/v1/billing/checkout-session" : "/v1/billing/portal-session";
   let res: Response;
@@ -173,10 +180,13 @@ export async function billingPost(
     log(`billing ${kind}: ${(e as Error).message}`); // no proxy key, or the Data API unreachable
     return Response.json({ success: false, error: "unavailable", message: UNAVAILABLE }, { status: 503 });
   }
-  const out = billingReply(res.status, await res.json().catch(() => null));
-  // the status only, never the body: enough to spot a rotated key or a down API
-  if (out.status === 503 || [401, 403, 422, 429].includes(res.status)) {
-    log(`billing ${kind}: Data API answered ${res.status}`);
+  const json = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+  const out = billingReply(res.status, json);
+  // the status, never the body: enough to spot a rotated key or a down API. A
+  // 429's plain-text detail is sdv-db's fixed wording (which limit was hit).
+  if (out.status >= 500 || [403, 422, 429].includes(res.status)) {
+    const why = res.status === 429 && typeof json?.detail === "string" ? `: ${json.detail.slice(0, 120)}` : "";
+    log(`billing ${kind}: Data API answered ${res.status}${why}`);
   }
   const wait = res.headers.get("retry-after");
   const headers = out.status === 429 && wait && /^\d+$/.test(wait) ? { "Retry-After": wait } : undefined;

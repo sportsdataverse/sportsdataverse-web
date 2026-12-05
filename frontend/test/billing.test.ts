@@ -56,8 +56,19 @@ test('billingReply passes a Stripe URL and maps refusals to safe messages', () =
     assert.equal(out.status, 503, String(status));
     assert.ok(!out.body.success && !out.body.message.includes('HTTP') && !out.body.message.includes('key'));
   }
-  // a 403 with plain text is the proxy switched off: ours, so a 503
-  assert.equal(billingReply(403, { detail: 'acting for an owner is not enabled' }).status, 503);
+  // no error code is ours, so a 503: the proxy switched off, a route sdv-db doesn't
+  // have yet, a body it rejects
+  for (const [status, detail] of [
+    [403, 'acting for an owner is not enabled'],
+    [404, 'Not Found'],
+    [422, 'tier must be one of plus, pro, team'],
+  ] as const) {
+    assert.equal(billingReply(status, { detail }).status, 503, String(status));
+  }
+  const none = billingReply(404, { detail: { error: 'no_billing_account' } });
+  assert.ok(none.status === 404 && !none.body.success && none.body.error === 'no_billing_account');
+  const noRow = billingReply(403, { detail: { error: 'no_self_serve_account' } });
+  assert.ok(!noRow.body.success && noRow.body.message === "This account can't buy a plan on the website; contact us.");
   // refusals a retry can't fix never say "try again"
   for (const code of ['no_self_serve_account', 'something_new']) {
     const out = billingReply(403, { detail: { error: code } });
@@ -84,6 +95,7 @@ test('billingApi names the owner through the proxy key, never a bearer key', asy
   assert.ok(!('Authorization' in h));
   assert.equal(calls[0].init.body, '{"tier":"pro"}');
   assert.equal(calls[1].init.body, undefined);
+  assert.equal(calls[0].init.redirect, 'error'); // the proxy key never follows a redirect
   await assert.rejects(billingApi('/v1/billing/portal-session', 'gh:octo', undefined, {}, fake), /PROXY_KEY/);
   await assert.rejects(
     billingApi('/v1/billing/portal-session', 'gh:octo', undefined, { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'http://api.example' }, fake),
@@ -114,9 +126,13 @@ test('billingPost: signed out, a bad plan or the limiter stop it before the Data
   }
   const limited = await billingPost('checkout', { login: 'octo' }, { tier: 'pro' }, {
     ...deps,
-    limited: async (owner) => (owner === 'gh:octo' ? new Response('slow down', { status: 429 }) : null),
+    limited: async (owner) =>
+      owner === 'gh:octo' ? new Response('slow down', { status: 429, headers: { 'Retry-After': '30' } }) : null,
   });
   assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '30');
+  const body = await limited.json();
+  assert.ok(body.success === false && body.error === 'too_many' && typeof body.message === 'string');
   assert.equal(api.calls.length, 0);
 });
 
@@ -147,12 +163,16 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
   for (const [status, body] of [
     [401, { detail: 'invalid proxy key' }],
     [403, { detail: 'acting for an owner is not enabled' }],
+    [404, { detail: 'Not Found' }],
     [500, { detail: 'boom' }],
   ] as const) {
     const res = await billingPost('portal', session, null, { limited: open, env: ENV, fetchImpl: fakeApi(status, body).fetchImpl, log });
     assert.equal(res.status, 503, String(status));
   }
-  assert.deepEqual(lines, [401, 403, 500].map((s) => `billing portal: Data API answered ${s}`));
+  assert.deepEqual(lines, [401, 403, 404, 500].map((s) => `billing portal: Data API answered ${s}`));
+  // a 200 that isn't a Stripe URL is logged too
+  await billingPost('portal', session, null, { limited: open, env: ENV, fetchImpl: fakeApi(200, { url: 'https://x.example' }).fetchImpl, log });
+  assert.equal(lines.at(-1), 'billing portal: Data API answered 200');
   // no proxy key: logged, 503, nothing sent
   const api = fakeApi(200, {});
   const res = await billingPost('portal', session, null, { limited: open, env: {}, fetchImpl: api.fetchImpl, log });
@@ -165,12 +185,26 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
     log,
   });
   assert.ok(busy.status === 429 && busy.headers.get('Retry-After') === '60');
-  const n = lines.length;
-  const taken = await billingPost('checkout', session, { tier: 'pro' }, {
+  assert.equal(lines.at(-1), 'billing checkout: Data API answered 429: too many open checkouts');
+  const odd = await billingPost('checkout', session, { tier: 'pro' }, {
     limited: open,
     env: ENV,
-    fetchImpl: fakeApi(409, { detail: { error: 'already_subscribed' } }).fetchImpl,
+    fetchImpl: fakeApi(429, { detail: 'x' }, { 'Retry-After': 'Fri, 01 Jan 2027 00:00:00 GMT' }).fetchImpl,
     log,
   });
-  assert.ok(taken.status === 409 && lines.length === n);
+  assert.ok(odd.status === 429 && odd.headers.get('Retry-After') === null);
+  const n = lines.length;
+  for (const [status, error] of [
+    [409, 'already_subscribed'],
+    [404, 'no_billing_account'],
+  ] as const) {
+    const res = await billingPost('checkout', session, { tier: 'pro' }, {
+      limited: open,
+      env: ENV,
+      fetchImpl: fakeApi(status, { detail: { error } }).fetchImpl,
+      log,
+    });
+    assert.equal(res.status, status);
+  }
+  assert.equal(lines.length, n); // the buyer's own refusals aren't logged
 });
