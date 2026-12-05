@@ -108,7 +108,7 @@ export async function authApi(call: AuthCall, env: Env = process.env, fetchImpl:
 export type OwnerCall = {
   method: "GET" | "POST";
   /** sdv-db honours X-SDV-Owner on these only (sdv-db#315). */
-  path: `/v1/me/${string}` | "/v1/billing/checkout-token";
+  path: `/v1/me/${string}`;
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
