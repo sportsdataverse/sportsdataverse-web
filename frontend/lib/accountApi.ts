@@ -71,14 +71,16 @@ export type OwnerCall = {
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
+  /** Make the `email:` owner's account if sdv-db has none (see ownerApi). */
+  createAccount?: boolean;
 };
 
 /**
  * sdv-db acting for the signed-in owner: the proxy key plus `X-SDV-Owner`.
  * sdv-db refuses owners with no account row, and a Google or email-link
- * customer has none until the site asks: for an `email:` owner refused that
- * way, this makes the account (`POST /v1/auth/account`, free or academic)
- * and calls once more. Every `email:` session proved its address (Google,
+ * customer has none until the site asks: with `createAccount`, for an
+ * `email:` owner refused that way, this makes the account (`POST
+ * /v1/auth/account`, free or academic) and calls once more. Every `email:` session proved its address (Google,
  * the mailbox, or verify-email), so that is the "signup flow itself".
  */
 export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<Response> {
@@ -96,14 +98,15 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
       signal: AbortSignal.timeout(15000),
     });
   const res = await once();
-  if (res.status !== 403 || !call.owner.startsWith("email:")) return res;
+  if (!call.createAccount || res.status !== 403 || !call.owner.startsWith("email:")) return res;
   const why = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
   if (why?.detail?.error !== "no_self_serve_account") return res;
   const made = await authApi({ path: "/v1/auth/account", body: { email: call.owner.slice("email:".length) } }, env, fetchImpl);
-  // refused (internal account, blocked domain): the original 403 stands;
-  // anything else (accounts off, the hourly cap, an outage) is what to report
   if (made.ok) return once();
-  return made.status === 403 ? res : made;
+  // refused (internal account, blocked domain): the original 403 stands.
+  // Anything else (accounts off, the site-wide hourly cap, an outage) is not
+  // the visitor's doing: a 503, try later.
+  return made.status === 403 ? res : new Response(null, { status: 503 });
 }
 
 /**

@@ -19,6 +19,8 @@ import { FEEDBACK_CATEGORIES, MAX_MESSAGE, type FeedbackCategory } from "@lib/fe
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
+const AUTH_PAGES = ["/signin", "/signup", "/verify-email", "/reset-password"];
+
 /** The "Feedback" button on every site page: a form for a signed-in owner, a sign-in prompt otherwise. */
 export default function FeedbackWidget() {
   const { data: session, status } = useSession();
@@ -28,7 +30,7 @@ export default function FeedbackWidget() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  // a reply that lands after the dialog closed is dropped, not shown on reopen
+  // a reply that lands while the dialog is closed isn't shown on the next open
   const openRef = useRef(false);
   const errorId = useId();
 
@@ -43,11 +45,15 @@ export default function FeedbackWidget() {
     }).catch(() => null);
     const out = (await r?.json().catch(() => null)) as { message?: string } | null;
     setBusy(false);
-    if (!openRef.current) return;
     const ok = r?.status === 201;
-    setResult({ ok, text: out?.message ?? "Feedback can't be sent right now. Try again later." });
+    // cleared even when the dialog closed meanwhile, so a reopen can't send it twice
     if (ok) setMessage("");
+    if (!openRef.current) return;
+    setResult({ ok, text: out?.message ?? "Feedback can't be sent right now. Try again later." });
   }
+
+  // the sign-in pages are the prompt's own target: no button there
+  if (AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
 
   return (
     <Dialog

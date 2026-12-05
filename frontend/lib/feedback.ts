@@ -26,7 +26,8 @@ export function feedbackBody(raw: unknown): FeedbackIn | string {
   const r = (raw ?? {}) as Record<string, unknown>;
   const category = FEEDBACK_CATEGORIES.find((c) => c.value === r.category)?.value;
   if (!category) return "Choose what the feedback is about.";
-  const message = typeof r.message === "string" ? r.message.trim() : "";
+  // Python's strip (sdv-db) also drops \x1c-\x1f and \x85, which JS trim keeps
+  const message = typeof r.message === "string" ? r.message.replace(/^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g, "") : "";
   // sdv-db counts characters (Python len), so count code points, not UTF-16 units
   if (!message || [...message].length > MAX_MESSAGE) return `Write a message of 1 to ${MAX_MESSAGE} characters.`;
   // NUL and lone surrogates: Postgres refuses both

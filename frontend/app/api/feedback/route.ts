@@ -16,6 +16,6 @@ export async function POST(req: Request) {
     limited: async (owner) =>
       (await rateLimited(`feedbackIp:${clientIp(req)}`, LIMITS.feedbackIp)) ??
       (await rateLimited(`feedback:${owner}`, LIMITS.feedback)),
-    send: (owner, body) => ownerApi({ method: "POST", path: "/v1/me/feedback", owner, body }),
+    send: (owner, body) => ownerApi({ method: "POST", path: "/v1/me/feedback", owner, body, createAccount: true }),
   });
 }

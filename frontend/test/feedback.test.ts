@@ -16,6 +16,7 @@ test('the body sdv-db accepts: a known category, a trimmed message, a bare path'
   assert.equal(typeof feedbackBody({ category: 'bug', message: '   ' }), 'string');
   assert.equal(typeof feedbackBody({ category: 'bug', message: 'a\u0000b' }), 'string');
   assert.equal(typeof feedbackBody({ category: 'bug', message: 'a\ud800b' }), 'string'); // a lone surrogate
+  assert.equal(typeof feedbackBody({ category: 'bug', message: '\x1c\x85 ' }), 'string'); // blank to Python's strip
   assert.equal(typeof feedbackBody(null), 'string');
   // code points, as sdv-db counts: 4000 emoji pass, 4001 do not
   assert.equal(typeof feedbackBody({ category: 'bug', message: '😀'.repeat(MAX_MESSAGE) }), 'object');
@@ -58,36 +59,37 @@ test('acts for the owner with the proxy key', async () => {
 
 test('an email owner without an account gets one, then the call is made once more', async () => {
   const { calls, fetchImpl } = api([[403, NONE], [200, { owner: 'email:a@x.org', tier: 'free' }], [201, { id: 1 }]]);
-  const res = await ownerApi({ method: 'POST', path: '/v1/me/feedback', owner: 'email:a@x.org', body: {} }, ENV, fetchImpl);
+  const res = await ownerApi({ method: 'POST', path: '/v1/me/feedback', owner: 'email:a@x.org', body: {}, createAccount: true }, ENV, fetchImpl);
   assert.equal(res.status, 201);
   assert.deepEqual(calls.map((c) => c.url), ['https://api.test/v1/me/feedback', 'https://api.test/v1/auth/account', 'https://api.test/v1/me/feedback']);
   assert.deepEqual(JSON.parse(String(calls[1].init.body)), { email: 'a@x.org' });
   const h = calls[1].init.headers as Record<string, string>;
   assert.equal(h['X-SDV-Proxy-Key'], 'proxy-secret');
-  assert.equal(h['X-SDV-Owner'], undefined);
-  assert.equal(h['X-SDV-Client-IP'], undefined);
+  assert.ok(!('X-SDV-Owner' in h));
+  assert.ok(!('X-SDV-Client-IP' in h));
 });
 
-test('no account call for a GitHub owner, another 403, or a refused account', async () => {
-  for (const [owner, responses, n] of [
+test('no account call without createAccount, for a GitHub owner, another 403, or a refused account', async () => {
+  for (const [owner, responses, n, createAccount = true] of [
+    ['email:a@x.org', [[403, NONE]], 1, false],
     ['gh:bob', [[403, NONE]], 1],
     ['email:a@x.org', [[403, { detail: { error: 'act_as_owner_not_allowed' } }]], 1],
     ['email:a@x.org', [[403, NONE], [403, {}]], 2], // internal or blocked: stop there
-  ] as [string, [number, unknown][], number][]) {
+  ] as [string, [number, unknown][], number, boolean?][]) {
     const first = responses[0][1];
     const { calls, fetchImpl } = api(responses);
-    const res = await ownerApi({ method: 'GET', path: '/v1/me/usage', owner }, ENV, fetchImpl);
+    const res = await ownerApi({ method: 'GET', path: '/v1/me/usage', owner, createAccount }, ENV, fetchImpl);
     assert.equal(res.status, 403);
     assert.deepEqual(await res.json(), first); // the original refusal, its body still readable
     assert.equal(calls.length, n, owner);
   }
 });
 
-test('an account that could not be made for another reason reports that reason', async () => {
+test("an account that could not be made for another reason is a 503, never the visitor's fault", async () => {
   for (const status of [404, 429, 503]) {
     const { calls, fetchImpl } = api([[403, NONE], [status, {}]]);
-    const res = await ownerApi({ method: 'GET', path: '/v1/me/usage', owner: 'email:a@x.org' }, ENV, fetchImpl);
-    assert.equal(res.status, status);
+    const res = await ownerApi({ method: 'GET', path: '/v1/me/usage', owner: 'email:a@x.org', createAccount: true }, ENV, fetchImpl);
+    assert.equal(res.status, 503, String(status));
     assert.equal(calls.length, 2);
   }
 });
