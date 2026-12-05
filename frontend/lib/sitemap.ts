@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { globby } from "globby";
 import { SITE } from "./metadata";
 
-// Not listed: any page whose metadata sets `index: false`, dynamic [slug]
+// Not listed: any page whose metadata sets `robots: { index: false }`, dynamic [slug]
 // routes (posts and snippets come from their MDX files below), member-only
 // */manage pages, the per-visitor bookmark list, and /signup, which 404s while
 // sign-up is switched off (drop it from this list when sign-up launches).
 // The noindex (platform) group sits outside app/(site), so it is never globbed.
 const UNLISTED = /\[|(^|\/)manage\/|^blog\/bookmark\/|^signup\//;
-const NOINDEX = /index:\s*false/;
+const NOINDEX = /robots:\s*\{[^}]*index:\s*false/;
 
 export default async function generate(): Promise<string> {
   const sitePages = (await globby("**/page.tsx", { cwd: "app/(site)" }))
