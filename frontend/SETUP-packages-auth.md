@@ -55,7 +55,13 @@ NEXTAUTH_URL=https://www.sportsdataverse.org   # http://localhost:3000 locally
 
 `NEXTAUTH_URL` must be the origin the site is served from (`www`). next-auth's
 built-in sign-in and sign-out forms post to it, and the CSP's `form-action 'self'`
-(`lib/csp.ts`) blocks a post to any other host, including the apex.
+(`lib/csp.ts`) blocks a post to any other host, including the apex. `AUTH_URL`,
+if set, takes precedence over `NEXTAUTH_URL` and must follow the same rule.
+
+Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used when
+`SDV_SIGNUP_ENABLED=1`) needs its redirect URI registered exactly, because Google
+does not match subdomains the way GitHub does:
+`https://www.sportsdataverse.org/api/auth/callback/google`.
 
 `MONGODB_URI`, `DB_NAME`, `DEV_URL`, `PROD_URL` are unchanged. The legacy
 `PACKAGES_SECRET` is no longer used and can be removed.
