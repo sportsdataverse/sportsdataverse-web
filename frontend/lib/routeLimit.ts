@@ -23,6 +23,8 @@ export const LIMITS = {
   feedbackIp: { limit: 60, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
+  /** a signed-in account opening a checkout or the billing portal */
+  billing: { limit: 20, windowSec: 3600 },
 } satisfies Record<string, Omit<RateLimitOpts, "now">>;
 
 let indexReady: Promise<void> | null = null;
