@@ -12,17 +12,91 @@ import { normalizeEmail } from "./accountEmail.ts";
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 
+type Env = Record<string, string | undefined>;
+
+/** How long the site trusts its last answer from the Data API about signup. */
+export const SIGNUP_FLAG_TTL_MS = 60_000;
+
+// On globalThis, not in module scope: instrumentation.ts and the page and route
+// bundles can each hold their own copy of this module. `known`: the API has
+// answered at least once (an instance that never heard back is unknown, not off).
+const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; at: number } };
+
+/** No answer: keep the last one. 408/429 and 5xx are the API (or a proxy) not answering. */
+class NoAnswer extends Error {}
+
 /**
- * Customer accounts (Google, magic link, email + password) are off until the
- * owner sets `SDV_SIGNUP_ENABLED=1` on Vercel, the web side of sdv-db's
- * `SDV_API_SIGNUP_ENABLED`. Off, the providers are not registered and every
- * customer page and route answers 404; GitHub member sign-in is unaffected.
+ * Ask the Data API whether customer accounts are on: `GET /v1/auth/status`
+ * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`.
+ * Any other answer (`false`, a 4xx such as an sdv-db without the route, a body
+ * that isn't that JSON) is off. No answer (5xx, 408, 429, a timeout, a network
+ * error, a body that fails to arrive) keeps the last one, off and unknown if
+ * there is none: a restarting API must not end every customer's session (the
+ * lib/auth.ts jwt callback ends them only on a known off). `SDV_SIGNUP_ENABLED=0`
+ * skips the call. Stores the result for `signupEnabled()`; instrumentation.ts
+ * awaits this once per server instance, before the first request.
  */
-export function signupEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.SDV_SIGNUP_ENABLED === "1";
+export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
+  let next: { on: boolean; known: boolean };
+  if (env.SDV_SIGNUP_ENABLED === "0") {
+    next = { on: false, known: true };
+  } else {
+    try {
+      const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.status >= 500 || res.status === 408 || res.status === 429) throw new NoAnswer();
+      const text = await res.text(); // a read that fails is no answer, too
+      let body: { signup_enabled?: unknown } | null = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null; // a body that is not JSON is an answer: off
+      }
+      next = { on: res.ok && body?.signup_enabled === true, known: true };
+    } catch {
+      next = { on: flag.__sdvSignup?.on ?? false, known: flag.__sdvSignup?.known ?? false };
+    }
+  }
+  flag.__sdvSignup = { ...next, at: now };
+  return next.on;
 }
 
-type Env = Record<string, string | undefined>;
+/**
+ * Customer accounts (Google, magic link, email + password) follow ONE switch,
+ * sdv-db's `SDV_API_SIGNUP_ENABLED`, read through `refreshSignupFlag` and
+ * trusted for a minute. Off, the providers are not registered and every
+ * customer page and route answers 404; GitHub member sign-in is unaffected.
+ * `SDV_SIGNUP_ENABLED=0` on Vercel forces it off whatever the API says.
+ *
+ * Sync on purpose (pages and #150 call it inline): it answers from the stored
+ * flag and, once that is a minute old, refreshes it in the background, so a
+ * dynamic page sees a flip about a minute later (an instance Vercel froze
+ * finishes its refresh on its next request). Statically built pages keep the
+ * value they were built with until the next deploy or revalidation.
+ */
+export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
+  if (env.SDV_SIGNUP_ENABLED === "0") return false;
+  const last = flag.__sdvSignup;
+  if (!last || now - last.at >= SIGNUP_FLAG_TTL_MS) {
+    // claim the refresh first, so concurrent requests start one fetch, not many
+    flag.__sdvSignup = { on: last?.on ?? false, known: last?.known ?? false, at: now };
+    void refreshSignupFlag(env, fetchImpl, now);
+  }
+  return last?.on ?? false;
+}
+
+/**
+ * Accounts are definitely off: forced off, or the API said so. Not while the
+ * answer is unknown (a cold start during an API blip), so the jwt callback
+ * (lib/auth.ts) ends customer sessions only on this.
+ */
+export function signupKnownOff(env: Env = process.env): boolean {
+  if (env.SDV_SIGNUP_ENABLED === "0") return true;
+  const last = flag.__sdvSignup;
+  return Boolean(last?.known && !last.on);
+}
 
 export type AuthCall =
   | {
@@ -67,7 +141,7 @@ export async function authApi(call: AuthCall, env: Env = process.env, fetchImpl:
 export type OwnerCall = {
   method: "GET" | "POST";
   /** sdv-db honours X-SDV-Owner on these only (sdv-db#315). */
-  path: `/v1/me/${string}` | "/v1/billing/checkout-token";
+  path: `/v1/me/${string}`;
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
@@ -145,7 +219,7 @@ type Field = "email" | "token" | "password";
 
 /**
  * One `/api/account/*` handler: validate the fields, call sdv-db, answer with
- * our own text. Off (404) until `SDV_SIGNUP_ENABLED=1`. A 202 from sdv-db is
+ * our own text. Off (404) while `signupEnabled()` is false. A 202 from sdv-db is
  * the same reply for every address; a 200 (a verified address) also returns
  * the address, so the page can sign the visitor straight in.
  */

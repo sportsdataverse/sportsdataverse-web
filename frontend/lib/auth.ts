@@ -3,7 +3,7 @@ import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, signupEnabled } from "./accountApi.ts";
+import { authApi, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
 import { googleEmailTrusted, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
@@ -91,7 +91,7 @@ class SignInProblem extends CredentialsSignin {
 
 /**
  * Customer sign-in (Google, email magic link, email + password), registered
- * only when `SDV_SIGNUP_ENABLED=1` (lib/accountApi.ts). Every one of them
+ * only while `signupEnabled()` (lib/accountApi.ts). Every one of them
  * signs in the `email:` owner sdv-db uses, never a GitHub identity, so none of
  * them can carry a login, org membership or contributor flag (the jwt callback
  * sets those for GitHub only), and every member gate keys on those.
@@ -140,65 +140,68 @@ function customerProviders(): Provider[] {
   return providers;
 }
 
-const customers = signupEnabled();
-
-export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: process.env.NEXTAUTH_SECRET,
-  trustHost: true,
-  providers: [
-    GitHub({
-      clientId: process.env.GITHUB_ID ?? "",
-      clientSecret: process.env.GITHUB_SECRET ?? "",
-      // `read:org` lets us read the caller's org membership; `read:user`
-      // gives us the profile (login).
-      authorization: { params: { scope: "read:user read:org" } },
-    }),
-    ...(customers ? customerProviders() : []),
-  ],
-  // the default pages stay while customer accounts are off (GitHub-only sign-in)
-  ...(customers ? { pages: { signIn: "/signin", error: "/signin" } } : {}),
-  session: { strategy: "jwt" },
-  callbacks: {
-    async signIn({ account, profile }) {
-      // Google's address is the identity, so it must be one Google verified
-      if (account?.provider === "google") return googleEmailTrusted(profile);
-      return true;
+// A function, not an object: Auth.js calls it on every request, so the customer
+// providers follow signupEnabled() when the Data API switch flips, no redeploy.
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  const customers = signupEnabled();
+  return {
+    secret: process.env.NEXTAUTH_SECRET,
+    trustHost: true,
+    providers: [
+      GitHub({
+        clientId: process.env.GITHUB_ID ?? "",
+        clientSecret: process.env.GITHUB_SECRET ?? "",
+        // `read:org` lets us read the caller's org membership; `read:user`
+        // gives us the profile (login).
+        authorization: { params: { scope: "read:user read:org" } },
+      }),
+      ...(customers ? customerProviders() : []),
+    ],
+    // the default pages stay while customer accounts are off (GitHub-only sign-in)
+    ...(customers ? { pages: { signIn: "/signin", error: "/signin" } } : {}),
+    session: { strategy: "jwt" },
+    callbacks: {
+      async signIn({ account, profile }) {
+        // Google's address is the identity, so it must be one Google verified
+        if (account?.provider === "google") return googleEmailTrusted(profile);
+        return true;
+      },
+      async jwt({ token, account, profile, user }) {
+        // a customer's token never reaches the GitHub membership path below
+        // customer accounts switched off: a customer's session ends at its next request (only on a known off, never while the API is unreachable)
+        if (stampSignIn(token, account, user)) return customers || !signupKnownOff() ? token : null;
+        // `account` is only present on the initial sign-in, when the freshly
+        // issued access token is available — capture it (and the login) then.
+        if (account?.access_token) {
+          token.accessToken = account.access_token;
+          const login = (profile as { login?: string } | null)?.login;
+          if (login) token.login = login;
+        }
+        // Resolve membership on sign-in and re-validate periodically thereafter,
+        // so revoking a user's org membership revokes their write access within
+        // MEMBERSHIP_TTL_MS rather than only at JWT expiry.
+        const isInitialSignIn = Boolean(account?.access_token);
+        const isStale =
+          typeof token.membershipCheckedAt !== "number" ||
+          Date.now() - token.membershipCheckedAt > MEMBERSHIP_TTL_MS;
+        if (token.accessToken && (isInitialSignIn || isStale)) {
+          const { isMember, role } = await fetchOrgMembership(token.accessToken);
+          token.isOrgMember = isMember;
+          token.role = role;
+          token.isContributor = isMember || (await fetchIsContributor(token.accessToken));
+          // backfill only: a token that already has a login (the normal case,
+          // captured once at sign-in and carried forward on every request) never
+          // pays for this extra call
+          if (!token.login) token.login = await fetchLogin(token.accessToken);
+          token.membershipCheckedAt = Date.now();
+        }
+        return token;
+      },
+      async session({ session, token }) {
+        Object.assign(session, sessionFields(token));
+        // Deliberately NOT exposing token.accessToken to the client session.
+        return session;
+      },
     },
-    async jwt({ token, account, profile, user }) {
-      // a customer's token never reaches the GitHub membership path below
-      // with customer accounts switched off, a customer's session ends at its next request
-      if (stampSignIn(token, account, user)) return customers ? token : null;
-      // `account` is only present on the initial sign-in, when the freshly
-      // issued access token is available — capture it (and the login) then.
-      if (account?.access_token) {
-        token.accessToken = account.access_token;
-        const login = (profile as { login?: string } | null)?.login;
-        if (login) token.login = login;
-      }
-      // Resolve membership on sign-in and re-validate periodically thereafter,
-      // so revoking a user's org membership revokes their write access within
-      // MEMBERSHIP_TTL_MS rather than only at JWT expiry.
-      const isInitialSignIn = Boolean(account?.access_token);
-      const isStale =
-        typeof token.membershipCheckedAt !== "number" ||
-        Date.now() - token.membershipCheckedAt > MEMBERSHIP_TTL_MS;
-      if (token.accessToken && (isInitialSignIn || isStale)) {
-        const { isMember, role } = await fetchOrgMembership(token.accessToken);
-        token.isOrgMember = isMember;
-        token.role = role;
-        token.isContributor = isMember || (await fetchIsContributor(token.accessToken));
-        // backfill only: a token that already has a login (the normal case,
-        // captured once at sign-in and carried forward on every request) never
-        // pays for this extra call
-        if (!token.login) token.login = await fetchLogin(token.accessToken);
-        token.membershipCheckedAt = Date.now();
-      }
-      return token;
-    },
-    async session({ session, token }) {
-      Object.assign(session, sessionFields(token));
-      // Deliberately NOT exposing token.accessToken to the client session.
-      return session;
-    },
-  },
+  };
 });

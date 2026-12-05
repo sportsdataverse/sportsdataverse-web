@@ -58,10 +58,25 @@ built-in sign-in and sign-out forms post to it, and the CSP's `form-action 'self
 (`lib/csp.ts`) blocks a post to any other host, including the apex. `AUTH_URL`,
 if set, takes precedence over `NEXTAUTH_URL` and must follow the same rule.
 
-Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used when
-`SDV_SIGNUP_ENABLED=1`) needs its redirect URI registered exactly, because Google
+Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used while customer
+accounts are on) needs its redirect URI registered exactly, because Google
 does not match subdomains the way GitHub does:
 `https://www.sportsdataverse.org/api/auth/callback/google`.
+
+Customer accounts (Google, email link, email + password, /account, checkout) follow
+one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
+`GET /v1/auth/status` (`{"signup_enabled": true}`) at server start and then at most a
+minute old (`signupEnabled()` in `lib/accountApi.ts`). A `false` or a 4xx reads as off;
+no answer (5xx, timeout) keeps the last one, and is off on a cold start. The status call
+has a 3 s timeout, so an API that hangs delays a cold start by up to 3 s.
+`SDV_SIGNUP_ENABLED=0` on Vercel forces accounts off whatever the API says and skips
+the status call; any other value does nothing. Customer sessions end only on a known
+off (forced, or the API said so), never while the API is unreachable. Dynamic pages
+follow a flip within about a minute; statically built pages (the feedback button on
+`/` and the blog) keep the value they were built with until the next deploy, so redeploy
+once after flipping. The route must exist in sdv-db before this code ships: until then
+sdv-db's catch-all answers 401, and every 401 counts toward its per-IP failed-auth
+budget (`SDV_API_AUTH_FAIL_MAX`), which Vercel's other bearer calls share.
 
 `MONGODB_URI`, `DB_NAME`, `DEV_URL`, `PROD_URL` are unchanged. The legacy
 `PACKAGES_SECRET` is no longer used and can be removed.

@@ -3,19 +3,20 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import AccountKeys from "@components/site/AccountKeys";
+import BillingButton from "@components/site/BillingButton";
 import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadAccount, type KeyMeta, type Usage } from "@lib/accountKeys";
-import { TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
-/** The signed-in customer's plan, usage and API keys; 404 until SDV_SIGNUP_ENABLED=1. */
+/** The signed-in customer's plan, usage and API keys; 404 while customer accounts are off. */
 export default async function AccountPage() {
   if (!signupEnabled()) notFound();
   const session = await auth();
@@ -111,11 +112,25 @@ function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
 
       <section className="rounded-lg border border-border bg-card p-5">
         <h2 className="font-display text-xl font-semibold uppercase tracking-wide">Billing</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Invoices, card and cancellation open with checkout.</p>
-        {/* ponytail: the Stripe lane (L5) wires the customer portal here */}
-        <Button className="mt-4 cursor-not-allowed opacity-50" variant="outline" aria-disabled="true">
-          Manage billing (coming soon)
-        </Button>
+        {(CHECKOUT_TIERS as readonly string[]).includes(u.tier) ? (
+          <>
+            <p className="mt-2 text-sm text-muted-foreground">
+              You&apos;re on {tier?.label ?? u.tier}. Change or cancel the plan, update your card or get invoices on Stripe.
+            </p>
+            <BillingButton from="/account" className="mt-4" variant="outline">
+              Manage billing
+            </BillingButton>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-muted-foreground">
+              You&apos;re on {tier?.label ?? u.tier}. Plus, Pro and Team are billed monthly through Stripe.
+            </p>
+            <Button asChild className="mt-4" variant="outline">
+              <Link href="/pricing">See paid plans</Link>
+            </Button>
+          </>
+        )}
       </section>
     </div>
   );

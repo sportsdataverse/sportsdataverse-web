@@ -10,7 +10,7 @@ import { Input } from "@components/ui/input";
 /**
  * The customer account forms (sign in, sign up, verify, reset, email link).
  * Every reply shown here is the server's fixed text: none says whether an
- * address has an account. Pages render these only when SDV_SIGNUP_ENABLED=1.
+ * address has an account. Pages render these only while signupEnabled().
  */
 
 type Reply = { ok: boolean; message?: string; email?: string };
