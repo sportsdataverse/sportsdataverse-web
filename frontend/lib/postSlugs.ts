@@ -9,9 +9,9 @@ const cache = new Map<string, Set<string>>();
 
 /**
  * Slugs of the published posts and snippets: the only slugs the views API counts.
- * Same rule as MDXContent (filename minus `.mdx`, frontmatter `published`), without
+ * Same slug rule as MDXContent (filename minus `.mdx`, frontmatter `published`), without
  * pulling the MDX compiler into the API route. Deployed content never changes, so
- * the set is read once per server instance. The folders are traced into the
+ * the set is read once per server instance (in `next dev`, restart to pick up a new post). The folders are traced into the
  * route bundle by `outputFileTracingIncludes` in next.config.ts.
  */
 export function publishedSlugs(root: string = process.cwd()): Set<string> {

@@ -7,7 +7,7 @@ import { isPublishedSlug } from "@lib/postSlugs";
  * This function handles HTTP requests made to a specific route. It takes in a "slug" parameter from the request query.
  *
  * If the request method is GET, it calls the getViewBySlug(slug) function, which retrieves the view count of the specified blog post by its slug value.
- * If the view count is not found, it sends a response with a status code of 404 and a JSON object with a message of "Slug not found"
+ * If the post has no view row yet, it sends a response with a status code of 404 and a "coffee break" message.
  * If the view count is found, it sends a response with a status code of 200 and the data in JSON format.
  *
  * If the request method is POST and the app is running in production environment, it calls the addView(slug) function,
