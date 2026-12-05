@@ -23,6 +23,8 @@ declare module "next-auth" {
     /** Sign-in provider: "github" (members), or "google" / "password" / "magic-link" (customers). */
     provider?: string;
     /** The Data API account: `gh:<login>` for GitHub, `email:<address>` for every customer sign-in. */
+    /** The Data API owner this session names (`gh:` / `email:`). Not vetted here:
+     *  sdv-db refuses internal, blocked and unknown owners on every call it acts on. */
     owner?: string;
   }
 }

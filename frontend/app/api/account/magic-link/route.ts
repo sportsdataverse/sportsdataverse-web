@@ -1,5 +1,5 @@
 import { SENT_MESSAGE, publicError, signupEnabled } from "@lib/accountApi";
-import { canonicalEmail, emailOwner, normalizeEmail } from "@lib/accountEmail";
+import { canonicalEmail, emailOwner, mailKey, normalizeEmail } from "@lib/accountEmail";
 import { sendEmail } from "@lib/email";
 import { createMagicToken, ensureMagicIndex, magicLinkEmail } from "@lib/magicLink";
 import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
@@ -9,7 +9,8 @@ let indexReady: Promise<void> | null = null;
 /**
  * Email a one-use sign-in link (lib/magicLink.ts). The reply is the same for
  * every address, account or not; mail goes to the canonical address only.
- * Throttled per IP and per address, on top of the #146 Origin check.
+ * Throttled per IP, per address and site-wide, on top of the #146 Origin
+ * check. The limits fail open when Mongo is slow or down (lib/routeLimit.ts).
  */
 export async function POST(req: Request) {
   if (!signupEnabled()) return Response.json({ ok: false, message: "Not found." }, { status: 404 });
@@ -19,7 +20,8 @@ export async function POST(req: Request) {
   const owner = emailOwner(email);
   const limited =
     (await rateLimited(`magicIp:${clientIp(req)}`, LIMITS.magicIp)) ??
-    (await rateLimited(`magicTo:${owner}`, LIMITS.magicTo));
+    (await rateLimited(`magicTo:${mailKey(owner)}`, LIMITS.magicTo)) ??
+    (await rateLimited("magicAll", LIMITS.magicAll));
   if (limited) return limited;
 
   const from = process.env.RESEND_FROM;

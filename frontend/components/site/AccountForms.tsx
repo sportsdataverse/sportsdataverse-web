@@ -34,6 +34,14 @@ const SIGNIN_CODES: Record<string, string> = {
   unavailable: "Sign-in is not available right now. Try again later.",
 };
 
+/** What next-auth's `?error=` on /signin means to the visitor. */
+function pageError(error: string | null): string | null {
+  if (!error) return null;
+  // the signIn callback refused: a Google address Google does not vouch for here
+  if (error === "AccessDenied") return "That Google account can't sign in here. Use the email link below instead.";
+  return "Sign-in failed. Try again.";
+}
+
 function signInMessage(code: string | undefined): string {
   return (code && SIGNIN_CODES[code]) || "That email and password don't match an account.";
 }
@@ -77,9 +85,9 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function SignInPanel({ google, callbackUrl, failed }: { google: boolean; callbackUrl: string; failed: boolean }) {
+export function SignInPanel({ google, callbackUrl, error }: { google: boolean; callbackUrl: string; error: string | null }) {
   const [busy, setBusy] = useState(false);
-  const [pwMsg, setPwMsg] = useState<string | null>(failed ? "Sign-in failed. Try again." : null);
+  const [pwMsg, setPwMsg] = useState<string | null>(pageError(error));
   const [linkMsg, setLinkMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function password(e: React.FormEvent<HTMLFormElement>) {
@@ -205,17 +213,40 @@ export function VerifyEmailForm({ token }: { token: string }) {
   useHideToken();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // the account is made; sign in only once the page has said whose it is, so
+  // someone sent another person's verify link sees the address first
+  const [made, setMade] = useState<{ email: string; password: string } | null>(null);
   async function submit(password: string) {
     setBusy(true);
     setMsg(null);
     const r = await post("/api/account/verify-email", { token, password });
+    setBusy(false);
     if (!r.ok || !r.email) {
-      setBusy(false);
       setMsg(r.message ?? "Something went wrong.");
       return;
     }
-    const s = await signIn("password", { email: r.email, password, redirect: false });
-    fullLoad(s?.ok && !s.error ? "/" : "/signin");
+    setMade({ email: r.email, password });
+  }
+  if (made) {
+    return (
+      <Panel title="Account ready">
+        <p className="text-sm">
+          The account for <strong className="break-all">{made.email}</strong> is ready. If that is not your address,
+          close this page.
+        </p>
+        <Button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const s = await signIn("password", { email: made.email, password: made.password, redirect: false });
+            fullLoad(s?.ok && !s.error ? "/" : "/signin");
+          }}
+        >
+          Sign in
+        </Button>
+      </Panel>
+    );
   }
   return (
     <Panel title="Choose a password">

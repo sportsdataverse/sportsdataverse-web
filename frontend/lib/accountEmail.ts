@@ -23,6 +23,20 @@ export function canonicalEmail(email: string): string {
 }
 
 /** `email:<canonical address>` for an already-normalized address. */
+/**
+ * The key a per-address mail limit counts under: the owner with Gmail's ignored
+ * dots dropped (googlemail.com is gmail.com), as sdv-db's `_cooldown_key` does,
+ * so `j.ohn@` and `john@` share one budget. Owners themselves are not folded.
+ */
+export function mailKey(owner: string): string {
+  const at = owner.lastIndexOf("@");
+  const domain = owner.slice(at + 1);
+  if (domain !== "gmail.com" && domain !== "googlemail.com") return owner;
+  const local = owner.slice(0, at);
+  const colon = local.indexOf(":");
+  return `${local.slice(0, colon)}:${local.slice(colon + 1).replaceAll(".", "")}@gmail.com`;
+}
+
 export function emailOwner(email: string): string {
   return `email:${canonicalEmail(email)}`;
 }

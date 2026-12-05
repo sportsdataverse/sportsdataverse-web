@@ -166,7 +166,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, account, profile, user }) {
       // a customer's token never reaches the GitHub membership path below
-      if (stampSignIn(token, account, user)) return token;
+      // with customer accounts switched off, a customer's session ends at its next request
+      if (stampSignIn(token, account, user)) return customers ? token : null;
       // `account` is only present on the initial sign-in, when the freshly
       // issued access token is available — capture it (and the login) then.
       if (account?.access_token) {

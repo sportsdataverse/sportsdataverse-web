@@ -20,6 +20,7 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 export async function ensureMagicIndex(db: Db): Promise<void> {
   // Mongo's TTL sweep is lazy (about a minute); consume checks expiry itself
   await db.collection<MagicDoc>("magic_links").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await db.collection<MagicDoc>("magic_links").createIndex({ owner: 1 }); // a sign-in spends the owner's others
 }
 
 /** A fresh token for `owner`; the caller mails it to `email`. */
