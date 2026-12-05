@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingApi, billingOwner, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { billingApi, billingOwner, billingPost, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
   assert.equal(billingOwner({ login: 'octo' }), 'gh:octo');
+  // sdv-db takes only lowercase gh: owners; GitHub logins keep their case
+  assert.equal(billingOwner({ owner: 'gh:AKeaswaran', login: 'AKeaswaran' }), 'gh:akeaswaran');
+  assert.equal(billingOwner({ login: 'Octo' }), 'gh:octo');
   assert.equal(billingOwner({ owner: '', login: '' }), null);
   assert.equal(billingOwner({ owner: 42 }), null);
   assert.equal(billingOwner(null), null);
@@ -53,8 +56,16 @@ test('billingReply passes a Stripe URL and maps refusals to safe messages', () =
     assert.equal(out.status, 503, String(status));
     assert.ok(!out.body.success && !out.body.message.includes('HTTP') && !out.body.message.includes('key'));
   }
-  const refused = billingReply(403, { detail: 'only an admin key may act for another owner' });
-  assert.ok(refused.status === 403 && !refused.body.success && refused.body.error === 'refused');
+  // a 403 with plain text is the proxy switched off: ours, so a 503
+  assert.equal(billingReply(403, { detail: 'acting for an owner is not enabled' }).status, 503);
+  // refusals a retry can't fix never say "try again"
+  for (const code of ['no_self_serve_account', 'something_new']) {
+    const out = billingReply(403, { detail: { error: code } });
+    assert.ok(out.status === 403 && !out.body.success && out.body.error === code, code);
+    assert.ok(!out.body.message.includes('try again'), code);
+  }
+  const busy = billingReply(429, { detail: 'too many open checkouts; finish or wait for one' });
+  assert.ok(busy.status === 429 && !busy.body.success && busy.body.error === 'too_many');
 });
 
 test('billingApi names the owner through the proxy key, never a bearer key', async () => {
@@ -79,4 +90,87 @@ test('billingApi names the owner through the proxy key, never a bearer key', asy
     /not https/
   );
   assert.equal(calls.length, 2);
+});
+
+function fakeApi(status: number, body: unknown, headers: Record<string, string> = {}) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetchImpl = (async (url: URL, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(body), { status, headers });
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+const ENV = { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'https://api.example' };
+const open = async () => null;
+
+test('billingPost: signed out, a bad plan or the limiter stop it before the Data API', async () => {
+  const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
+  const deps = { limited: open, env: ENV, fetchImpl: api.fetchImpl, log: () => {} };
+  assert.equal((await billingPost('checkout', null, { tier: 'pro' }, deps)).status, 401);
+  assert.equal((await billingPost('portal', {}, null, deps)).status, 401);
+  for (const tier of ['free', 'commercial', undefined]) {
+    assert.equal((await billingPost('checkout', { login: 'octo' }, { tier }, deps)).status, 422);
+  }
+  const limited = await billingPost('checkout', { login: 'octo' }, { tier: 'pro' }, {
+    ...deps,
+    limited: async (owner) => (owner === 'gh:octo' ? new Response('slow down', { status: 429 }) : null),
+  });
+  assert.equal(limited.status, 429);
+  assert.equal(api.calls.length, 0);
+});
+
+test("billingPost: the owner is the session's, the body only names the plan", async () => {
+  const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
+  const res = await billingPost('checkout', { owner: 'gh:Octo' }, { tier: 'pro', owner: 'gh:victim' }, {
+    limited: open,
+    env: ENV,
+    fetchImpl: api.fetchImpl,
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { success: true, url: 'https://checkout.stripe.com/c/1' });
+  const [call] = api.calls;
+  assert.equal(call.url, 'https://api.example/v1/billing/checkout-session');
+  assert.equal((call.init.headers as Record<string, string>)['X-SDV-Owner'], 'gh:octo');
+  assert.equal(call.init.body, '{"tier":"pro"}');
+
+  const portal = fakeApi(200, { url: 'https://billing.stripe.com/p/1' });
+  await billingPost('portal', { owner: 'email:a@b.org' }, { tier: 'pro' }, { limited: open, env: ENV, fetchImpl: portal.fetchImpl });
+  assert.equal(portal.calls[0].url, 'https://api.example/v1/billing/portal-session');
+  assert.equal(portal.calls[0].init.body, undefined);
+});
+
+test("billingPost logs the site's own failures (status only) and forwards Retry-After", async () => {
+  const lines: string[] = [];
+  const log = (l: string) => lines.push(l);
+  const session = { owner: 'email:a@b.org' };
+  for (const [status, body] of [
+    [401, { detail: 'invalid proxy key' }],
+    [403, { detail: 'acting for an owner is not enabled' }],
+    [500, { detail: 'boom' }],
+  ] as const) {
+    const res = await billingPost('portal', session, null, { limited: open, env: ENV, fetchImpl: fakeApi(status, body).fetchImpl, log });
+    assert.equal(res.status, 503, String(status));
+  }
+  assert.deepEqual(lines, [401, 403, 500].map((s) => `billing portal: Data API answered ${s}`));
+  // no proxy key: logged, 503, nothing sent
+  const api = fakeApi(200, {});
+  const res = await billingPost('portal', session, null, { limited: open, env: {}, fetchImpl: api.fetchImpl, log });
+  assert.ok(res.status === 503 && api.calls.length === 0 && lines.at(-1)?.includes('PROXY_KEY'));
+  // a 429 keeps its Retry-After; a 409 is the buyer's, not logged
+  const busy = await billingPost('checkout', session, { tier: 'pro' }, {
+    limited: open,
+    env: ENV,
+    fetchImpl: fakeApi(429, { detail: 'too many open checkouts' }, { 'Retry-After': '60' }).fetchImpl,
+    log,
+  });
+  assert.ok(busy.status === 429 && busy.headers.get('Retry-After') === '60');
+  const n = lines.length;
+  const taken = await billingPost('checkout', session, { tier: 'pro' }, {
+    limited: open,
+    env: ENV,
+    fetchImpl: fakeApi(409, { detail: { error: 'already_subscribed' } }).fetchImpl,
+    log,
+  });
+  assert.ok(taken.status === 409 && lines.length === n);
 });

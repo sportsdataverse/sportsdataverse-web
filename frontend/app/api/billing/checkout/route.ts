@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { auth } from "@lib/auth";
-import { billingApi, billingOwner, billingReply, isPlan } from "@lib/billing";
+import { billingPost } from "@lib/billing";
 import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
@@ -9,26 +8,8 @@ import { LIMITS, rateLimited } from "@lib/routeLimit";
  * See lib/billing.ts for the browser side.
  */
 export async function POST(req: Request) {
-  const owner = billingOwner(await auth());
-  if (!owner) {
-    return NextResponse.json(
-      { success: false, error: "signed_out", message: "Sign in to buy a plan." },
-      { status: 401 }
-    );
-  }
-  const body = (await req.json().catch(() => null)) as { tier?: unknown } | null;
-  if (!isPlan(body?.tier)) {
-    return NextResponse.json(
-      { success: false, error: "bad_tier", message: "Choose plus, pro or team." },
-      { status: 422 }
-    );
-  }
-  const limited = await rateLimited(`billing:${owner}`, LIMITS.billing);
-  if (limited) return limited;
-  const res = await billingApi("/v1/billing/checkout-session", owner, { tier: body.tier }).catch((e: Error) => {
-    console.error(`billing: ${e.message}`); // no proxy key, or the Data API unreachable: a 503 below
-    return null;
+  const body = await req.json().catch(() => null);
+  return billingPost("checkout", await auth(), body, {
+    limited: (owner) => rateLimited(`billing:${owner}`, LIMITS.billing),
   });
-  const out = billingReply(res?.status ?? 503, await res?.json().catch(() => null));
-  return NextResponse.json(out.body, { status: out.status });
 }

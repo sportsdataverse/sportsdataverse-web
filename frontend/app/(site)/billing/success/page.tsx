@@ -13,7 +13,8 @@ export default function BillingSuccessPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">
       <PageHeader title="Thanks for subscribing">
-        Your payment went through. Your plan is applied to your account within a minute or two.
+        Your plan is applied to your account as soon as Stripe confirms the payment, usually within a
+        minute or two.
       </PageHeader>
       <div className="mt-8 space-y-4 text-base">
         <p>

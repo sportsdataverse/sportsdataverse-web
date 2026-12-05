@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { auth } from "@lib/auth";
-import { billingApi, billingOwner, billingReply } from "@lib/billing";
+import { billingPost } from "@lib/billing";
 import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
@@ -8,19 +7,7 @@ import { LIMITS, rateLimited } from "@lib/routeLimit";
  * account (change plan, card, invoices, cancel). 404 before its first checkout.
  */
 export async function POST() {
-  const owner = billingOwner(await auth());
-  if (!owner) {
-    return NextResponse.json(
-      { success: false, error: "signed_out", message: "Sign in to manage your plan." },
-      { status: 401 }
-    );
-  }
-  const limited = await rateLimited(`billing:${owner}`, LIMITS.billing);
-  if (limited) return limited;
-  const res = await billingApi("/v1/billing/portal-session", owner, undefined).catch((e: Error) => {
-    console.error(`billing: ${e.message}`); // no proxy key, or the Data API unreachable: a 503 below
-    return null;
+  return billingPost("portal", await auth(), null, {
+    limited: (owner) => rateLimited(`billing:${owner}`, LIMITS.billing),
   });
-  const out = billingReply(res?.status ?? 503, await res?.json().catch(() => null));
-  return NextResponse.json(out.body, { status: out.status });
 }
