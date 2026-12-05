@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import MDXContent from "@lib/MDXContent";
+import { MdxRenderer } from "@components/mdx/MdxRenderer";
+import StaticProse from "@components/site/StaticProse";
+
+export const metadata: Metadata = {
+  title: "API and Commercial Terms",
+  description: "Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.",
+};
+
+export default function ApiTermsPage() {
+  const raw = new MDXContent("static_pages").getRawSource("api-terms", true);
+  if (!raw) notFound();
+  return (
+    <StaticProse title={raw.meta.title} description={raw.meta.excerpt}>
+      <MdxRenderer source={raw.content} />
+    </StaticProse>
+  );
+}

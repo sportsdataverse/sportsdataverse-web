@@ -1,0 +1,91 @@
+---
+slug: api-terms
+title: API and Commercial Terms
+excerpt: Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.
+date: 2026-12-05
+published: true
+author:
+  name: Saiem Gilani
+  picture: '/blog/authors/saiemgilani.png'
+image: https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-web/main/public/logo/cover.png
+---
+
+{/* LEGAL-REVIEW: remove this draft notice and set the effective date only after counsel signs off. */}
+> **Draft, not in force.** These terms are waiting on legal review. Until a dated version replaces this notice, nothing on this page applies to you.
+
+**Effective date: not yet set.** {/* LEGAL-REVIEW: effective date. */}
+
+These terms add to the [Terms of Use](/terms) for anyone using the SportsDataverse API, on any plan. Where the two differ about the API, these terms win. A signed commercial agreement (Section 6) wins over both. Words with capital letters, such as API Data, Model Outputs and Redistribution, mean what the Terms of Use define them to mean.
+
+## 1. Plans
+
+| Plan | Price | Calls a month | Calls a minute, per key | Keys |
+|---|---|---|---|---|
+| Free | $0 | 1,000 | 30 | 1 |
+| Academic | $0 | 3,000 | 30 | 1 |
+| Plus | $5 a month | 30,000 | 120 | 1 |
+| Pro | $15 a month | 150,000 | 300 | 1 |
+| Team | $50 a month | 500,000, shared | 600 | up to 3, under one owner |
+| Commercial | from $250 a month | by agreement | by agreement | up to 3 |
+
+Plans also differ in how many rows one request can return, and in features: live data starts at Plus, bulk export at Pro, and Redistribution comes only with Commercial. Apart from that, every plan has the same rights under these terms. {/* LEGAL-REVIEW: whether the plan limits belong in the terms; link the pricing page here once it exists. */} {/* LEGAL-REVIEW: who qualifies for the Academic plan, and how we check it. */}
+
+## 2. API keys
+
+1. **You see a key once.** A key you create on the site is shown to you once; a key from email sign-up is emailed to you once, through our email provider, Resend. We store only a one-way hash of it, so we can't show it again. If you lose it, write to us (Section 9) for a new one.
+2. **A key belongs to the account that made it.** On Free, Academic, Plus and Pro, the key is for you alone. On Team, the owner may hold up to three keys for the owner's own team; all three share one monthly quota, and the owner is responsible for every one of them. We issue a Team's extra keys on request. On Commercial, the order form says who may use the keys. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use a Team plan's keys (employees only, or contractors too). */}
+3. **Keep keys secret and server-side.** Never put a key in a public repository, a web page, a mobile app, or anything someone else can read. If a key leaks, tell us at once and we'll revoke it and issue a new one. We may revoke a key we find exposed in public, and we'll tell you when we do. {/* LEGAL-REVIEW: our right to revoke exposed keys. */}
+4. **One account per person.** Don't open extra accounts to get more keys or quota.
+
+## 3. Quotas and rate limits
+
+- **Monthly quota.** Each plan has a monthly call quota, counted per account across all its keys, by calendar month in UTC. Over quota, requests get a `429` response until the next month starts or you upgrade.
+- **Rate limits.** Each key also has a per-minute limit set by its plan. Going over it gets a `429` too. Slow down and retry later.
+- **Plan features.** A request for a feature your plan doesn't include gets a `403` that names the plans that do.
+- **Fair use.** Repeatedly working around quotas or limits, with extra keys, extra accounts or anything else, breaks these terms.
+
+## 4. Data you can't get on any plan
+
+Some datasets aren't licensed for resale, so the API doesn't serve them on any plan, free, paid or commercial, and they're never in a bulk export:
+
+- betting odds and anything derived from odds, such as lines, props and market prices;
+- PFF data;
+- KenPom data;
+- data from stats.nba.com and stats.wnba.com.
+
+We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. Before publishing, the API must match this section: today sdv-db denies the odds tables but still serves odds columns inside other tables (nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns) and cfb.matchup_line (tiers.py DENIED_TABLE_PREFIXES). Also before publishing: set SDV_API_DEFAULT_TIER=free (L1), because an owner with no account row still defaults to the internal tier, which skips the deny list and the monthly quota. */}
+
+## 5. Billing
+
+1. **Monthly only.** Paid plans bill monthly, in advance, through Stripe, and renew each month until you cancel. A billing period runs from the day you subscribed; your call quota still resets on the first of each calendar month (UTC). We don't offer annual plans. Stripe handles your card; we never see or store the card number.
+2. **Cancel any time** by writing to us (Section 9). You keep access until the end of the billing period you paid for. We don't refund or credit partial months. {/* LEGAL-REVIEW: auto-renewal and cancellation disclosures (state automatic-renewal laws, the EU 14-day withdrawal right) and the no-partial-refund rule. */}
+3. **Billing errors.** Tell us within 30 days and we'll refund a charge we made in error. {/* LEGAL-REVIEW: whether the 30-day window can limit billing-error claims. */}
+4. **Plan changes.** An upgrade or downgrade applies at once, against the calls you've already made that month. {/* LEGAL-REVIEW: proration on upgrade and downgrade, to match what checkout does once it's built (L5). */}
+5. **Failed payments.** If a payment fails, Stripe retries it. If it still hasn't gone through when the retries end, the subscription is cancelled and your account moves to a free plan (Free, or Academic for an academic email address); subscribe again to get the paid plan back. {/* LEGAL-REVIEW: the dunning window and failed-payment emails. Neither is in code today: the webhook handles only checkout and subscription events, and past_due keeps the paid plan (sdv-db billing_routes.py). Match whatever the L5 billing build does. */}
+6. **Price changes.** We email you at least 30 days before a new price applies to your subscription. {/* LEGAL-REVIEW: the notice period for price changes. */}
+7. **Taxes** are added where the law requires. {/* LEGAL-REVIEW: sales-tax collection, and whether Stripe Tax is on. */}
+
+## 6. Commercial license
+
+The Commercial plan is for products that need more than the other plans allow: higher quotas and rate limits, or Redistribution (for example a dataset you sell, a feed you pass on, or an API of your own built on ours).
+
+- It starts at $250 a month, billed monthly, under a written order form we both accept. The order form sets the quota, rate limit, what you may redistribute, to whom, and any attribution you must show.
+- Redistribution is allowed only as the order form describes. Everything not described stays under the Terms of Use.
+- The data in Section 4 is excluded from every commercial license too.
+- Write to us (Section 9) to start one.
+
+{/* LEGAL-REVIEW: the commercial order-form terms (license scope, confidentiality, term and termination, liability cap). The drafted commercial ToS still carries PFF language from another product and needs rewriting for the API before it's used. */}
+
+## 7. Caching and keeping data
+
+You may cache API responses on your own servers, and keep data you downloaded while your plan was active after you cancel, for the uses the Terms of Use allow. Caching doesn't make Redistribution allowed.
+
+## 8. Changes to the API and to data
+
+- We add, change and retire endpoints and fields over time. We post breaking changes at least 30 days ahead when we can. {/* LEGAL-REVIEW: the notice period for breaking changes. */}
+- Sources change what they publish, sometimes without warning. If that removes data, we'll say so, but it isn't a breach of these terms. {/* LEGAL-REVIEW: whether a material loss of data needs a pro-rata credit. */}
+- No service level or uptime promise applies unless a commercial order form gives one.
+
+## 9. Contact
+
+API questions, commercial licenses and leaked-key reports: [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com). {/* LEGAL-REVIEW: whether these go to a dedicated support or sales mailbox. */}
