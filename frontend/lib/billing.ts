@@ -90,7 +90,8 @@ const MESSAGES: Record<string, string> = {
   checkout_in_progress: "A checkout is already starting; try again in a moment.",
   not_billable: "This account's plan is managed by SportsDataverse; contact us to change it.",
   no_self_serve_account: "This account can't buy a plan on the website; contact us.",
-  no_billing_account: "You don't have a paid plan yet.",
+  // a free account, or a paid plan we set by hand (no Stripe customer)
+  no_billing_account: "There's no card billing on this account; contact us to change the plan.",
   too_many: "Too many attempts; wait a few minutes and try again.",
   unavailable: UNAVAILABLE,
 };

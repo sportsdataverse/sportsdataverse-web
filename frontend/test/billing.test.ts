@@ -236,7 +236,7 @@ test('billingNext: 503 (billing not configured, Data API down) is a plain messag
 
 test('billingNext: other refusals show the route message; a 409 for another reason stays on the page', () => {
   const portal = billingReply(404, { detail: { error: 'no_billing_account' } });
-  assert.deepEqual(billingNext(portal.status, portal.body, '/account'), { message: "You don't have a paid plan yet." });
+  assert.deepEqual(billingNext(portal.status, portal.body, '/account'), { message: "There's no card billing on this account; contact us to change the plan." });
   const busy = billingReply(409, { detail: { error: 'checkout_in_progress' } });
   assert.deepEqual(billingNext(busy.status, busy.body, '/pricing'), {
     message: 'A checkout is already starting; try again in a moment.',

@@ -18,33 +18,49 @@ type Env = Record<string, string | undefined>;
 export const SIGNUP_FLAG_TTL_MS = 60_000;
 
 // On globalThis, not in module scope: instrumentation.ts and the page and route
-// bundles can each hold their own copy of this module.
-const flag = globalThis as { __sdvSignup?: { on: boolean; at: number } };
+// bundles can each hold their own copy of this module. `known`: the API has
+// answered at least once (an instance that never heard back is unknown, not off).
+const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; at: number } };
+
+/** No answer: keep the last one. 408/429 and 5xx are the API (or a proxy) not answering. */
+class NoAnswer extends Error {}
 
 /**
  * Ask the Data API whether customer accounts are on: `GET /v1/auth/status`
  * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`.
  * Any other answer (`false`, a 4xx such as an sdv-db without the route, a body
- * that isn't that JSON) is off. No answer (a 5xx, a timeout, a network error)
- * keeps the last one, off if there is none: a restarting API must not switch
- * accounts off, which would end every customer's session (lib/auth.ts jwt).
- * Stores the result for `signupEnabled()`; instrumentation.ts awaits this once
- * per server instance, before the first request.
+ * that isn't that JSON) is off. No answer (5xx, 408, 429, a timeout, a network
+ * error, a body that fails to arrive) keeps the last one, off and unknown if
+ * there is none: a restarting API must not end every customer's session (the
+ * lib/auth.ts jwt callback ends them only on a known off). `SDV_SIGNUP_ENABLED=0`
+ * skips the call. Stores the result for `signupEnabled()`; instrumentation.ts
+ * awaits this once per server instance, before the first request.
  */
 export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
-  let on: boolean;
-  try {
-    const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
-    });
-    if (res.status >= 500) throw new Error(`status ${res.status}`);
-    on = res.ok && ((await res.json().catch(() => null)) as { signup_enabled?: unknown } | null)?.signup_enabled === true;
-  } catch {
-    on = flag.__sdvSignup?.on ?? false;
+  let next: { on: boolean; known: boolean };
+  if (env.SDV_SIGNUP_ENABLED === "0") {
+    next = { on: false, known: true };
+  } else {
+    try {
+      const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.status >= 500 || res.status === 408 || res.status === 429) throw new NoAnswer();
+      const text = await res.text(); // a read that fails is no answer, too
+      let body: { signup_enabled?: unknown } | null = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null; // a body that is not JSON is an answer: off
+      }
+      next = { on: res.ok && body?.signup_enabled === true, known: true };
+    } catch {
+      next = { on: flag.__sdvSignup?.on ?? false, known: flag.__sdvSignup?.known ?? false };
+    }
   }
-  flag.__sdvSignup = { on, at: now };
-  return on;
+  flag.__sdvSignup = { ...next, at: now };
+  return next.on;
 }
 
 /**
@@ -56,17 +72,30 @@ export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeo
  *
  * Sync on purpose (pages and #150 call it inline): it answers from the stored
  * flag and, once that is a minute old, refreshes it in the background, so a
- * flip reaches each server instance within a minute and a request.
+ * dynamic page sees a flip about a minute later (an instance Vercel froze
+ * finishes its refresh on its next request). Statically built pages keep the
+ * value they were built with until the next deploy or revalidation.
  */
 export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
   if (env.SDV_SIGNUP_ENABLED === "0") return false;
   const last = flag.__sdvSignup;
   if (!last || now - last.at >= SIGNUP_FLAG_TTL_MS) {
     // claim the refresh first, so concurrent requests start one fetch, not many
-    flag.__sdvSignup = { on: last?.on ?? false, at: now };
+    flag.__sdvSignup = { on: last?.on ?? false, known: last?.known ?? false, at: now };
     void refreshSignupFlag(env, fetchImpl, now);
   }
   return last?.on ?? false;
+}
+
+/**
+ * Accounts are definitely off: forced off, or the API said so. Not while the
+ * answer is unknown (a cold start during an API blip), so the jwt callback
+ * (lib/auth.ts) ends customer sessions only on this.
+ */
+export function signupKnownOff(env: Env = process.env): boolean {
+  if (env.SDV_SIGNUP_ENABLED === "0") return true;
+  const last = flag.__sdvSignup;
+  return Boolean(last?.known && !last.on);
 }
 
 export type AuthCall =

@@ -3,7 +3,7 @@ import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, signupEnabled } from "./accountApi.ts";
+import { authApi, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
 import { googleEmailTrusted, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
@@ -168,8 +168,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       },
       async jwt({ token, account, profile, user }) {
         // a customer's token never reaches the GitHub membership path below
-        // with customer accounts switched off, a customer's session ends at its next request
-        if (stampSignIn(token, account, user)) return customers ? token : null;
+        // customer accounts switched off: a customer's session ends at its next request (only on a known off, never while the API is unreachable)
+        if (stampSignIn(token, account, user)) return customers || !signupKnownOff() ? token : null;
         // `account` is only present on the initial sign-in, when the freshly
         // issued access token is available — capture it (and the login) then.
         if (account?.access_token) {

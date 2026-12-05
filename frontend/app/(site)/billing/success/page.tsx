@@ -47,8 +47,8 @@ export default async function BillingSuccessPage() {
       </PageHeader>
       <div className="mt-8 space-y-4 text-base">
         <p>
-          The new plan can take a few seconds to show after you pay. If it still shows your old plan, reload this
-          page in a moment.
+          The new plan can take a few seconds to show after you pay. If it isn&apos;t named above yet, reload this page
+          in a moment.
         </p>
         <p>
           Your API keys keep working as they are; the plan&apos;s limits apply to them as soon as it is active.
