@@ -1,6 +1,14 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
+import type { Provider } from "next-auth/providers";
+import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
+import Google from "next-auth/providers/google";
+import { authApi, signupEnabled } from "./accountApi.ts";
+import { normalizeEmail } from "./accountEmail.ts";
+import { googleEmailTrusted, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
+import { consumeMagicToken } from "./magicLink.ts";
+import { clientIp } from "./routeLimit.ts";
 
 /** The GitHub organization whose members may manage package entries. */
 export const SDV_ORG = "sportsdataverse";
@@ -73,6 +81,67 @@ async function fetchLogin(accessToken: string): Promise<string | undefined> {
   }
 }
 
+/** A sign-in error whose `code` the sign-in page can show; never says whether an account exists. */
+class SignInProblem extends CredentialsSignin {
+  constructor(code: "rate_limited" | "unavailable") {
+    super();
+    this.code = code;
+  }
+}
+
+/**
+ * Customer sign-in (Google, email magic link, email + password), registered
+ * only when `SDV_SIGNUP_ENABLED=1` (lib/accountApi.ts). Every one of them
+ * signs in the `email:` owner sdv-db uses, never a GitHub identity, so none of
+ * them can carry a login, org membership or contributor flag (the jwt callback
+ * sets those for GitHub only), and every member gate keys on those.
+ */
+function customerProviders(): Provider[] {
+  const providers: Provider[] = [
+    Credentials({
+      id: "password",
+      name: "Email and password",
+      credentials: { email: {}, password: {} },
+      async authorize(c, request) {
+        const email = normalizeEmail(c?.email);
+        const password = typeof c?.password === "string" ? c.password : "";
+        if (!email || !password || password.length > 1024) return null;
+        let res: Response;
+        try {
+          res = await authApi({ path: "/v1/auth/login", body: { email, password }, clientIp: clientIp(request) });
+        } catch {
+          throw new SignInProblem("unavailable");
+        }
+        if (res.status === 429) throw new SignInProblem("rate_limited");
+        if (res.status === 401) return null;
+        if (!res.ok) throw new SignInProblem("unavailable");
+        const body = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown } | null;
+        if (typeof body?.owner !== "string" || !body.owner.startsWith("email:") || typeof body.email !== "string") {
+          throw new SignInProblem("unavailable");
+        }
+        return { id: body.owner, email: body.email };
+      },
+    }),
+    Credentials({
+      id: "magic-link",
+      name: "Email link",
+      credentials: { token: {} },
+      async authorize(c) {
+        // lazy: lib/mongodb throws at import when MONGODB_URI is unset (e.g. at build)
+        const { connectToDatabase } = await import("./mongodb.ts");
+        const hit = await consumeMagicToken((await connectToDatabase()).db, c?.token);
+        return hit ? { id: hit.owner, email: hit.email } : null;
+      },
+    }),
+  ];
+  if (process.env.GOOGLE_ID && process.env.GOOGLE_SECRET) {
+    providers.push(Google({ clientId: process.env.GOOGLE_ID, clientSecret: process.env.GOOGLE_SECRET }));
+  }
+  return providers;
+}
+
+const customers = signupEnabled();
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.NEXTAUTH_SECRET,
   trustHost: true,
@@ -84,10 +153,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // gives us the profile (login).
       authorization: { params: { scope: "read:user read:org" } },
     }),
+    ...(customers ? customerProviders() : []),
   ],
+  // the default pages stay while customer accounts are off (GitHub-only sign-in)
+  ...(customers ? { pages: { signIn: "/signin", error: "/signin" } } : {}),
   session: { strategy: "jwt" },
   callbacks: {
-    async jwt({ token, account, profile }) {
+    async signIn({ account, profile }) {
+      // Google's address is the identity, so it must be one Google verified
+      if (account?.provider === "google") return googleEmailTrusted(profile);
+      return true;
+    },
+    async jwt({ token, account, profile, user }) {
+      // a customer's token never reaches the GitHub membership path below
+      // with customer accounts switched off, a customer's session ends at its next request
+      if (stampSignIn(token, account, user)) return customers ? token : null;
       // `account` is only present on the initial sign-in, when the freshly
       // issued access token is available — capture it (and the login) then.
       if (account?.access_token) {
@@ -116,10 +196,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     async session({ session, token }) {
-      session.login = token.login;
-      session.isOrgMember = token.isOrgMember ?? false;
-      session.isContributor = token.isContributor ?? false;
-      session.role = token.role ?? null;
+      Object.assign(session, sessionFields(token));
       // Deliberately NOT exposing token.accessToken to the client session.
       return session;
     },

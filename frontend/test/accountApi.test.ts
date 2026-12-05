@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { accountPost, authApi, passwordProblem, safeCallback, signupEnabled } from '../lib/accountApi.ts';
+
+const ON = { SDV_SIGNUP_ENABLED: '1', SDV_API_AUTH_PROXY_KEY: 'proxy-secret', SDV_DATA_API_URL: 'https://api.test' };
+const req = (body: unknown) => new Request('https://site.test/api/account/x', { method: 'POST', body: JSON.stringify(body) });
+
+function recorder(status: number, body: unknown = {}, headers: Record<string, string> = {}) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetchImpl = (async (url: URL, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(body), { status, headers });
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+test('off unless SDV_SIGNUP_ENABLED is exactly 1, and off means 404 before any call', async () => {
+  assert.equal(signupEnabled({}), false);
+  assert.equal(signupEnabled({ SDV_SIGNUP_ENABLED: 'true' }), false);
+  const { calls, fetchImpl } = recorder(202);
+  const res = await accountPost(req({ email: 'a@x.org' }), '/v1/auth/register', ['email'], '1.2.3.4', {}, fetchImpl);
+  assert.equal(res.status, 404);
+  assert.equal(calls.length, 0);
+});
+
+test('names the visitor to sdv-db with the proxy key, and sends the normalized address', async () => {
+  const { calls, fetchImpl } = recorder(202);
+  const res = await accountPost(req({ email: ' A@X.org ' }), '/v1/auth/register', ['email'], '1.2.3.4', ON, fetchImpl);
+  assert.equal(res.status, 202);
+  assert.equal(calls[0].url, 'https://api.test/v1/auth/register');
+  const h = calls[0].init.headers as Record<string, string>;
+  assert.equal(h['X-SDV-Proxy-Key'], 'proxy-secret');
+  assert.equal(h['X-SDV-Client-IP'], '1.2.3.4');
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { email: 'a@x.org' });
+});
+
+test('without the proxy key nothing is sent: 503, not one shared throttle bucket', async () => {
+  const { calls, fetchImpl } = recorder(202);
+  await assert.rejects(authApi({ path: '/v1/auth/login', body: {}, clientIp: '1.2.3.4' }, { ...ON, SDV_API_AUTH_PROXY_KEY: '' }, fetchImpl));
+  await assert.rejects(authApi({ path: '/v1/auth/login', body: {}, clientIp: '1.2.3.4' }, { ...ON, SDV_DATA_API_URL: 'http://api.test' }, fetchImpl));
+  const res = await accountPost(req({ email: 'a@x.org' }), '/v1/auth/register', ['email'], '1.2.3.4', { ...ON, SDV_API_AUTH_PROXY_KEY: undefined }, fetchImpl);
+  assert.equal(res.status, 503);
+  assert.equal(calls.length, 0);
+});
+
+test('every sdv-db failure becomes our fixed text, never its body', async () => {
+  for (const [status, ours] of [[400, 400], [404, 404], [422, 422], [429, 429], [500, 503], [502, 503], [503, 503]] as const) {
+    const { fetchImpl } = recorder(status, { detail: 'secret detail ann@x.org' }, { 'retry-after': '60' });
+    const res = await accountPost(req({ token: 't'.repeat(43), password: 'p'.repeat(12) }), '/v1/auth/verify-email', ['token', 'password'], '1.2.3.4', ON, fetchImpl);
+    assert.equal(res.status, ours);
+    const text = await res.text();
+    assert.ok(!text.includes('secret') && !text.includes('ann@'), text);
+    if (status === 429) assert.equal(res.headers.get('retry-after'), '60');
+  }
+});
+
+test('a verified address comes back so the page can sign in; bad input never reaches sdv-db', async () => {
+  const { calls, fetchImpl } = recorder(200, { owner: 'email:a@x.org', email: 'a@x.org', password_changed_at: 'x' });
+  const ok = await accountPost(req({ token: 't'.repeat(43), password: 'p'.repeat(12) }), '/v1/auth/verify-email', ['token', 'password'], '1.2.3.4', ON, fetchImpl);
+  assert.deepEqual(await ok.json(), { ok: true, email: 'a@x.org' });
+  for (const body of [{ token: 'short', password: 'p'.repeat(12) }, { token: 't'.repeat(43), password: 'short' }, { token: 't'.repeat(43) }, null]) {
+    const res = await accountPost(req(body), '/v1/auth/verify-email', ['token', 'password'], '1.2.3.4', ON, fetchImpl);
+    assert.ok(res.status === 400 || res.status === 422, String(res.status));
+  }
+  assert.equal(calls.length, 1);
+});
+
+test('password length is counted like sdv-db: code points after NFKC', () => {
+  assert.equal(passwordProblem('a'.repeat(11)), 'Use at least 12 characters.');
+  assert.equal(passwordProblem('a'.repeat(12)), null);
+  assert.equal(passwordProblem('😀'.repeat(12)), null); // 12 code points, 24 UTF-16 units
+  assert.equal(passwordProblem('a'.repeat(257)), 'Use at most 256 characters.');
+  assert.equal(passwordProblem(undefined), 'Enter a password.');
+  assert.equal(passwordProblem(' '.repeat(12)), 'Enter a password.');
+});
+
+test('callbackUrl stays on this site', () => {
+  assert.equal(safeCallback('/account?x=1'), '/account?x=1');
+  for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '/a\nb', undefined, '']) {
+    assert.equal(safeCallback(bad), '/', String(bad));
+  }
+});

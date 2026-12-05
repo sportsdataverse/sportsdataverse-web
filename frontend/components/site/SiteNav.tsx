@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useSession, signIn } from "next-auth/react";
+import { useSession, signIn, signOut } from "next-auth/react";
 import { ChevronDown, Github, Menu, Moon, Sun, Terminal } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@components/ui/sheet";
@@ -62,6 +62,14 @@ function ThemeToggle() {
 function MemberAction() {
   const { data: session, status } = useSession();
   if (status === "loading") return null;
+  // a customer (Google, email) account: member sign-in means nothing to them
+  if (session && session.provider !== "github") {
+    return (
+      <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
+        Sign out
+      </Button>
+    );
+  }
   if (session?.isOrgMember) {
     return (
       <Button asChild size="sm" className="hidden gap-2 sm:inline-flex">
@@ -195,7 +203,14 @@ export default function SiteNav() {
                     {l.label}
                   </Link>
                 ))}
-                {session?.isOrgMember ? (
+                {session && session.provider !== "github" ? (
+                  <button
+                    onClick={() => signOut({ callbackUrl: "/" })}
+                    className="mt-2 rounded-md border border-border px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-foreground"
+                  >
+                    Sign out
+                  </button>
+                ) : session?.isOrgMember ? (
                   <Link
                     href="/platform"
                     className="mt-2 rounded-md bg-primary px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-primary-foreground"
