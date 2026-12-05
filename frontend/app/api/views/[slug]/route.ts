@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { viewsReply } from "@lib/viewsReply";
 import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
+import { isPublishedSlug } from "@lib/postSlugs";
 
 /**
  * This function handles HTTP requests made to a specific route. It takes in a "slug" parameter from the request query.
@@ -13,15 +14,21 @@ import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
  * which adds a view to the specified blog post. It sends a response with the status code and data returned from the addView function.
  *
  * If the request method is POST and the app is running in development environment, it sends a response with a status code of 401 and a JSON object with a message of "In Development, Can't add views"
+ *
+ * Both methods answer 404 for a slug that is not a published post or snippet, before touching Supabase,
+ * so a POST can't create a `views` row for a page that doesn't exist.
  */
 
 type Ctx = { params: Promise<{ slug: string }> };
+
+const notAPost = () => NextResponse.json({ message: "No such post." }, { status: 404 });
 
 export async function GET(_req: Request, ctx: Ctx) {
   // Imported lazily so the module-scope Supabase client in @lib/supabase is
   // only created at request time, never during `next build` page-data collection.
   const { getViewBySlug } = await import("@lib/supabase");
   const { slug } = await ctx.params;
+  if (!isPublishedSlug(slug)) return notAPost();
   const data = await getViewBySlug(slug);
   if (data === undefined) {
     return NextResponse.json(
@@ -41,6 +48,7 @@ export async function POST(req: Request, ctx: Ctx) {
   // only created at request time, never during `next build` page-data collection.
   const { addView } = await import("@lib/supabase");
   const { slug } = await ctx.params;
+  if (!isPublishedSlug(slug)) return notAPost();
   // check if the app in the production and req method is post only then add the view to the database
   if (process.env.NODE_ENV === "production") {
     const limited = await rateLimited(`views:${clientIp(req)}:${slug}`, LIMITS.views);

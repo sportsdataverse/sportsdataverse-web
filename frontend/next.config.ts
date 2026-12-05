@@ -41,6 +41,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // lib/postSlugs.ts reads these at request time to reject view POSTs for slugs
+  // that are not real posts; the dynamic path isn't traced on its own.
+  outputFileTracingIncludes: {
+    "/api/views/\\[slug\\]":["./posts/*.mdx", "./snippets/*.mdx"],
+  },
   reactStrictMode: true,
   // next-auth v5 (beta) ships ESM that imports `next/server`; as an
   // externalized package Node can't resolve that subpath, so bundle it.
