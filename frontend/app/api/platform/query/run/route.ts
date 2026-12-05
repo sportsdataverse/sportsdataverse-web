@@ -1,5 +1,5 @@
 import { requireMemberApp } from "@lib/platform/auth";
-import { LIMITS, rateLimited } from "@lib/routeLimit";
+import { LIMITS, memberSubject, rateLimited } from "@lib/routeLimit";
 import { dataApi } from "@lib/platform/orch";
 
 /**
@@ -11,7 +11,7 @@ import { dataApi } from "@lib/platform/orch";
 export async function GET(req: Request) {
   const { session, deny } = await requireMemberApp();
   if (deny) return deny;
-  const limited = await rateLimited(`query:${session.login ?? "member"}`, LIMITS.query);
+  const limited = await rateLimited(`query:${memberSubject(session.login, req)}`, LIMITS.query);
   if (limited) return limited;
   const url = new URL(req.url);
   const schema = url.searchParams.get("schema") ?? "";
