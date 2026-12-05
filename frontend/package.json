@@ -19,7 +19,6 @@
   "dependencies": {
     "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
     "@emailjs/browser": "^4.4.1",
-    "@google-analytics/data": "^5.1.0",
     "@radix-ui/react-slot": "^1.1.2",
     "@supabase/supabase-js": "^2.49.4",
     "@tailwindcss/postcss": "^4.3.3",
@@ -36,8 +35,8 @@
     "mdast-util-to-string": "^4.0.0",
     "mongodb": "^6.13.0",
     "motion": "^12.23.0",
-    "next": "^16.2.0",
-    "next-auth": "^5.0.0-beta.31",
+    "next": "^16.5.0",
+    "next-auth": "^5.0.0-beta.32",
     "next-mdx-remote": "^6.0.0",
     "next-plausible": "^4.0.0",
     "next-themes": "^0.4.6",
@@ -59,7 +58,7 @@
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
     "rss": "^1.2.2",
-    "sharp": "^0.34.0",
+    "sharp": "^0.35.6",
     "shiki": "^1.29.2",
     "sonner": "^2.0.7",
     "swagger-ui-dist": "^5.32.12",
@@ -78,14 +77,17 @@
     "@types/rss": "^0.0.32",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.21.0",
-    "eslint-config-next": "^16.2.0",
-    "postcss": "^8.5.3",
+    "eslint-config-next": "^16.5.0",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.3",
     "zod": "^3.25.76"
   },
   "overrides": {
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }
