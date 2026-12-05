@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Db } from 'mongodb';
 import { fakeDb } from './fakeDb.ts';
-import { MAGIC_TTL_MS, consumeMagicToken, createMagicToken } from '../lib/magicLink.ts';
+import { MAGIC_TTL_MS, consumeMagicToken, createMagicToken, peekMagicToken } from '../lib/magicLink.ts';
 
 const asDb = (db: unknown) => db as Db;
 
@@ -24,4 +24,17 @@ test('an expired link fails and is spent; junk never matches', async () => {
   for (const junk of [undefined, '', 'x', { $ne: null }, 'a'.repeat(44)]) {
     assert.equal(await consumeMagicToken(db, junk), null);
   }
+});
+
+test('the page can show whose link it is without spending it; one sign-in spends the rest', async () => {
+  const db = asDb(fakeDb().db);
+  const a = await createMagicToken(db, 'email:a@x.org', 'a@x.org');
+  const b = await createMagicToken(db, 'email:a@x.org', 'a@x.org');
+  const other = await createMagicToken(db, 'email:b@x.org', 'b@x.org');
+  assert.equal(await peekMagicToken(db, a), 'a@x.org');
+  assert.equal(await peekMagicToken(db, a), 'a@x.org'); // still live
+  assert.equal(await peekMagicToken(db, 'junk'), null);
+  assert.ok(await consumeMagicToken(db, a));
+  assert.equal(await consumeMagicToken(db, b), null);
+  assert.equal(await peekMagicToken(db, other), 'b@x.org');
 });

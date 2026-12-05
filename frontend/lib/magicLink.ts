@@ -44,14 +44,29 @@ export async function consumeMagicToken(
   token: unknown,
   now = new Date()
 ): Promise<{ owner: string; email: string } | null> {
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  if (!isToken(token)) return null;
   const links = db.collection<MagicDoc>("magic_links");
   const doc = await links.findOne({ _id: hash(token) });
   if (!doc) return null;
   const { deletedCount } = await links.deleteOne({ _id: doc._id });
   if (deletedCount !== 1 || doc.expiresAt.getTime() <= now.getTime()) return null;
+  // one sign-in spends every link that address was sent
+  await links.deleteMany({ owner: doc.owner });
   return { owner: doc.owner, email: doc.email };
 }
+
+/**
+ * The address a live token signs in as, without spending it. The link page
+ * shows it, so a visitor sent someone else's link sees whose account it is
+ * before pressing the button.
+ */
+export async function peekMagicToken(db: Db, token: unknown, now = new Date()): Promise<string | null> {
+  if (!isToken(token)) return null;
+  const doc = await db.collection<MagicDoc>("magic_links").findOne({ _id: hash(token) });
+  return doc && doc.expiresAt.getTime() > now.getTime() ? doc.email : null;
+}
+
+const isToken = (token: unknown): token is string => typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token);
 
 export function magicLinkEmail(url: string): { subject: string; html: string; text: string } {
   const safe = url.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);

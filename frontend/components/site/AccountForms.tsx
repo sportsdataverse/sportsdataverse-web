@@ -280,12 +280,26 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 }
 
 /** The email link's page. Only this button spends the token, so a mail scanner's fetch doesn't. */
-export function MagicLinkConfirm({ token }: { token: string }) {
+export function MagicLinkConfirm({ token, email }: { token: string; email: string | null }) {
   useHideToken();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  if (!email) {
+    return (
+      <Panel title="Sign in">
+        <p role="alert" className="text-sm text-destructive">
+          This link is invalid, used or expired.{" "}
+          <Link href="/signin" className="underline underline-offset-4">Ask for a new one</Link>.
+        </p>
+      </Panel>
+    );
+  }
   return (
     <Panel title="Sign in">
+      <p className="text-sm">
+        This link signs you in as <strong className="break-all">{email}</strong>. If that is not your address, close
+        this page.
+      </p>
       <Button
         type="button"
         disabled={busy}

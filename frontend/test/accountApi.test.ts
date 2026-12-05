@@ -37,6 +37,7 @@ test('names the visitor to sdv-db with the proxy key, and sends the normalized a
 test('without the proxy key nothing is sent: 503, not one shared throttle bucket', async () => {
   const { calls, fetchImpl } = recorder(202);
   await assert.rejects(authApi({ path: '/v1/auth/login', body: {}, clientIp: '1.2.3.4' }, { ...ON, SDV_API_AUTH_PROXY_KEY: '' }, fetchImpl));
+  await assert.rejects(authApi({ path: '/v1/auth/login', body: {}, clientIp: '1.2.3.4' }, { ...ON, SDV_DATA_API_URL: 'http://api.test' }, fetchImpl));
   const res = await accountPost(req({ email: 'a@x.org' }), '/v1/auth/register', ['email'], '1.2.3.4', { ...ON, SDV_API_AUTH_PROXY_KEY: undefined }, fetchImpl);
   assert.equal(res.status, 503);
   assert.equal(calls.length, 0);
@@ -70,6 +71,7 @@ test('password length is counted like sdv-db: code points after NFKC', () => {
   assert.equal(passwordProblem('😀'.repeat(12)), null); // 12 code points, 24 UTF-16 units
   assert.equal(passwordProblem('a'.repeat(257)), 'Use at most 256 characters.');
   assert.equal(passwordProblem(undefined), 'Enter a password.');
+  assert.equal(passwordProblem(' '.repeat(12)), 'Enter a password.');
 });
 
 test('callbackUrl stays on this site', () => {

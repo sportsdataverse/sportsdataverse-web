@@ -4,7 +4,8 @@ import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { authApi, signupEnabled } from "./accountApi.ts";
-import { emailOwner, normalizeEmail } from "./accountEmail.ts";
+import { normalizeEmail } from "./accountEmail.ts";
+import { googleEmailTrusted, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
 import { consumeMagicToken } from "./magicLink.ts";
 import { clientIp } from "./routeLimit.ts";
@@ -160,23 +161,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async signIn({ account, profile }) {
       // Google's address is the identity, so it must be one Google verified
-      if (account?.provider === "google") {
-        return profile?.email_verified === true && normalizeEmail(profile.email) !== null;
-      }
+      if (account?.provider === "google") return googleEmailTrusted(profile);
       return true;
     },
     async jwt({ token, account, profile, user }) {
-      // `account` is only present on the initial sign-in, and the token starts
-      // empty then, so a customer token never inherits GitHub fields.
-      if (account && account.provider !== "github") {
-        token.provider = account.provider;
-        const email = normalizeEmail(user?.email);
-        token.owner = account.provider === "google" ? (email ? emailOwner(email) : undefined) : user?.id;
-        return token;
-      }
-      if (account) token.provider = "github";
-      // a token from before `provider` existed is a GitHub one
-      if (token.provider && token.provider !== "github") return token;
+      // a customer's token never reaches the GitHub membership path below
+      if (stampSignIn(token, account, user)) return token;
       // `account` is only present on the initial sign-in, when the freshly
       // issued access token is available — capture it (and the login) then.
       if (account?.access_token) {
@@ -205,12 +195,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     async session({ session, token }) {
-      session.login = token.login;
-      session.isOrgMember = token.isOrgMember ?? false;
-      session.isContributor = token.isContributor ?? false;
-      session.role = token.role ?? null;
-      session.provider = token.provider ?? "github";
-      session.owner = token.owner ?? (token.login ? `gh:${token.login}` : undefined);
+      Object.assign(session, sessionFields(token));
       // Deliberately NOT exposing token.accessToken to the client session.
       return session;
     },

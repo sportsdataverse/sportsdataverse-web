@@ -37,7 +37,13 @@ export async function authApi(
   // Without it sdv-db keys every visitor on this server's IP, so five sign-ups
   // an hour would lock the whole site out: refuse loudly instead.
   if (!proxyKey) throw new Error("SDV_API_AUTH_PROXY_KEY is not set");
-  return fetchImpl(new URL(call.path, env.SDV_DATA_API_URL ?? BASE), {
+  const url = new URL(call.path, env.SDV_DATA_API_URL ?? BASE);
+  // the proxy key and passwords go in this request: never over plain http, but
+  // a local mock is fine
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
+    throw new Error("SDV_DATA_API_URL is not https");
+  }
+  return fetchImpl(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -75,7 +81,7 @@ export const SENT_MESSAGE = "If this address can receive mail, a message is on i
 
 /** 12 to 256 characters after NFKC, sdv-db's rule (no composition rules). */
 export function passwordProblem(password: unknown): string | null {
-  if (typeof password !== "string") return "Enter a password.";
+  if (typeof password !== "string" || !password.trim()) return "Enter a password.";
   const n = [...password.normalize("NFKC")].length;
   if (n < 12) return "Use at least 12 characters.";
   if (n > 256) return "Use at most 256 characters.";
