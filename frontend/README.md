@@ -260,14 +260,6 @@ Rename [`.env.example`](/.env.example) to `.env.local` and then you need to popu
 
 * `NEXT_PUBLIC_GA_MEASUREMENT_ID`: You can follow this [guide](https://support.google.com/analytics/answer/9539598?hl=en) to get your Google Analytics ID and then you will be able to use Google Analytics in this project.
 
-* [**Google Analytics Data API**](https://developers.google.com/analytics/devguides/reporting/data/v1): I am using this API to get the analytics of this website so that I can show how many user visit this site in the last 7 days. In this you will need the value of the following properties:
-
-    * `GA_PROPERTY_ID`
-
-    * `GA_CLIENT_EMAIL`
-
-    * `GA_PRIVATE_KEY`
-
 * [**Supabase Integration**](https://supabase.com/): I am using Supabase with ISR to store all my projects and certificates for now. It provides an API that helps you to access the data. To access that data you need two things:
 
   * `SUPABASE_URL`: Database URL.
