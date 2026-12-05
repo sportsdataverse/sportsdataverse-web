@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -28,6 +28,9 @@ export default function FeedbackWidget() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  // a reply that lands after the dialog closed is dropped, not shown on reopen
+  const openRef = useRef(false);
+  const errorId = useId();
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -40,6 +43,7 @@ export default function FeedbackWidget() {
     }).catch(() => null);
     const out = (await r?.json().catch(() => null)) as { message?: string } | null;
     setBusy(false);
+    if (!openRef.current) return;
     const ok = r?.status === 201;
     setResult({ ok, text: out?.message ?? "Feedback can't be sent right now. Try again later." });
     if (ok) setMessage("");
@@ -50,11 +54,12 @@ export default function FeedbackWidget() {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        openRef.current = o;
         if (!o) setResult(null);
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" className="fixed right-4 bottom-4 z-40 shadow-lg print:hidden">
+        <Button size="sm" className="fixed right-4 bottom-14 z-40 shadow-lg md:bottom-4 print:hidden">
           <MessageSquare aria-hidden className="size-4" />
           Feedback
         </Button>
@@ -95,10 +100,12 @@ export default function FeedbackWidget() {
                 maxLength={MAX_MESSAGE}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
+                aria-invalid={result && !result.ok ? true : undefined}
+                aria-describedby={result && !result.ok ? errorId : undefined}
               />
             </label>
             {result && (
-              <p role="alert" className="text-sm text-destructive">
+              <p id={errorId} role="alert" className="text-sm text-destructive">
                 {result.text}
               </p>
             )}

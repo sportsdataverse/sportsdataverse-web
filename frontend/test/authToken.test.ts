@@ -26,6 +26,8 @@ test('GitHub tokens, old ones without provider included, keep the member path', 
   assert.deepEqual(sessionFields(old), {
     provider: 'github', owner: 'gh:octocat', login: 'octocat', isOrgMember: true, isContributor: false, role: 'admin',
   });
+  // sdv-db stores GitHub owners lowercased
+  assert.equal(sessionFields({ provider: 'github', login: 'OctoCat' }).owner, 'gh:octocat');
 });
 
 test('Google proves an address only for Gmail or its own Workspace domain', () => {

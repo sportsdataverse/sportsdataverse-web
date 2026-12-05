@@ -24,18 +24,15 @@ export function signupEnabled(env: Record<string, string | undefined> = process.
 
 type Env = Record<string, string | undefined>;
 
-export type AuthCall = {
-  path:
-    | "/v1/auth/register"
-    | "/v1/auth/verify-email"
-    | "/v1/auth/login"
-    | "/v1/auth/password-reset"
-    | "/v1/auth/password-reset/confirm"
-    | "/v1/auth/account";
-  body: Record<string, string>;
-  /** The visitor, for sdv-db's per-IP throttles; omitted where none applies. */
-  clientIp?: string;
-};
+export type AuthCall =
+  | {
+      path: "/v1/auth/register" | "/v1/auth/verify-email" | "/v1/auth/login" | "/v1/auth/password-reset" | "/v1/auth/password-reset/confirm";
+      body: Record<string, string>;
+      /** The visitor, for sdv-db's per-IP throttles: required, or every visitor shares this server's bucket. */
+      clientIp: string;
+    }
+  /** The site making the account for an address it proved: no visitor IP applies. */
+  | { path: "/v1/auth/account"; body: { email: string } };
 
 /** The proxy key and the Data API URL for `path`, or a throw. */
 function proxied(path: string, env: Env): { url: URL; proxyKey: string } {
@@ -59,7 +56,7 @@ export async function authApi(call: AuthCall, env: Env = process.env, fetchImpl:
     headers: {
       "Content-Type": "application/json",
       "X-SDV-Proxy-Key": proxyKey,
-      ...(call.clientIp ? { "X-SDV-Client-IP": call.clientIp } : {}),
+      ...("clientIp" in call ? { "X-SDV-Client-IP": call.clientIp } : {}),
     },
     body: JSON.stringify(call.body),
     cache: "no-store",
@@ -103,7 +100,10 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
   const why = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
   if (why?.detail?.error !== "no_self_serve_account") return res;
   const made = await authApi({ path: "/v1/auth/account", body: { email: call.owner.slice("email:".length) } }, env, fetchImpl);
-  return made.ok ? once() : res;
+  // refused (internal account, blocked domain): the original 403 stands;
+  // anything else (accounts off, the hourly cap, an outage) is what to report
+  if (made.ok) return once();
+  return made.status === 403 ? res : made;
 }
 
 /**
@@ -148,7 +148,7 @@ type Field = "email" | "token" | "password";
  */
 export async function accountPost(
   req: Request,
-  path: AuthCall["path"],
+  path: Exclude<AuthCall["path"], "/v1/auth/account">,
   fields: Field[],
   clientIp: string,
   env: Record<string, string | undefined> = process.env,

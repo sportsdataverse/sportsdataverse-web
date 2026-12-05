@@ -47,7 +47,8 @@ export function sessionFields(token: AuthToken) {
   const login = token.login;
   return {
     provider,
-    owner: login ? `gh:${login}` : undefined,
+    // sdv-db stores GitHub owners lowercased (logins are case-insensitive)
+    owner: login ? `gh:${login.toLowerCase()}` : undefined,
     login,
     isOrgMember: token.isOrgMember ?? false,
     isContributor: token.isContributor ?? false,
