@@ -323,7 +323,7 @@ which has to see unapproved submissions to review them. It is part of
 `npm run test:lib`, which the `lib` job in `.github/workflows/unit-tests.yml`
 runs on every pull request (`npm run build` does not run it).
 
-Submission links are restricted to `http://`/`https://` (zod's `.url()` alone would
+Submission links are restricted to `http://`/`https://` (zod's `z.url()` alone would
 also accept `javascript:` or `data:`). One row per person per package title, and
 the first submission wins: resubmitting the same title — pending or already
 published — changes nothing and gets the same reply, so a retry cannot stack a

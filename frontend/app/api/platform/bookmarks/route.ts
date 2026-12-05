@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireMemberApp } from "@lib/platform/auth";
 import { deleteBookmark, insertBookmark, listBookmarks } from "@lib/platform/bookmarks";
 import { bookmarkSchema } from "@lib/platform/schemas";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           message: "Validation failed",
-          errors: parsed.error.flatten(),
+          errors: z.flattenError(parsed.error),
           success: false,
         },
         { status: 400 }

@@ -14,7 +14,7 @@ import { z } from "zod";
 /** Optional URL: treats empty string / null as "absent". */
 const optionalUrl = z.preprocess(
   (v) => (v === "" || v == null ? undefined : v),
-  z.string().trim().url("Must be a valid URL").optional()
+  z.string().trim().pipe(z.url("Must be a valid URL")).optional()
 );
 
 export const REPO_TYPES = ["R", "Python", "Node.js"] as const;
@@ -24,7 +24,7 @@ export const packageSchema = z.object({
   repoType: z.enum(REPO_TYPES),
   sports: z.string().trim().min(1, "Sport / category is required").max(120),
   content: z.string().trim().min(1, "Description is required").max(2000),
-  sourceHref: z.string().trim().url("Source URL must be a valid URL"),
+  sourceHref: z.string().trim().pipe(z.url("Source URL must be a valid URL")),
   docsHref: optionalUrl,
   logoHref: optionalUrl,
   dataRepoHref: optionalUrl,
@@ -54,7 +54,7 @@ export type PackageDoc = PackageInput & {
 };
 
 /**
- * Links a stranger may submit: http(s) only. zod's `.url()` just checks that
+ * Links a stranger may submit: http(s) only. zod's `z.url()` just checks that
  * `new URL()` parses, so on its own it accepts `javascript:`, `data:` and
  * `vbscript:`. React 19 blocks `javascript:` hrefs in our own markup, but not
  * `data:`, and not for anything else that renders the public /api/packages JSON.
@@ -66,7 +66,7 @@ const httpUrl = (message: string) =>
   z
     .string()
     .trim()
-    .url(message)
+    .pipe(z.url(message))
     .refine((u) => /^https?:\/\//i.test(u), "Links must start with http:// or https://");
 const optionalHttpUrl = z.preprocess(
   (v) => (v === "" || v == null ? undefined : v),

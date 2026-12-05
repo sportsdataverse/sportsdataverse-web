@@ -123,7 +123,8 @@ requests.post(
 
 Validation is zod-side (`lib/platform/schemas.ts`): `model_id` is a lowercase
 slug, `metrics` values must be numbers, `gates[].comparison` is `gte`/`lte`,
-timestamps are ISO-8601 with offset.
+timestamps are RFC 3339: seconds required, offset `Z` or `±HH:MM` (e.g. Python
+`datetime.now(UTC).isoformat()`).
 
 ## Database heartbeat from the sdv-data droplet
 

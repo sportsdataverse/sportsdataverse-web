@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@lib/auth";
 import { checkIngestToken, requireMemberApp } from "@lib/platform/auth";
 import { insertRun, listRuns } from "@lib/platform/runs";
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         message: "Validation failed",
-        errors: parsed.error.flatten(),
+        errors: z.flattenError(parsed.error),
         success: false,
       },
       { status: 400 }

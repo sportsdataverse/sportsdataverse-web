@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 // Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import { connectToDatabase } from "@lib/mongodb";
@@ -101,7 +102,7 @@ async function addProject(rawBody: unknown, actor: string) {
     return NextResponse.json(
       {
         message: "Validation failed",
-        errors: parsed.error.flatten(),
+        errors: z.flattenError(parsed.error),
         success: false,
       },
       { status: 400 }
@@ -172,7 +173,7 @@ async function updateProject(rawBody: unknown, actor: string, isAdmin: boolean) 
     return NextResponse.json(
       {
         message: "Validation failed",
-        errors: parsed.error.flatten(),
+        errors: z.flattenError(parsed.error),
         success: false,
       },
       { status: 400 }
