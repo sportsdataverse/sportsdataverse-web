@@ -23,9 +23,7 @@ export default async function AccountPage() {
   if (!owner) redirect("/signin?callbackUrl=%2Faccount");
   const who = session.user?.email ?? session.login ?? owner;
   // the first visit of a Google or email-link customer makes their account (free or academic)
-  const got = await loadAccount((method, path, body) =>
-    ownerApi({ method, path, owner, body, createAccount: path === "/v1/me/usage" })
-  );
+  const got = await loadAccount((method, path, body, create) => ownerApi({ method, path, owner, body, createAccount: create }));
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">

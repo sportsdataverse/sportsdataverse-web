@@ -21,16 +21,16 @@ test('the account page loads usage, then keys', async () => {
 test('keys wait for usage: only the first call may create the account', async () => {
   let release!: (r: Response) => void;
   const calls: string[] = [];
-  const send: OwnerSend = (_m, path) => {
-    calls.push(path);
+  const send: OwnerSend = (_m, path, _b, create) => {
+    calls.push(create ? `${path} (may create)` : path);
     return path === '/v1/me/usage' ? new Promise<Response>((r) => (release = r)) : Promise.resolve(reply(200, { keys: [] }));
   };
   const loading = loadAccount(send);
   await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(calls, ['/v1/me/usage']); // nothing else while usage is pending
+  assert.deepEqual(calls, ['/v1/me/usage (may create)']); // nothing else while usage is pending
   release(reply(200, USAGE));
   await loading;
-  assert.deepEqual(calls, ['/v1/me/usage', '/v1/me/keys']);
+  assert.deepEqual(calls, ['/v1/me/usage (may create)', '/v1/me/keys']);
 });
 
 test('the account page says why it cannot load', async () => {
@@ -105,6 +105,7 @@ test('sdv-db refusals become our own text', async () => {
     ['issue', reply(403, NONE), 403, /no self-serve plan/, null],
     ['issue', reply(403, { detail: 'the site proxy is not enabled' }), 503, /try again later/i, null],
     ['issue', reply(429, {}, { 'Retry-After': '30' }), 429, /try again later/i, '30'],
+    ['issue', reply(429, {}, { 'Retry-After': 'Sat, 05 Dec 2026 16:00:00 GMT' }), 429, /try again later/i, null],
     ['issue', reply(200, { key_id: 'sdv_x' }), 503, /try again later/i, null], // no token: never claim success
     ['revoke', reply(500), 503, /try again later/i, null],
   ];

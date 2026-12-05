@@ -68,9 +68,12 @@ export function CopyButton({ value }: { value: string }) {
 export default function KeyRevealCard({
   minted,
   recipient,
+  lost = "rotate to get a new one",
 }: {
   minted: MintedKey;
   recipient?: string;
+  /** what to do if the token is lost, after "if it's lost, " */
+  lost?: string;
 }) {
   return (
     <Card className="border-status-running/50">
@@ -93,7 +96,7 @@ export default function KeyRevealCard({
             <>
               Copy it now and store it somewhere safe. Only a hash is kept
               server-side, so this exact value can never be displayed again — if
-              it&apos;s lost, rotate to get a new one.
+              it&apos;s lost, {lost}.
             </>
           )}
           {minted.revoked > 0

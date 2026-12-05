@@ -22,8 +22,13 @@ export type Usage = {
   keys: { key_id: string; calls: number }[];
 };
 
-/** One owner-scoped sdv-db call (ownerApi). */
-export type OwnerSend = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
+/** One owner-scoped sdv-db call (ownerApi); `create` lets it make a missing account. */
+export type OwnerSend = (
+  method: "GET" | "POST",
+  path: `/v1/me/${string}`,
+  body?: unknown,
+  create?: boolean
+) => Promise<Response>;
 
 /** sdv-db's `detail.error`, when a refusal carries one. */
 async function detailError(res: Response): Promise<unknown> {
@@ -36,8 +41,8 @@ export async function loadAccount(
   send: OwnerSend
 ): Promise<{ usage: Usage; keys: KeyMeta[] } | { problem: "no-plan" | "unavailable" }> {
   try {
-    // one at a time: the first call may create the account (ownerApi)
-    const u = await send("GET", "/v1/me/usage");
+    // one at a time: only this first call may create the account (ownerApi)
+    const u = await send("GET", "/v1/me/usage", undefined, true);
     if (!u.ok) return { problem: u.status === 403 && (await detailError(u)) === "no_self_serve_account" ? "no-plan" : "unavailable" };
     const k = await send("GET", "/v1/me/keys");
     if (!k.ok) return { problem: "unavailable" };
@@ -56,7 +61,8 @@ export type KeysDeps = {
   owner: () => Promise<string | undefined>;
   /** A 429 to return, or null. */
   limited: (owner: string) => Promise<Response | null>;
-  send: (owner: string, ...call: Parameters<OwnerSend>) => Promise<Response>;
+  /** never creates an account: issue and revoke need one already */
+  send: (owner: string, method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 };
 
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
