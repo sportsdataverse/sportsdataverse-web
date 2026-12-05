@@ -48,10 +48,7 @@ Plans also differ in how many rows one request can return, and in features: live
 
 Some datasets aren't licensed for resale, so the API doesn't serve them on any plan, free, paid or commercial, and they're never in a bulk export:
 
-- betting odds and anything derived from odds, such as lines, props and market prices;
-- PFF data;
-- KenPom data;
-- data from stats.nba.com and stats.wnba.com.
+- betting odds and anything derived from odds, such as lines, props and market prices.
 
 We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. Before publishing, the API must match this section: today sdv-db denies the odds tables but still serves odds columns inside other tables (nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns) and cfb.matchup_line (tiers.py DENIED_TABLE_PREFIXES). Also before publishing: set SDV_API_DEFAULT_TIER=free (L1), because an owner with no account row still defaults to the internal tier, which skips the deny list and the monthly quota. */}
 
@@ -74,7 +71,7 @@ The Commercial plan is for products that need more than the other plans allow: h
 - The data in Section 4 is excluded from every commercial license too.
 - Write to us (Section 9) to start one.
 
-{/* LEGAL-REVIEW: the commercial order-form terms (license scope, confidentiality, term and termination, liability cap). The drafted commercial ToS still carries PFF language from another product and needs rewriting for the API before it's used. */}
+{/* LEGAL-REVIEW: the commercial order-form terms (license scope, confidentiality, term and termination, liability cap). */}
 
 ## 7. Caching and keeping data
 
