@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import MDXContent from "@lib/MDXContent";
 import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import StaticProse from "@components/site/StaticProse";
+import { signupEnabled } from "@lib/accountApi";
 
 export const metadata: Metadata = {
   title: "Terms of Use",
@@ -12,6 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  // Draft until counsel signs off: preview flag only.
+  if (!signupEnabled()) notFound();
   const raw = new MDXContent("static_pages").getRawSource("terms-of-use", true);
   if (!raw) notFound();
   return (

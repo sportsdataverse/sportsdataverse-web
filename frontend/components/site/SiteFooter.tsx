@@ -1,6 +1,7 @@
 import Link from "next/link";
 import NewsletterSignup from "@components/site/NewsletterSignup";
 import TrackedLink from "@components/site/TrackedLink";
+import { signupEnabled } from "@lib/accountApi";
 import { DO_REFERRAL_URL, KOFI_URL, PATREON_URL, PAYPAL_URL } from "@content/support";
 
 const GROUPS: {
@@ -108,18 +109,20 @@ export default function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-border py-4 text-center font-mono text-xs text-muted-foreground">
-        © {new Date().getFullYear()} SportsDataverse LLC · open-source code and data ·{" "}
+        © {new Date().getFullYear()} SportsDataverse · open data ·{" "}
         <TrackedLink href={KOFI_URL} event="support_click" platform="kofi" placement="footer-bar" className="transition-colors hover:text-primary">
           Donate
         </TrackedLink>
-        {LEGAL.map((l) => (
-          <span key={l.href}>
-            <span aria-hidden="true">{" · "}</span>
-            <Link href={l.href} className="transition-colors hover:text-primary">
-              {l.label}
-            </Link>
-          </span>
-        ))}
+        {/* Draft legal pages: preview flag only until counsel signs off. */}
+        {signupEnabled() &&
+          LEGAL.map((l) => (
+            <span key={l.href}>
+              <span aria-hidden="true">{" · "}</span>
+              <Link href={l.href} className="transition-colors hover:text-primary">
+                {l.label}
+              </Link>
+            </span>
+          ))}
       </div>
     </footer>
   );
