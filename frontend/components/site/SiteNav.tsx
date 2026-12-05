@@ -66,9 +66,14 @@ function MemberAction() {
   // a customer (Google, email) account: member sign-in means nothing to them
   if (session && session.provider !== "github") {
     return (
-      <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
-        Sign out
-      </Button>
+      <>
+        <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
+          <Link href="/account">Account</Link>
+        </Button>
+        <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
+          Sign out
+        </Button>
+      </>
     );
   }
   if (session?.isOrgMember) {
@@ -205,12 +210,20 @@ export default function SiteNav() {
                   </Link>
                 ))}
                 {session && session.provider !== "github" ? (
-                  <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
-                    className="mt-2 rounded-md border border-border px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-foreground"
-                  >
-                    Sign out
-                  </button>
+                  <>
+                    <Link
+                      href="/account"
+                      className="mt-2 rounded-md px-3 py-2.5 font-display text-lg font-semibold uppercase tracking-wide text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      Account
+                    </Link>
+                    <button
+                      onClick={() => signOut({ callbackUrl: "/" })}
+                      className="mt-2 rounded-md border border-border px-3 py-2.5 text-center font-display text-lg font-semibold uppercase tracking-wide text-foreground"
+                    >
+                      Sign out
+                    </button>
+                  </>
                 ) : session?.isOrgMember ? (
                   <Link
                     href="/platform"

@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import PageHeader from "@components/site/PageHeader";
+import AccountKeys from "@components/site/AccountKeys";
+import { Button } from "@components/ui/button";
+import { auth } from "@lib/auth";
+import { ownerApi, signupEnabled } from "@lib/accountApi";
+import { loadAccount, type KeyMeta, type Usage } from "@lib/accountKeys";
+import { TIERS, fmtCalls, type Tier } from "@lib/tiers";
+
+export const metadata: Metadata = { title: "Your account", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+/** The signed-in customer's plan, usage and API keys; 404 until SDV_SIGNUP_ENABLED=1. */
+export default async function AccountPage() {
+  if (!signupEnabled()) notFound();
+  const session = await auth();
+  const owner = session?.owner;
+  if (!owner) redirect("/signin?callbackUrl=%2Faccount");
+  const who = session.user?.email ?? session.login ?? owner;
+  // the first visit of a Google or email-link customer makes their account (free or academic)
+  const got = await loadAccount((method, path, body) => ownerApi({ method, path, owner, body, createAccount: true }));
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 pb-20">
+      <PageHeader title="Your account">
+        Signed in as <strong className="break-all">{who}</strong>.
+      </PageHeader>
+
+      {"problem" in got ? (
+        <p role="alert" className="mt-8 text-sm">
+          {got.problem === "no-plan" ? (
+            <>
+              This account has no self-serve plan. Maintainers manage their keys on the{" "}
+              <Link className="underline" href="/platform">
+                platform
+              </Link>
+              .
+            </>
+          ) : (
+            "Your account can't be loaded right now. Try again later."
+          )}
+        </p>
+      ) : (
+        <Loaded {...got} />
+      )}
+    </div>
+  );
+}
+
+function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
+  const tier = (TIERS as Record<string, Tier>)[u.tier];
+  const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
+  const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
+  return (
+    <div className="mt-8 space-y-6">
+      <section className="rounded-lg border border-border bg-card p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{tier?.label ?? u.tier} plan</h2>
+          <Link className="text-sm underline" href="/pricing">
+            See plans
+          </Link>
+        </div>
+        {u.metered && u.quota !== null ? (
+          <div className="mt-4 space-y-2 text-sm">
+            <p>
+              <strong>{fmtCalls(u.used)}</strong> of {fmtCalls(u.quota)} calls this month
+              {u.reset_at ? <>; resets {fmtDate(u.reset_at)}</> : null}.
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Calls used this month"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+              className="h-2 overflow-hidden rounded-full bg-muted"
+            >
+              <div className={`h-full ${pct >= 90 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+            </div>
+            {u.rate_per_min ? <p className="text-muted-foreground">Up to {fmtCalls(u.rate_per_min)} requests a minute.</p> : null}
+          </div>
+        ) : (
+          <p className="mt-4 text-sm">Unmetered.</p>
+        )}
+      </section>
+
+      <AccountKeys
+        initial={keys.filter((k) => !k.disabled).map((k) => ({ ...k, calls: calls[k.key_id] ?? 0 }))}
+        allowed={tier?.keys ?? 1}
+      />
+
+      <section className="rounded-lg border border-border bg-card p-5">
+        <h2 className="font-display text-xl font-semibold uppercase tracking-wide">Billing</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Invoices, card and cancellation open with checkout.</p>
+        {/* ponytail: the Stripe lane (L5) wires the customer portal here */}
+        <Button className="mt-4 cursor-not-allowed opacity-50" variant="outline" aria-disabled="true">
+          Manage billing (coming soon)
+        </Button>
+      </section>
+    </div>
+  );
+}

@@ -240,7 +240,7 @@ export function VerifyEmailForm({ token }: { token: string }) {
           onClick={async () => {
             setBusy(true);
             const s = await signIn("password", { email: made.email, password: made.password, redirect: false });
-            fullLoad(s?.ok && !s.error ? "/" : "/signin");
+            fullLoad(s?.ok && !s.error ? "/account" : "/signin");
           }}
         >
           Sign in
@@ -338,7 +338,7 @@ export function MagicLinkConfirm({ token, email }: { token: string; email: strin
           setBusy(true);
           const s = await signIn("magic-link", { token, redirect: false });
           if (s?.ok && !s.error) {
-            fullLoad("/");
+            fullLoad("/account");
             return;
           }
           setBusy(false);
