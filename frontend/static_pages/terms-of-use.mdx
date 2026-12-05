@@ -1,0 +1,121 @@
+---
+slug: terms
+title: Terms of Use
+excerpt: The terms for using sportsdataverse.org, your account and the SportsDataverse API, including what you may and may not do.
+date: 2026-12-05
+published: true
+author:
+  name: Saiem Gilani
+  picture: '/blog/authors/saiemgilani.png'
+image: https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-web/main/public/logo/cover.png
+---
+
+{/* LEGAL-REVIEW: remove this draft notice and set the effective date only after counsel signs off. */}
+> **Draft, not in force.** These terms are waiting on legal review. Until a dated version replaces this notice, nothing on this page applies to you.
+
+**Effective date: not yet set.** {/* LEGAL-REVIEW: effective date. */}
+
+SportsDataverse LLC, a Florida limited liability company ("we", "us"), runs sportsdataverse.org, its documentation sites and the SportsDataverse API (together, the "Services"). These Terms of Use cover the website, your account and the rules for acceptable use. The [API and Commercial Terms](/api-terms) add the rules for API keys, plans and billing, and the [Privacy Policy](/privacy) explains what we collect. {/* LEGAL-REVIEW: confirm the entity name, state of formation and that it is the contracting party for the site and the API. */}
+
+**In short:** the open-source packages and the free data releases on GitHub stay free. The packages keep their own open-source licenses, and the data releases are under CC BY 4.0 (Section 6). These terms cover the website, your account and the API. Commercial use of API data is allowed. You can't resell or mirror the raw data you get from the API unless a commercial agreement says you can. {/* LEGAL-REVIEW: whether we can allow commercial use of data from every source (L14). */}
+
+## 1. Definitions
+
+- **API Data:** data the API returns, such as play-by-play, box scores, schedules and rosters.
+- **Model Outputs:** expected points, win probability, fourth-down recommendations, ratings, projections and other values our models compute.
+- **Derived Work:** something you make from API Data or Model Outputs that adds your own analysis: a chart, an article, a model you trained, its weights or its predictions.
+- **Redistribution:** giving other people API Data or Model Outputs in bulk, or in a form that stands in for the API, such as a downloadable dataset, a mirror, a proxy or an API of your own. Showing values in your app, article or chart is not Redistribution, and neither is an ordinary user export such as a CSV of one table.
+- **Open Releases:** the packages and data files SportsDataverse publishes for free under open licenses, for example on GitHub, PyPI and CRAN.
+
+## 2. Your account
+
+1. You can sign in with GitHub, with Google, with a one-time link sent to your email, or with an email address and password.
+2. One account per person. Don't create extra, alias or disposable-email accounts to get more quota.
+3. Keep your sign-in details to yourself. You're responsible for what happens under your account and your API keys.
+4. You must be at least 13 to have an account, and at least 18 (or have a parent's or guardian's consent) to buy a paid plan. {/* LEGAL-REVIEW: minimum ages for accounts and purchases. */}
+5. You can close your account at any time by writing to us (Section 13).
+
+## 3. What you may do
+
+- Build free or paid apps, sites, research and products on API Data and Model Outputs.
+- Cache API responses on your own servers. We encourage it; it saves your quota.
+- Show values in your app, articles, charts, broadcasts and social posts.
+- Train models on API Data, and publish or sell the models, their weights and their predictions. {/* LEGAL-REVIEW: whether we can grant this for data from every source (L14). */}
+- Keep data you downloaded while your account was active after you leave, for the uses in this section.
+
+## 4. Acceptable use
+
+You may not:
+
+- Redistribute API Data or Model Outputs, unless a commercial agreement allows it ([API and Commercial Terms](/api-terms), Section 6).
+- Share an API key outside what your plan allows, or give your customers or users raw access to the API through your key.
+- Scrape the website or the docs, or call the API more often than your use needs.
+- Work around quotas, rate limits, plan limits or access controls, for example by rotating keys or accounts.
+- Present our data as the official data of any league, conference, school, team or governing body.
+- Use the Services to break the law, to harass anyone, or to build a product that identifies, tracks or targets a private individual.
+- Interfere with the Services, or probe them for vulnerabilities without our written permission. If you find a security problem, tell us privately (Section 13) and we'll work with you on it.
+- Upload malware, or send spam or misleading content through the feedback, join, survey or contact forms.
+
+{/* LEGAL-REVIEW: whether the acceptable-use list needs anything else (for example sanctions or export rules). */}
+
+## 5. Our content and third-party rights
+
+The site's text, design and code, our models and the SportsDataverse name and logo belong to us or our contributors. The code is open source under each repository's own license. We don't grant you any right in team, league or school names, trademarks or logos, in player names or likenesses, or in broadcast media.
+
+Our data comes from public sources, including league and media websites, and is processed by our code. Some datasets aren't licensed for resale, so no API plan serves them, free or paid:
+
+- betting odds and anything derived from odds, such as lines, props and market prices.
+
+{/* LEGAL-REVIEW: source-licensing language after the source read (ESPN-derived data, odds, prediction markets, CFBD columns, NCAA). The register tracks this as L14. Before publishing, the API must match this list: today it still serves odds columns inside other tables and cfb.matchup_line (see the note in the API and Commercial Terms, Section 4). */}
+
+## 6. Open Releases and the free data releases
+
+Nothing in these terms restricts the Open Releases. Each is governed by its own license:
+
+- **Packages and code** are under the open-source license in each repository's `LICENSE` file.
+- **Free data releases** on GitHub (the SportsDataverse data repositories whose `LICENSE` file is CC BY 4.0, and their release files) are under the [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). You may copy, share and adapt them for any purpose, including commercially, as long as you give credit, link to the license and say if you changed them. Suggested credit: "Data: SportsDataverse (sportsdataverse.org), CC BY 4.0."
+
+CC BY 4.0 covers the rights SportsDataverse holds in those releases: how we collected, cleaned, joined and modeled the data. It doesn't grant rights a source holds itself, such as a league's trademarks or a provider's own terms, and it doesn't cover betting lines or odds that appear in the data. {/* LEGAL-REVIEW: confirm CC BY 4.0 is the right license for releases built from third-party sources, and whether the third-party caveat is enough. */}
+
+The limits on Redistribution in Section 4 apply to data you get through the API. Data you get from a CC BY 4.0 release is governed by that license instead, even where the same records are also in the API. {/* LEGAL-REVIEW: how the API's Redistribution limits sit next to CC BY releases of overlapping data, and which datasets are API-only. */}
+
+Paid data packs and other products come with their own licenses. If one of those conflicts with these terms, that license wins for that product.
+
+## 7. Attribution for API use
+
+Appreciated, not required. Suggested: "Data: SportsDataverse (sportsdataverse.org)."
+
+## 8. Betting and decisions
+
+We're not a sportsbook and we don't take or facilitate wagers. Model Outputs are estimates, published with the calibration we measure. They aren't guarantees, and they aren't betting, financial or recruiting advice. You're responsible for following the law where you are, including any rules for athletes, coaches and staff. {/* LEGAL-REVIEW: gambling-related disclaimer wording. */}
+
+## 9. Copyright complaints
+
+If you think something on the Services infringes your copyright, write to us (Section 13) with the work, where it appears, your contact details, and a statement, made under penalty of perjury, that you believe in good faith the use isn't authorized and that your notice is accurate. {/* LEGAL-REVIEW: register a DMCA agent with the U.S. Copyright Office and name the agent here. */}
+
+## 10. Disclaimers and limitation of liability
+
+The Services are provided **as is** and **as available**. We don't promise that data is accurate or complete, that the Services are always up, that field names and ids stay the same, or that they fit any purpose. Features can change or end. No service level applies unless a written agreement says so.
+
+To the extent the law allows, we aren't liable for indirect, incidental, special, consequential or punitive damages, or for lost profits, data or goodwill. Our total liability for any claim about the Services is limited to the greater of what you paid us in the 12 months before the claim and $100. {/* LEGAL-REVIEW: disclaimer and liability-cap wording, and the $100 floor. */}
+
+## 11. Indemnity, suspension and termination
+
+You'll defend and indemnify us against third-party claims that come from your use of the Services in breach of these terms or the law. {/* LEGAL-REVIEW: indemnity scope. */}
+
+We may suspend or end your access for a breach, abuse, nonpayment or harm to the Services, with notice where we reasonably can. Sections 3 (data you keep), 4, 5, 8, 10, 11, 12 and 13 survive the end of your account. {/* LEGAL-REVIEW: survival, including whether someone terminated for breach keeps the data they downloaded. */}
+
+## 12. Changes, law and disputes
+
+- **Changes.** We post changes here with a new effective date, and we email account holders whose email address we have at least 14 days before a material change takes effect. If you keep using the Services after that, you accept the change. {/* LEGAL-REVIEW: whether continued use is enough to accept a change for paying customers. */}
+- **Law.** Florida law governs these terms, without regard to conflict-of-laws rules.
+- **Talk first.** Before filing a claim, write to us with your name, your account email, what happened and what you want. We'll do the same before filing a claim against you. Each side gets 30 days to resolve it informally.
+- **Courts.** If it isn't resolved, the state or federal courts in Leon County, Florida, decide it, and you and we agree to their jurisdiction. Either side may bring an individual claim in small-claims court if it qualifies.
+
+{/* LEGAL-REVIEW: governing law and venue; whether consumers may use small-claims court in their own county; whether to add jury-trial and class-action waivers (the owner chose courts over arbitration on 2026-12-02). */}
+
+- **The rest.** Feedback you send us we may use without owing you anything. Links to other sites aren't endorsements. You can't transfer your account; we may assign these terms to a successor business, with notice. Not enforcing a term isn't a waiver, and if a term can't be enforced the rest still applies. These terms, the [API and Commercial Terms](/api-terms) and any product license are the whole agreement for the Services; a signed commercial agreement wins where it conflicts. {/* LEGAL-REVIEW: feedback license, assignment, waiver, severability, entire agreement and precedence. */}
+
+## 13. Contact
+
+SportsDataverse LLC: [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com). We send notices to the email address we have for your account; a GitHub sign-in alone doesn't give us one, so we also post notices on this site. {/* LEGAL-REVIEW: add a postal address for notices, and decide whether notices go to a dedicated legal or support mailbox. */}
