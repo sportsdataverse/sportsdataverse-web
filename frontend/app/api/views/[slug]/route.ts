@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { viewsReply } from "@lib/viewsReply";
+import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
 
 /**
  * This function handles HTTP requests made to a specific route. It takes in a "slug" parameter from the request query.
@@ -35,13 +36,15 @@ export async function GET(_req: Request, ctx: Ctx) {
   }
 }
 
-export async function POST(_req: Request, ctx: Ctx) {
+export async function POST(req: Request, ctx: Ctx) {
   // Imported lazily so the module-scope Supabase client in @lib/supabase is
   // only created at request time, never during `next build` page-data collection.
   const { addView } = await import("@lib/supabase");
   const { slug } = await ctx.params;
   // check if the app in the production and req method is post only then add the view to the database
   if (process.env.NODE_ENV === "production") {
+    const limited = await rateLimited(`views:${clientIp(req)}:${slug}`, LIMITS.views);
+    if (limited) return limited;
     const supabaseResponse = await addView(slug);
     // Supabase answers a successful write with 204, which cannot carry a body
     // (`NextResponse.json` throws), and reports a failed request as status 0.
