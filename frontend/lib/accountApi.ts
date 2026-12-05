@@ -22,38 +22,88 @@ export function signupEnabled(env: Record<string, string | undefined> = process.
   return env.SDV_SIGNUP_ENABLED === "1";
 }
 
-export type AuthCall = {
-  path: "/v1/auth/register" | "/v1/auth/verify-email" | "/v1/auth/login" | "/v1/auth/password-reset" | "/v1/auth/password-reset/confirm";
-  body: Record<string, string>;
-  clientIp: string;
-};
+type Env = Record<string, string | undefined>;
 
-export async function authApi(
-  call: AuthCall,
-  env: Record<string, string | undefined> = process.env,
-  fetchImpl: typeof fetch = fetch
-): Promise<Response> {
+export type AuthCall =
+  | {
+      path: "/v1/auth/register" | "/v1/auth/verify-email" | "/v1/auth/login" | "/v1/auth/password-reset" | "/v1/auth/password-reset/confirm";
+      body: Record<string, string>;
+      /** The visitor, for sdv-db's per-IP throttles: required, or every visitor shares this server's bucket. */
+      clientIp: string;
+    }
+  /** The site making the account for an address it proved: no visitor IP applies. */
+  | { path: "/v1/auth/account"; body: { email: string } };
+
+/** The proxy key and the Data API URL for `path`, or a throw. */
+function proxied(path: string, env: Env): { url: URL; proxyKey: string } {
   const proxyKey = env.SDV_API_AUTH_PROXY_KEY;
   // Without it sdv-db keys every visitor on this server's IP, so five sign-ups
   // an hour would lock the whole site out: refuse loudly instead.
   if (!proxyKey) throw new Error("SDV_API_AUTH_PROXY_KEY is not set");
-  const url = new URL(call.path, env.SDV_DATA_API_URL ?? BASE);
-  // the proxy key and passwords go in this request: never over plain http, but
+  const url = new URL(path, env.SDV_DATA_API_URL ?? BASE);
+  // the proxy key (and passwords) go in this request: never over plain http, but
   // a local mock is fine
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
     throw new Error("SDV_DATA_API_URL is not https");
   }
+  return { url, proxyKey };
+}
+
+export async function authApi(call: AuthCall, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  const { url, proxyKey } = proxied(call.path, env);
   return fetchImpl(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-SDV-Proxy-Key": proxyKey,
-      "X-SDV-Client-IP": call.clientIp,
+      ...("clientIp" in call ? { "X-SDV-Client-IP": call.clientIp } : {}),
     },
     body: JSON.stringify(call.body),
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
+}
+
+export type OwnerCall = {
+  method: "GET" | "POST";
+  /** sdv-db honours X-SDV-Owner on these only (sdv-db#315). */
+  path: `/v1/me/${string}` | "/v1/billing/checkout-token";
+  /** The session's `owner` (`gh:` / `email:`). */
+  owner: string;
+  body?: unknown;
+};
+
+/**
+ * sdv-db acting for the signed-in owner: the proxy key plus `X-SDV-Owner`.
+ * sdv-db refuses owners with no account row, and a Google or email-link
+ * customer has none until the site asks: for an `email:` owner refused that
+ * way, this makes the account (`POST /v1/auth/account`, free or academic)
+ * and calls once more. Every `email:` session proved its address (Google,
+ * the mailbox, or verify-email), so that is the "signup flow itself".
+ */
+export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  const { url, proxyKey } = proxied(call.path, env);
+  const once = () =>
+    fetchImpl(url, {
+      method: call.method,
+      headers: {
+        "X-SDV-Proxy-Key": proxyKey,
+        "X-SDV-Owner": call.owner,
+        ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: call.body === undefined ? undefined : JSON.stringify(call.body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+  const res = await once();
+  if (res.status !== 403 || !call.owner.startsWith("email:")) return res;
+  const why = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
+  if (why?.detail?.error !== "no_self_serve_account") return res;
+  const made = await authApi({ path: "/v1/auth/account", body: { email: call.owner.slice("email:".length) } }, env, fetchImpl);
+  // refused (internal account, blocked domain): the original 403 stands;
+  // anything else (accounts off, the hourly cap, an outage) is what to report
+  if (made.ok) return once();
+  return made.status === 403 ? res : made;
 }
 
 /**
@@ -98,7 +148,7 @@ type Field = "email" | "token" | "password";
  */
 export async function accountPost(
   req: Request,
-  path: AuthCall["path"],
+  path: Exclude<AuthCall["path"], "/v1/auth/account">,
   fields: Field[],
   clientIp: string,
   env: Record<string, string | undefined> = process.env,
