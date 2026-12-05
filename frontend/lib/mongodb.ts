@@ -26,39 +26,25 @@ if (!MONGODB_DB) {
   throw new Error('Define the MONGODB_DB environmental variable')
 }
 
-let cachedClient: MongoClient | null = null
-let cachedDb: Db | null = null
+// The in-flight connect is cached, not just the finished client: concurrent
+// cold-start requests share one MongoClient instead of each opening a pool.
+// A failed connect clears the cache so the next request retries.
+let connecting: Promise<{ client: MongoClient; db: Db }> | null = null
 
 export async function connectToDatabase() {
-  // check the cached.
-  if (cachedClient && cachedDb) {
-    // load from cache
-    return {
-      client: cachedClient,
-      db: cachedDb,
-    }
-  }
-
-  // set the connection options
-  const opts = {
-    serverApi: {
-      version: ServerApiVersion.v1,
-      strict: true,
-      deprecationErrors: true,
-    }
-  }
-
-  // Connect to cluster
-  const client = new MongoClient(MONGODB_URI, opts)
-  await client.connect()
-  const db = client.db(MONGODB_DB)
-
-  // set cache
-  cachedClient = client
-  cachedDb = db
-
-  return {
-    client: cachedClient,
-    db: cachedDb,
-  }
+  connecting ??= (async () => {
+    const client = new MongoClient(MONGODB_URI, {
+      serverApi: {
+        version: ServerApiVersion.v1,
+        strict: true,
+        deprecationErrors: true,
+      },
+    })
+    await client.connect()
+    return { client, db: client.db(MONGODB_DB) }
+  })().catch((e) => {
+    connecting = null
+    throw e
+  })
+  return connecting
 }
