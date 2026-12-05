@@ -58,10 +58,17 @@ built-in sign-in and sign-out forms post to it, and the CSP's `form-action 'self
 (`lib/csp.ts`) blocks a post to any other host, including the apex. `AUTH_URL`,
 if set, takes precedence over `NEXTAUTH_URL` and must follow the same rule.
 
-Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used when
-`SDV_SIGNUP_ENABLED=1`) needs its redirect URI registered exactly, because Google
+Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used while customer
+accounts are on) needs its redirect URI registered exactly, because Google
 does not match subdomains the way GitHub does:
 `https://www.sportsdataverse.org/api/auth/callback/google`.
+
+Customer accounts (Google, email link, email + password, /account, checkout) follow
+one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
+`GET /v1/auth/status` (`{"signup_enabled": true}`) at server start and then at most a
+minute old (`signupEnabled()` in `lib/accountApi.ts`). An unreachable API reads as off.
+`SDV_SIGNUP_ENABLED=0` on Vercel forces accounts off whatever the API says; any
+other value does nothing.
 
 `MONGODB_URI`, `DB_NAME`, `DEV_URL`, `PROD_URL` are unchanged. The legacy
 `PACKAGES_SECRET` is no longer used and can be removed.

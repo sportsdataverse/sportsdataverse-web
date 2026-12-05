@@ -56,7 +56,7 @@ export async function loadAccount(
 }
 
 export type KeysDeps = {
-  /** `SDV_SIGNUP_ENABLED` */
+  /** `signupEnabled()` */
   enabled: boolean;
   owner: () => Promise<string | undefined>;
   /** A 429 to return, or null. */

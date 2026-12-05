@@ -12,19 +12,9 @@
  * No next-auth import: test/billing.test.ts loads this under node --test, and
  * the routes are thin wrappers around `billingPost`, which it tests whole.
  *
- * Wiring a button (the /pricing and /account pages):
- *
- *   const res = await fetch("/api/billing/checkout", {
- *     method: "POST",
- *     headers: { "Content-Type": "application/json" },
- *     body: JSON.stringify({ tier: "pro" }),
- *   });
- *   const out = await res.json();
- *   if (out.success) window.location.assign(out.url);
- *   else show(out.message); // 401: sign in first; 409: already on a plan, use the portal;
- *                           // 429: wait (Retry-After); the message is always fit to show
- *
- * The portal is the same with `/api/billing/portal` and no body.
+ * The buttons on /pricing and /account are components/site/BillingButton.tsx:
+ * it POSTs `{tier}` (checkout) or nothing (portal) and `billingNext` below says
+ * where its answer sends the browser.
  */
 
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
@@ -126,6 +116,25 @@ export function billingReply(status: number, upstream: unknown): BillingReply {
   const error = ours ? "unavailable" : (code ?? (status === 429 ? "too_many" : "refused"));
   const message = MESSAGES[error] ?? "This request was refused. Contact us if it keeps happening.";
   return { status: ours ? 503 : status, body: { success: false, error, message } };
+}
+
+/**
+ * What a checkout or portal button does with `/api/billing/*`'s answer (null:
+ * the request never got one): go to Stripe, go to a page of ours, or show a
+ * message. A plan already on the account (409 `already_subscribed`) is changed
+ * from /account; a lapsed session signs in again and comes back to `from`.
+ */
+export function billingNext(
+  status: number | null,
+  body: unknown,
+  from: string
+): { go: string } | { message: string } {
+  const out = (body ?? {}) as { success?: unknown; url?: unknown; error?: unknown; message?: unknown };
+  if (status === 200 && out.success === true && isStripeUrl(out.url)) return { go: out.url };
+  if (status === 409 && out.error === "already_subscribed") return { go: "/account" };
+  if (status === 401) return { go: `/signin?callbackUrl=${encodeURIComponent(from)}` };
+  if (status === null || status >= 500) return { message: UNAVAILABLE };
+  return { message: typeof out.message === "string" && out.message ? out.message : UNAVAILABLE };
 }
 
 export type BillingDeps = {

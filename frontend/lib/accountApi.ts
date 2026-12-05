@@ -12,17 +12,58 @@ import { normalizeEmail } from "./accountEmail.ts";
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 
+type Env = Record<string, string | undefined>;
+
+/** How long the site trusts its last answer from the Data API about signup. */
+export const SIGNUP_FLAG_TTL_MS = 60_000;
+
+// On globalThis, not in module scope: instrumentation.ts and the page and route
+// bundles can each hold their own copy of this module.
+const flag = globalThis as { __sdvSignup?: { on: boolean; at: number } };
+
 /**
- * Customer accounts (Google, magic link, email + password) are off until the
- * owner sets `SDV_SIGNUP_ENABLED=1` on Vercel, the web side of sdv-db's
- * `SDV_API_SIGNUP_ENABLED`. Off, the providers are not registered and every
- * customer page and route answers 404; GitHub member sign-in is unaffected.
+ * Ask the Data API whether customer accounts are on: `GET /v1/auth/status`
+ * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`.
+ * Anything else (off, an error, a timeout, an sdv-db without the route) is off.
+ * Stores the answer for `signupEnabled()`; instrumentation.ts awaits this once
+ * per server instance, before the first request.
  */
-export function signupEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.SDV_SIGNUP_ENABLED === "1";
+export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
+  let on = false;
+  try {
+    const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    on = res.ok && ((await res.json()) as { signup_enabled?: unknown } | null)?.signup_enabled === true;
+  } catch {
+    on = false;
+  }
+  flag.__sdvSignup = { on, at: now };
+  return on;
 }
 
-type Env = Record<string, string | undefined>;
+/**
+ * Customer accounts (Google, magic link, email + password) follow ONE switch,
+ * sdv-db's `SDV_API_SIGNUP_ENABLED`, read through `refreshSignupFlag` and
+ * trusted for a minute. Off, the providers are not registered and every
+ * customer page and route answers 404; GitHub member sign-in is unaffected.
+ * `SDV_SIGNUP_ENABLED=0` on Vercel forces it off whatever the API says.
+ *
+ * Sync on purpose (pages and #150 call it inline): it answers from the stored
+ * flag and, once that is a minute old, refreshes it in the background, so a
+ * flip reaches each server instance within a minute and a request.
+ */
+export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
+  if (env.SDV_SIGNUP_ENABLED === "0") return false;
+  const last = flag.__sdvSignup;
+  if (!last || now - last.at >= SIGNUP_FLAG_TTL_MS) {
+    // claim the refresh first, so concurrent requests start one fetch, not many
+    flag.__sdvSignup = { on: last?.on ?? false, at: now };
+    void refreshSignupFlag(env, fetchImpl, now);
+  }
+  return last?.on ?? false;
+}
 
 export type AuthCall =
   | {
@@ -145,7 +186,7 @@ type Field = "email" | "token" | "password";
 
 /**
  * One `/api/account/*` handler: validate the fields, call sdv-db, answer with
- * our own text. Off (404) until `SDV_SIGNUP_ENABLED=1`. A 202 from sdv-db is
+ * our own text. Off (404) while `signupEnabled()` is false. A 202 from sdv-db is
  * the same reply for every address; a 200 (a verified address) also returns
  * the address, so the page can sign the visitor straight in.
  */

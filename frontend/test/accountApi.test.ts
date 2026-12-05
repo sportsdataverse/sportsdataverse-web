@@ -1,8 +1,8 @@
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountPost, authApi, passwordProblem, safeCallback, signupEnabled } from '../lib/accountApi.ts';
+import { accountPost, authApi, passwordProblem, refreshSignupFlag, safeCallback, signupEnabled } from '../lib/accountApi.ts';
 
-const ON = { SDV_SIGNUP_ENABLED: '1', SDV_API_AUTH_PROXY_KEY: 'proxy-secret', SDV_DATA_API_URL: 'https://api.test' };
+const ON = { SDV_API_AUTH_PROXY_KEY: 'proxy-secret', SDV_DATA_API_URL: 'https://api.test' };
 const req = (body: unknown) => new Request('https://site.test/api/account/x', { method: 'POST', body: JSON.stringify(body) });
 
 function recorder(status: number, body: unknown = {}, headers: Record<string, string> = {}) {
@@ -14,11 +14,14 @@ function recorder(status: number, body: unknown = {}, headers: Record<string, st
   return { calls, fetchImpl };
 }
 
-test('off unless SDV_SIGNUP_ENABLED is exactly 1, and off means 404 before any call', async () => {
-  assert.equal(signupEnabled({}), false);
-  assert.equal(signupEnabled({ SDV_SIGNUP_ENABLED: 'true' }), false);
+// accounts on, as the Data API would say (test/signupFlag.test.ts covers the flag itself)
+before(() => refreshSignupFlag(ON, (async () => Response.json({ signup_enabled: true })) as unknown as typeof fetch));
+
+test('off means 404 before any call', async () => {
+  const OFF = { ...ON, SDV_SIGNUP_ENABLED: '0' };
+  assert.equal(signupEnabled(OFF), false);
   const { calls, fetchImpl } = recorder(202);
-  const res = await accountPost(req({ email: 'a@x.org' }), '/v1/auth/register', ['email'], '1.2.3.4', {}, fetchImpl);
+  const res = await accountPost(req({ email: 'a@x.org' }), '/v1/auth/register', ['email'], '1.2.3.4', OFF, fetchImpl);
   assert.equal(res.status, 404);
   assert.equal(calls.length, 0);
 });

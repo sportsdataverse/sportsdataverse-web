@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingApi, billingOwner, billingPost, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { billingApi, billingNext, billingOwner, billingPost, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
@@ -207,4 +207,39 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
     assert.equal(res.status, status);
   }
   assert.equal(lines.length, n); // the buyer's own refusals aren't logged
+});
+
+test('billingNext: Stripe on success, /account on already_subscribed, sign-in on 401', () => {
+  const url = 'https://checkout.stripe.com/c/pay/cs_test_1';
+  assert.deepEqual(billingNext(200, { success: true, url }, '/pricing'), { go: url });
+  // a 200 whose url is not Stripe's never moves the browser
+  assert.deepEqual(billingNext(200, { success: true, url: 'https://evil.test/' }, '/pricing'), {
+    message: 'Billing is unavailable; try again later.',
+  });
+  const already = billingReply(409, { detail: { error: 'already_subscribed' } });
+  assert.deepEqual(billingNext(already.status, already.body, '/pricing'), { go: '/account' });
+  assert.deepEqual(billingNext(401, { success: false, error: 'signed_out' }, '/pricing'), {
+    go: '/signin?callbackUrl=%2Fpricing',
+  });
+});
+
+test('billingNext: 503 (billing not configured, Data API down) is a plain message, never a redirect', () => {
+  // sdv-db answers 503 "billing is not configured" while its Stripe env is unset
+  const unconfigured = billingReply(503, { detail: 'billing is not configured' });
+  assert.equal(unconfigured.status, 503);
+  assert.deepEqual(billingNext(unconfigured.status, unconfigured.body, '/pricing'), {
+    message: 'Billing is unavailable; try again later.',
+  });
+  assert.deepEqual(billingNext(null, null, '/pricing'), { message: 'Billing is unavailable; try again later.' });
+  assert.deepEqual(billingNext(502, '<html>', '/account'), { message: 'Billing is unavailable; try again later.' });
+});
+
+test('billingNext: other refusals show the route message; a 409 for another reason stays on the page', () => {
+  const portal = billingReply(404, { detail: { error: 'no_billing_account' } });
+  assert.deepEqual(billingNext(portal.status, portal.body, '/account'), { message: "You don't have a paid plan yet." });
+  const busy = billingReply(409, { detail: { error: 'checkout_in_progress' } });
+  assert.deepEqual(billingNext(busy.status, busy.body, '/pricing'), {
+    message: 'A checkout is already starting; try again in a moment.',
+  });
+  assert.deepEqual(billingNext(422, {}, '/pricing'), { message: 'Billing is unavailable; try again later.' });
 });

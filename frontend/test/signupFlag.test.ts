@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SIGNUP_FLAG_TTL_MS, refreshSignupFlag, signupEnabled } from '../lib/accountApi.ts';
+
+// The flag lives on globalThis, so these run in order in their own file (node --test
+// gives each file its own process).
+
+const ENV = { SDV_DATA_API_URL: 'https://api.test' };
+
+function api(answer: () => Response) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetchImpl = (async (url: URL, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return answer();
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+const json = (status: number, body: unknown) => () => new Response(JSON.stringify(body), { status });
+const settle = () => new Promise((r) => setImmediate(r));
+
+test('only {"signup_enabled": true} from GET /v1/auth/status reads as on', async () => {
+  const on = api(json(200, { signup_enabled: true }));
+  assert.equal(await refreshSignupFlag(ENV, on.fetchImpl, 1), true);
+  assert.equal(on.calls[0].url, 'https://api.test/v1/auth/status');
+  assert.equal(on.calls[0].init.method, undefined); // a GET, with no key: the route is public
+  assert.equal(on.calls[0].init.headers, undefined);
+
+  for (const answer of [
+    json(200, { signup_enabled: false }),
+    json(200, { signup_enabled: 'true' }),
+    json(200, null),
+    json(401, { detail: 'missing bearer token' }), // today's catch-all, before sdv-db has the route
+    json(404, { signup_enabled: true }),
+    json(503, {}),
+    () => new Response('<html>', { status: 200 }),
+    () => {
+      throw new TypeError('fetch failed');
+    },
+  ]) {
+    assert.equal(await refreshSignupFlag(ENV, api(answer).fetchImpl, 1), false);
+  }
+});
+
+test('answers from the stored flag for a minute, then refreshes once in the background', async () => {
+  await refreshSignupFlag(ENV, api(json(200, { signup_enabled: true })).fetchImpl, 1000);
+  const off = api(json(200, { signup_enabled: false }));
+
+  assert.equal(signupEnabled(ENV, 1000 + SIGNUP_FLAG_TTL_MS - 1, off.fetchImpl), true);
+  assert.equal(off.calls.length, 0);
+
+  // stale: still the last answer for this request, and one refresh for any number of callers
+  const stale = 1000 + SIGNUP_FLAG_TTL_MS;
+  assert.equal(signupEnabled(ENV, stale, off.fetchImpl), true);
+  assert.equal(signupEnabled(ENV, stale, off.fetchImpl), true);
+  await settle();
+  assert.equal(off.calls.length, 1);
+  assert.equal(signupEnabled(ENV, stale + 1, off.fetchImpl), false);
+  assert.equal(off.calls.length, 1);
+});
+
+test('nothing stored (no instrumentation run) reads as off and starts a refresh', async () => {
+  delete (globalThis as { __sdvSignup?: unknown }).__sdvSignup;
+  const on = api(json(200, { signup_enabled: true }));
+  assert.equal(signupEnabled(ENV, 5, on.fetchImpl), false);
+  await settle();
+  assert.equal(on.calls.length, 1);
+  assert.equal(signupEnabled(ENV, 6, on.fetchImpl), true);
+});
+
+test('SDV_SIGNUP_ENABLED=0 forces accounts off without asking; other values do nothing', async () => {
+  await refreshSignupFlag(ENV, api(json(200, { signup_enabled: true })).fetchImpl, 10);
+  const spy = api(json(200, { signup_enabled: true }));
+  assert.equal(signupEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '0' }, 10 + SIGNUP_FLAG_TTL_MS, spy.fetchImpl), false);
+  assert.equal(spy.calls.length, 0);
+  assert.equal(signupEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '1' }, 11, spy.fetchImpl), true);
+  await refreshSignupFlag(ENV, api(json(200, { signup_enabled: false })).fetchImpl, 12);
+  assert.equal(signupEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '1' }, 13, spy.fetchImpl), false);
+});

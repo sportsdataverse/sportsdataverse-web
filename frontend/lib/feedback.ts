@@ -53,7 +53,7 @@ export function feedbackError(status: number, error?: unknown): { status: number
 }
 
 export type FeedbackDeps = {
-  /** `SDV_SIGNUP_ENABLED` */
+  /** `signupEnabled()` */
   enabled: boolean;
   /** The signed-in owner, if any. */
   owner: () => Promise<string | undefined>;

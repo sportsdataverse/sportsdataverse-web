@@ -7,7 +7,7 @@ import { safeCallback, signupEnabled } from "@lib/accountApi";
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-/** Customer sign-in; 404 until SDV_SIGNUP_ENABLED=1. Members keep the nav's GitHub sign-in. */
+/** Customer sign-in; 404 while customer accounts are off. Members keep the nav's GitHub sign-in. */
 export default async function SignInPage({
   searchParams,
 }: {

@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import PageHeader from "@components/site/PageHeader";
+import BillingButton from "@components/site/BillingButton";
 import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { signupEnabled } from "@lib/accountApi";
+import { auth } from "@lib/auth";
+import { billingOwner } from "@lib/billing";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
   description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and commercial licences. The packages and open data stay free.`,
 };
 
-// reads SDV_SIGNUP_ENABLED at request time, not at build
+// reads the signup switch and the session at request time, not at build
 export const dynamic = "force-dynamic";
 
 function features(t: Tier): string[] {
@@ -31,7 +34,7 @@ function features(t: Tier): string[] {
   ];
 }
 
-function Action({ t, signup }: { t: Tier; signup: boolean }) {
+function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: boolean }) {
   if (t.name === "commercial") {
     return (
       <Button asChild variant="outline" className="w-full">
@@ -50,21 +53,35 @@ function Action({ t, signup }: { t: Tier; signup: boolean }) {
       </Button>
     );
   }
-  // ponytail: checkout lands with the Stripe lane (L5); until then the buttons say so
+  if (!signup) {
+    return (
+      <Button className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
+        Checkout opens soon
+      </Button>
+    );
+  }
+  if (!signedIn) {
+    return (
+      <Button asChild className="w-full">
+        <Link href="/signin?callbackUrl=%2Fpricing">Sign in to choose {t.label}</Link>
+      </Button>
+    );
+  }
   return (
-    <Button className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
-      Checkout coming soon
-    </Button>
+    <BillingButton tier={t.name} from="/pricing" className="w-full">
+      Choose {t.label}
+    </BillingButton>
   );
 }
 
-export default function PricingPage() {
+export default async function PricingPage() {
   const signup = signupEnabled();
+  const signedIn = signup && billingOwner(await auth()) !== null;
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
         The packages and the open data releases stay free. These plans are for the hosted Data API. Plus, Pro and Team
-        are billed monthly; checkout opens soon.
+        are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}.
       </PageHeader>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -92,7 +109,7 @@ export default function PricingPage() {
                 </p>
               ) : null}
               <div className="mt-5">
-                <Action t={t} signup={signup} />
+                <Action t={t} signup={signup} signedIn={signedIn} />
               </div>
             </section>
           );
