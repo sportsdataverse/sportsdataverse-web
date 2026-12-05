@@ -23,9 +23,10 @@ export function buildCsp(sentryOrigin: string | null): string {
     "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com https://vercel.live",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    // next-auth's built-in sign-in/sign-out pages post to NEXTAUTH_URL, the apex
-    // sportsdataverse.org (308 to www), then redirect to GitHub. 'self' is only www.
-    "form-action 'self' https://sportsdataverse.org https://github.com",
+    // next-auth's built-in sign-in/sign-out pages post to NEXTAUTH_URL, then redirect to
+    // GitHub. NEXTAUTH_URL must be the site's own origin (https://www.sportsdataverse.org),
+    // or 'self' does not cover the post and the browser blocks it.
+    "form-action 'self' https://github.com",
     "object-src 'none'",
   ].join("; ");
 }
