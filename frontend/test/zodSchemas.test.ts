@@ -16,12 +16,13 @@ test('email is trimmed and lowercased before it is checked', () => {
   assert.equal(emailSchema.safeParse(`${'a'.repeat(250)}@b.co`).success, false);
 });
 
-test('links are trimmed before the url check; submissions stay http(s)-only', () => {
+// z.url() trims on its own in zod 4; the .trim() before it is belt and braces.
+test('links come out trimmed; submissions must be real http(s) URLs', () => {
   const pkg = { title: 't', repoType: 'R', sports: 's', content: 'c', sourceHref: '  https://github.com/x/y ' };
   assert.equal(packageSchema.parse(pkg).sourceHref, 'https://github.com/x/y');
   assert.equal(packageSchema.safeParse({ ...pkg, sourceHref: 'github.com/x' }).success, false);
   assert.equal(packageSchema.parse({ ...pkg, docsHref: '' }).docsHref, undefined);
-  for (const bad of ['javascript:alert(1)', 'data:text/html,hi']) {
+  for (const bad of ['javascript:alert(1)', 'data:text/html,hi', 'https://']) {
     const r = packageSubmissionSchema.safeParse({ ...pkg, sourceHref: bad });
     assert.equal(r.success, false, bad);
   }
@@ -44,6 +45,12 @@ test('run and heartbeat timestamps from Python isoformat() parse; records defaul
   assert.equal(dbStatusSchema.safeParse({ ok: true, collected_at: '2026-12-05T10:00:00.5+00:00' }).success, true);
   // zod 4.5+ follows RFC 3339: seconds are required (zod 3 accepted minute precision).
   assert.equal(dbStatusSchema.safeParse({ ok: true, collected_at: '2026-12-05T10:00Z' }).success, false);
+  // heartbeat.py emits a date column's freshness as midnight UTC with an offset
+  const table = (last_updated: string) =>
+    dbStatusSchema.safeParse({ ok: true, collected_at: '2026-12-05T10:00:00Z', datasets: [{ name: 'a', last_updated }] }).success;
+  assert.equal(table('2026-01-13T00:00:00+00:00'), true);
+  assert.equal(table('2026-01-13T00:00:00'), false);
+  assert.equal(table('2026-01-13T00:00Z'), false);
 });
 
 test('the 400 error body keeps the { formErrors, fieldErrors } shape', () => {
