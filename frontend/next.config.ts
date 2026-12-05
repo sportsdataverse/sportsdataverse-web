@@ -65,10 +65,11 @@ const nextConfig: NextConfig = {
   },
   // lib/postSlugs.ts reads these at request time to reject view POSTs for slugs
   // that are not real posts; the dynamic path isn't traced on its own.
-  // /sitemap.xml globs them (globby isn't traced) if it is ever revalidated at runtime.
+  // /sitemap.xml globs these and the (site) page files (globby isn't traced) if it is
+  // ever revalidated at runtime.
   outputFileTracingIncludes: {
     "/api/views/\\[slug\\]":["./posts/*.mdx", "./snippets/*.mdx"],
-    "/sitemap.xml": ["./posts/*.mdx", "./snippets/*.mdx"],
+    "/sitemap.xml": ["./posts/*.mdx", "./snippets/*.mdx", "./app/**/page.tsx"],
   },
   reactStrictMode: true,
   // next-auth v5 (beta) ships ESM that imports `next/server`; as an
