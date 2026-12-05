@@ -32,14 +32,16 @@ async function post(path: string, body: Record<string, string>): Promise<Reply> 
 const SIGNIN_CODES: Record<string, string> = {
   rate_limited: "Too many attempts. Wait a while and try again.",
   unavailable: "Sign-in is not available right now. Try again later.",
+  // /account sends an email: owner sdv-db never saw prove its address here
+  not_proved: "Sign in again to confirm your address: Google or an email link both do it.",
 };
 
 /** What next-auth's `?error=` on /signin means to the visitor. */
 function pageError(error: string | null): string | null {
   if (!error) return null;
-  // the signIn callback refused: a Google address Google does not vouch for here
+  // the signIn callback refused: sdv-db did not accept this Google account's address
   if (error === "AccessDenied") return "That Google account can't sign in here. Use the email link below instead.";
-  return "Sign-in failed. Try again.";
+  return SIGNIN_CODES[error] ?? "Sign-in failed. Try again.";
 }
 
 function signInMessage(code: string | undefined): string {
@@ -170,7 +172,7 @@ export function SignInPanel({
       <p className="text-sm text-muted-foreground">
         New here?{" "}
         <Link href="/signup" className="text-primary underline-offset-4 hover:underline">Create an account</Link>
-        . Google and email links need no password.
+        . {google ? "Google and email links need" : "An email link needs"} no password.
       </p>
     </div>
   );
@@ -325,7 +327,8 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 export function MagicLinkConfirm({ token, email }: { token: string; email: string | null }) {
   useHideToken();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // true: the link was refused; a string: why it could not be used right now
+  const [failed, setFailed] = useState<boolean | string>(false);
   if (!email) {
     return (
       <Panel title="Sign in">
@@ -353,12 +356,16 @@ export function MagicLinkConfirm({ token, email }: { token: string; email: strin
             return;
           }
           setBusy(false);
-          setFailed(true);
+          setFailed(s?.code ? (SIGNIN_CODES[s.code] ?? true) : true);
         }}
       >
         Sign in to SportsDataverse
       </Button>
-      {failed ? (
+      {typeof failed === "string" ? (
+        <p role="alert" className="text-sm text-destructive">
+          {failed}
+        </p>
+      ) : failed ? (
         <p role="alert" className="text-sm text-destructive">
           This link is invalid, used or expired.{" "}
           <Link href="/signin" className="underline underline-offset-4">Ask for a new one</Link>.

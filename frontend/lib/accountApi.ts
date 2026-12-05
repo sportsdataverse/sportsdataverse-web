@@ -20,7 +20,7 @@ export const SIGNUP_FLAG_TTL_MS = 60_000;
 // On globalThis, not in module scope: instrumentation.ts and the page and route
 // bundles can each hold their own copy of this module. `known`: the API has
 // answered at least once (an instance that never heard back is unknown, not off).
-const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; at: number } };
+const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; google?: boolean; at: number } };
 
 /** No answer: keep the last one. 408/429 and 5xx are the API (or a proxy) not answering. */
 class NoAnswer extends Error {}
@@ -37,7 +37,7 @@ class NoAnswer extends Error {}
  * awaits this once per server instance, before the first request.
  */
 export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
-  let next: { on: boolean; known: boolean };
+  let next: { on: boolean; known: boolean; google?: boolean };
   if (env.SDV_SIGNUP_ENABLED === "0") {
     next = { on: false, known: true };
   } else {
@@ -48,15 +48,15 @@ export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeo
       });
       if (res.status >= 500 || res.status === 408 || res.status === 429) throw new NoAnswer();
       const text = await res.text(); // a read that fails is no answer, too
-      let body: { signup_enabled?: unknown } | null = null;
+      let body: { signup_enabled?: unknown; google_enabled?: unknown } | null = null;
       try {
         body = JSON.parse(text);
       } catch {
         body = null; // a body that is not JSON is an answer: off
       }
-      next = { on: res.ok && body?.signup_enabled === true, known: true };
+      next = { on: res.ok && body?.signup_enabled === true, known: true, google: res.ok && body?.google_enabled === true };
     } catch {
-      next = { on: flag.__sdvSignup?.on ?? false, known: flag.__sdvSignup?.known ?? false };
+      next = { on: flag.__sdvSignup?.on ?? false, known: flag.__sdvSignup?.known ?? false, google: flag.__sdvSignup?.google };
     }
   }
   flag.__sdvSignup = { ...next, at: now };
@@ -81,10 +81,20 @@ export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImp
   const last = flag.__sdvSignup;
   if (!last || now - last.at >= SIGNUP_FLAG_TTL_MS) {
     // claim the refresh first, so concurrent requests start one fetch, not many
-    flag.__sdvSignup = { on: last?.on ?? false, known: last?.known ?? false, at: now };
+    flag.__sdvSignup = { ...last, on: last?.on ?? false, known: last?.known ?? false, at: now };
     void refreshSignupFlag(env, fetchImpl, now);
   }
   return last?.on ?? false;
+}
+
+/**
+ * Google sign-in is offered: accounts are on and sdv-db can check Google's
+ * tokens (`google_enabled` from `GET /v1/auth/status`: its
+ * `SDV_API_GOOGLE_CLIENT_ID` is set). Without that, sdv-db answers every Google
+ * sign-in 503, so the button would only ever fail.
+ */
+export function googleEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
+  return signupEnabled(env, now, fetchImpl) && flag.__sdvSignup?.google === true;
 }
 
 /**
@@ -100,13 +110,23 @@ export function signupKnownOff(env: Env = process.env): boolean {
 
 export type AuthCall =
   | {
-      path: "/v1/auth/register" | "/v1/auth/verify-email" | "/v1/auth/login" | "/v1/auth/password-reset" | "/v1/auth/password-reset/confirm";
+      path:
+        | "/v1/auth/register"
+        | "/v1/auth/magic-link"
+        | "/v1/auth/verify-email"
+        | "/v1/auth/login"
+        | "/v1/auth/password-reset"
+        | "/v1/auth/password-reset/confirm";
       body: Record<string, string>;
       /** The visitor, for sdv-db's per-IP throttles: required, or every visitor shares this server's bucket. */
       clientIp: string;
     }
-  /** The site making the account for an address it proved: no visitor IP applies. */
-  | { path: "/v1/auth/account"; body: { email: string } };
+  /** Sign in (making the account on first use) with a proof sdv-db checks itself (sdv-db#330). */
+  | { path: "/v1/auth/account"; body: AccountProof }
+  /** Whose address a sign-in link opens, without spending it. */
+  | { path: "/v1/auth/magic-link/peek"; body: { token: string } };
+
+export type AccountProof = { magic_token: string } | { google_id_token: string };
 
 /** The proxy key and the Data API URL for `path`, or a throw. */
 function proxied(path: string, env: Env): { url: URL; proxyKey: string } {
@@ -145,42 +165,67 @@ export type OwnerCall = {
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
-  /** Make the `email:` owner's account if sdv-db has none (see ownerApi). */
-  createAccount?: boolean;
 };
 
 /**
  * sdv-db acting for the signed-in owner: the proxy key plus `X-SDV-Owner`.
- * sdv-db refuses owners with no account row, and a Google or email-link
- * customer has none until the site asks: with `createAccount`, for an
- * `email:` owner refused that way, this makes the account (`POST
- * /v1/auth/account`, free or academic) and calls once more. Every `email:` session proved its address (Google,
- * the mailbox, or verify-email), so that is the "signup flow itself".
+ * sdv-db makes an `email:` account only at a proved sign-in (`provedAccount`,
+ * or verify-email for a password), and refuses an `email:` owner that never
+ * proved its address there: 403 `address_not_proved` (lib/addressProof.ts). Send that
+ * visitor through sign-in; retrying cannot help.
  */
 export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<Response> {
   const { url, proxyKey } = proxied(call.path, env);
-  const once = () =>
-    fetchImpl(url, {
-      method: call.method,
-      headers: {
-        "X-SDV-Proxy-Key": proxyKey,
-        "X-SDV-Owner": call.owner,
-        ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: call.body === undefined ? undefined : JSON.stringify(call.body),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000),
-    });
-  const res = await once();
-  if (!call.createAccount || res.status !== 403 || !call.owner.startsWith("email:")) return res;
-  const why = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
-  if (why?.detail?.error !== "no_self_serve_account") return res;
-  const made = await authApi({ path: "/v1/auth/account", body: { email: call.owner.slice("email:".length) } }, env, fetchImpl);
-  if (made.ok) return once();
-  // refused (internal account, blocked domain): the original 403 stands.
-  // Anything else (accounts off, the site-wide hourly cap, an outage) is not
-  // the visitor's doing: a 503, try later.
-  return made.status === 403 ? res : new Response(null, { status: 503 });
+  return fetchImpl(url, {
+    method: call.method,
+    headers: {
+      "X-SDV-Proxy-Key": proxyKey,
+      "X-SDV-Owner": call.owner,
+      ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: call.body === undefined ? undefined : JSON.stringify(call.body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+/**
+ * Sign in with a proof sdv-db checks itself (`POST /v1/auth/account`): a link
+ * it mailed, or a Google ID token. On first use it makes the account (free, or
+ * academic for .edu / .ac.uk) and marks the address proved. The owner comes
+ * from sdv-db, never from the site. 400/403: refused (a used link, an address
+ * that cannot sign in); 429: try later; anything else: unavailable.
+ */
+export async function provedAccount(
+  proof: AccountProof,
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ owner: string; email: string } | "refused" | "rate_limited" | "unavailable"> {
+  let res: Response;
+  try {
+    res = await authApi({ path: "/v1/auth/account", body: proof }, env, fetchImpl);
+  } catch {
+    return "unavailable";
+  }
+  if (res.status === 400 || res.status === 403) return "refused";
+  if (res.status === 429) return "rate_limited";
+  if (res.status !== 200) return "unavailable";
+  const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown } | null;
+  if (typeof out?.owner !== "string" || !out.owner.startsWith("email:") || typeof out.email !== "string") return "unavailable";
+  return { owner: out.owner, email: out.email };
+}
+
+/** The address a live sign-in link opens, without spending it; null for a bad, used or expired link, or no answer. */
+export async function peekMagicLink(token: unknown, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<string | null> {
+  if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
+  try {
+    const res = await authApi({ path: "/v1/auth/magic-link/peek", body: { token } }, env, fetchImpl);
+    if (!res.ok) return null;
+    const out = (await res.json().catch(() => null)) as { email?: unknown } | null;
+    return typeof out?.email === "string" ? out.email : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -225,7 +270,7 @@ type Field = "email" | "token" | "password";
  */
 export async function accountPost(
   req: Request,
-  path: Exclude<AuthCall["path"], "/v1/auth/account">,
+  path: Exclude<AuthCall["path"], "/v1/auth/account" | "/v1/auth/magic-link/peek">,
   fields: Field[],
   clientIp: string,
   env: Record<string, string | undefined> = process.env,

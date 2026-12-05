@@ -59,7 +59,9 @@ built-in sign-in and sign-out forms post to it, and the CSP's `form-action 'self
 if set, takes precedence over `NEXTAUTH_URL` and must follow the same rule.
 
 Customer sign-in with Google (`GOOGLE_ID` / `GOOGLE_SECRET`, used while customer
-accounts are on) needs its redirect URI registered exactly, because Google
+accounts are on, and only while `GET /v1/auth/status` says `google_enabled`: sdv-db's
+`SDV_API_GOOGLE_CLIENT_ID` must be set to the same client id as `GOOGLE_ID`, because
+sdv-db checks Google's ID token itself and names the owner, sdv-db#330) needs its redirect URI registered exactly, because Google
 does not match subdomains the way GitHub does:
 `https://www.sportsdataverse.org/api/auth/callback/google`.
 

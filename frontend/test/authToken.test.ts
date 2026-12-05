@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { googleEmailTrusted, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
     const token: AuthToken = {};
-    assert.equal(stampSignIn(token, { provider }, { id: 'email:a@x.org', email: 'A@x.org' }), true);
+    // Google's owner is the one sdv-db named (the signIn callback sets sdvOwner); the others come as user.id
+    const account = provider === 'google' ? { provider, sdvOwner: 'email:a@x.org' } : { provider };
+    assert.equal(stampSignIn(token, account, { id: 'email:a@x.org', email: 'A@x.org' }), true);
     assert.equal(token.owner, 'email:a@x.org');
     // even a token that somehow holds member fields gives a customer none of them
     Object.assign(token, { login: 'octocat', isOrgMember: true, isContributor: true, role: 'admin' });
@@ -30,12 +32,17 @@ test('GitHub tokens, old ones without provider included, keep the member path', 
   assert.equal(sessionFields({ provider: 'github', login: 'OctoCat' }).owner, 'gh:octocat');
 });
 
-test('Google proves an address only for Gmail or its own Workspace domain', () => {
-  assert.equal(googleEmailTrusted({ email: 'a@gmail.com', email_verified: true }), true);
-  assert.equal(googleEmailTrusted({ email: 'a@co.org', email_verified: true, hd: 'co.org' }), true);
-  assert.equal(googleEmailTrusted({ email: 'a@co.org', email_verified: true }), false); // personal account on a work address
-  assert.equal(googleEmailTrusted({ email: 'a@co.org', email_verified: true, hd: 'other.org' }), false);
-  assert.equal(googleEmailTrusted({ email: 'a@gmail.com', email_verified: false }), false);
-  assert.equal(googleEmailTrusted({ email: 'not-an-email', email_verified: true }), false);
-  assert.equal(googleEmailTrusted(undefined), false);
+test('a Google owner comes from sdv-db, never from the profile', () => {
+  // no sdv-db answer: no owner, whatever address the profile claims
+  const bare: AuthToken = {};
+  assert.equal(stampSignIn(bare, { provider: 'google' }, { id: '123', email: 'victim@x.org' }), true);
+  assert.equal(bare.owner, undefined);
+  // sdv-db's owner wins over a different profile address
+  const named: AuthToken = {};
+  stampSignIn(named, { provider: 'google', sdvOwner: 'email:a@gmail.com' }, { id: '123', email: 'victim@x.org' });
+  assert.equal(named.owner, 'email:a@gmail.com');
+  // only an email: owner is taken
+  const odd: AuthToken = {};
+  stampSignIn(odd, { provider: 'google', sdvOwner: 'gh:octocat' }, undefined);
+  assert.equal(odd.owner, undefined);
 });

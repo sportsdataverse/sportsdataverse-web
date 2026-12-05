@@ -243,3 +243,9 @@ test('billingNext: other refusals show the route message; a 409 for another reas
   });
   assert.deepEqual(billingNext(422, {}, '/pricing'), { message: 'Billing is unavailable; try again later.' });
 });
+
+test('an email: owner sdv-db never saw prove its address signs in again (sdv-db#330), no retry', () => {
+  const out = billingReply(403, { detail: { error: 'address_not_proved' } });
+  assert.equal(out.status, 401);
+  assert.deepEqual(billingNext(out.status, out.body, '/pricing'), { go: '/signin?callbackUrl=%2Fpricing' });
+});

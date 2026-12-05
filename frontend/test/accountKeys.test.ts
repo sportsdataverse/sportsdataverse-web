@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { keysPost, loadAccount, type KeysDeps, type OwnerSend } from '../lib/accountKeys.ts';
 
 const NONE = { detail: { error: 'no_self_serve_account' } };
+const NOT_PROVED = { detail: { error: 'address_not_proved' } };
 const USAGE = { tier: 'free', metered: true, period: '2026-12', used: 5, quota: 1000, reset_at: '2027-01-01T00:00:00+00:00', rate_per_min: 30, keys: [] };
 const KEY = { key_id: 'sdv_abc', disabled: false, created_at: '2026-12-05T00:00:00Z', note: null };
 
@@ -18,23 +19,10 @@ test('the account page loads usage, then keys', async () => {
   assert.deepEqual(calls, ['GET /v1/me/usage', 'GET /v1/me/keys']);
 });
 
-test('keys wait for usage: only the first call may create the account', async () => {
-  let release!: (r: Response) => void;
-  const calls: string[] = [];
-  const send: OwnerSend = (_m, path, _b, create) => {
-    calls.push(create ? `${path} (may create)` : path);
-    return path === '/v1/me/usage' ? new Promise<Response>((r) => (release = r)) : Promise.resolve(reply(200, { keys: [] }));
-  };
-  const loading = loadAccount(send);
-  await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(calls, ['/v1/me/usage (may create)']); // nothing else while usage is pending
-  release(reply(200, USAGE));
-  await loading;
-  assert.deepEqual(calls, ['/v1/me/usage (may create)', '/v1/me/keys']);
-});
-
 test('the account page says why it cannot load', async () => {
   assert.deepEqual(await loadAccount(async () => reply(403, NONE)), { problem: 'no-plan' });
+  // sdv-db#330: an email: owner sdv-db never saw prove its address goes back through sign-in
+  assert.deepEqual(await loadAccount(async () => reply(403, NOT_PROVED)), { problem: 'not-proved' });
   assert.deepEqual(await loadAccount(async () => reply(403, { detail: 'the site proxy is not enabled' })), { problem: 'unavailable' });
   assert.deepEqual(await loadAccount(async () => reply(503)), { problem: 'unavailable' });
   assert.deepEqual(await loadAccount(async (_m, p) => (p === '/v1/me/usage' ? reply(200, USAGE) : reply(500))), { problem: 'unavailable' });
@@ -106,6 +94,7 @@ test('sdv-db refusals become our own text', async () => {
     ['revoke', reply(404, { detail: 'no key sdv_abc on this account' }), 404, /No such key/, null],
     ['issue', reply(404, { detail: 'Not Found' }), 503, /try again later/i, null], // only a revoke has a key to miss
     ['issue', reply(403, NONE), 403, /no self-serve plan/, null],
+    ['revoke', reply(403, NOT_PROVED), 401, /Sign in again/, null], // sdv-db#330: sign in, no retry
     ['issue', reply(403, { detail: 'the site proxy is not enabled' }), 503, /try again later/i, null],
     ['issue', reply(429, {}, { 'Retry-After': '30' }), 429, /try again later/i, '30'],
     ['issue', reply(429, {}, { 'Retry-After': 'Sat, 05 Dec 2026 16:00:00 GMT' }), 429, /try again later/i, null],

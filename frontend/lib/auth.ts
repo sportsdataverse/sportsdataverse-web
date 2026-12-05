@@ -3,11 +3,10 @@ import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, signupEnabled, signupKnownOff } from "./accountApi.ts";
+import { authApi, googleEnabled, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
-import { googleEmailTrusted, sessionFields, stampSignIn } from "./authToken.ts";
+import { sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
-import { consumeMagicToken } from "./magicLink.ts";
 import { clientIp } from "./routeLimit.ts";
 
 /** The GitHub organization whose members may manage package entries. */
@@ -127,14 +126,17 @@ function customerProviders(): Provider[] {
       name: "Email link",
       credentials: { token: {} },
       async authorize(c) {
-        // lazy: lib/mongodb throws at import when MONGODB_URI is unset (e.g. at build)
-        const { connectToDatabase } = await import("./mongodb.ts");
-        const hit = await consumeMagicToken((await connectToDatabase()).db, c?.token);
-        return hit ? { id: hit.owner, email: hit.email } : null;
+        const token = c?.token;
+        if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
+        // sdv-db spends the link it mailed and names the owner (making the account on first use)
+        const got = await provedAccount({ magic_token: token });
+        if (got === "refused") return null;
+        if (typeof got === "string") throw new SignInProblem(got);
+        return { id: got.owner, email: got.email };
       },
     }),
   ];
-  if (process.env.GOOGLE_ID && process.env.GOOGLE_SECRET) {
+  if (googleEnabled() && process.env.GOOGLE_ID && process.env.GOOGLE_SECRET) {
     providers.push(Google({ clientId: process.env.GOOGLE_ID, clientSecret: process.env.GOOGLE_SECRET }));
   }
   return providers;
@@ -161,9 +163,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
     ...(customers ? { pages: { signIn: "/signin", error: "/signin" } } : {}),
     session: { strategy: "jwt" },
     callbacks: {
-      async signIn({ account, profile }) {
-        // Google's address is the identity, so it must be one Google verified
-        if (account?.provider === "google") return googleEmailTrusted(profile);
+      async signIn({ account }) {
+        if (account?.provider !== "google") return true;
+        // sdv-db checks Google's ID token itself (signature, audience, a verified
+        // address Google vouches for) and names the owner; the profile is not trusted
+        if (typeof account.id_token !== "string") return false;
+        const got = await provedAccount({ google_id_token: account.id_token });
+        if (got === "refused") return false;
+        if (typeof got === "string") return `/signin?error=${got}`;
+        // the jwt callback gets this same account object (lib/authToken.ts stampSignIn)
+        (account as { sdvOwner?: string }).sdvOwner = got.owner;
         return true;
       },
       async jwt({ token, account, profile, user }) {

@@ -5,6 +5,8 @@
  * next-auth import: test/accountKeys.test.ts loads this under node --test.
  */
 
+import { SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
+
 /** sdv-db key ids (`sdv_…`); anything else never reaches a URL path. */
 export const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** sdv-db `SelfMintRequest.note` */
@@ -22,13 +24,8 @@ export type Usage = {
   keys: { key_id: string; calls: number }[];
 };
 
-/** One owner-scoped sdv-db call (ownerApi); `create` lets it make a missing account. */
-export type OwnerSend = (
-  method: "GET" | "POST",
-  path: `/v1/me/${string}`,
-  body?: unknown,
-  create?: boolean
-) => Promise<Response>;
+/** One owner-scoped sdv-db call (ownerApi). */
+export type OwnerSend = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 
 /** sdv-db's `detail.error`, when a refusal carries one. */
 async function detailError(res: Response): Promise<unknown> {
@@ -39,11 +36,15 @@ async function detailError(res: Response): Promise<unknown> {
 /** What `/account` shows: the owner's usage and keys, or why it can't. */
 export async function loadAccount(
   send: OwnerSend
-): Promise<{ usage: Usage; keys: KeyMeta[] } | { problem: "no-plan" | "unavailable" }> {
+): Promise<{ usage: Usage; keys: KeyMeta[] } | { problem: "no-plan" | "not-proved" | "unavailable" }> {
   try {
-    // one at a time: only this first call may create the account (ownerApi)
-    const u = await send("GET", "/v1/me/usage", undefined, true);
-    if (!u.ok) return { problem: u.status === 403 && (await detailError(u)) === "no_self_serve_account" ? "no-plan" : "unavailable" };
+    const u = await send("GET", "/v1/me/usage");
+    if (!u.ok) {
+      const error = u.status === 403 ? await detailError(u) : undefined;
+      // an email: owner sdv-db never saw prove its address: sign in again (no retry)
+      if (notProved(u.status, error)) return { problem: "not-proved" };
+      return { problem: error === "no_self_serve_account" ? "no-plan" : "unavailable" };
+    }
     const k = await send("GET", "/v1/me/keys");
     if (!k.ok) return { problem: "unavailable" };
     const usage = (await u.json()) as Usage;
@@ -104,8 +105,10 @@ export async function keysPost(req: Request, action: "issue" | "revoke", deps: K
   }
   if (res.status === 409) return json(409, { ok: false, message: "Your plan's keys are all in use. Revoke one first." });
   if (res.status === 404 && action === "revoke") return json(404, { ok: false, message: "No such key on this account." });
-  if (res.status === 403 && (await detailError(res)) === "no_self_serve_account") {
-    return json(403, { ok: false, message: "This account has no self-serve plan." });
+  if (res.status === 403) {
+    const error = await detailError(res);
+    if (error === "no_self_serve_account") return json(403, { ok: false, message: "This account has no self-serve plan." });
+    if (notProved(403, error)) return json(401, { ok: false, message: SIGN_IN_AGAIN });
   }
   if (res.status === 429) {
     const wait = res.headers.get("retry-after");

@@ -1,5 +1,3 @@
-import { emailOwner, normalizeEmail } from "./accountEmail.ts";
-
 /**
  * The rule that keeps customers out of member powers, kept apart from
  * next-auth so it can be unit tested (test/authToken.test.ts).
@@ -21,17 +19,19 @@ export type AuthToken = {
  * Stamp the token on a fresh sign-in (`account` set) and say whether it is a
  * customer's. The jwt callback returns at once when it is, so the GitHub
  * membership path never runs for one. A token from before `provider` existed
- * is a GitHub one.
+ * is a GitHub one. A Google owner is the one sdv-db named after checking the ID
+ * token (`account.sdvOwner`, set by the signIn callback in lib/auth.ts), never
+ * the profile's address.
  */
 export function stampSignIn(
   token: AuthToken,
-  account: { provider: string } | null | undefined,
+  account: { provider: string; sdvOwner?: unknown } | null | undefined,
   user: { id?: string; email?: string | null } | null | undefined
 ): boolean {
   if (account && account.provider !== "github") {
     token.provider = account.provider;
-    const email = normalizeEmail(user?.email);
-    token.owner = account.provider === "google" ? (email ? emailOwner(email) : undefined) : user?.id;
+    if (account.provider !== "google") token.owner = user?.id;
+    else token.owner = typeof account.sdvOwner === "string" && account.sdvOwner.startsWith("email:") ? account.sdvOwner : undefined;
     return true;
   }
   if (account) token.provider = "github";
@@ -54,21 +54,4 @@ export function sessionFields(token: AuthToken) {
     isContributor: token.isContributor ?? false,
     role: token.role ?? null,
   };
-}
-
-const GMAIL = new Set(["gmail.com", "googlemail.com"]);
-
-/**
- * Whether a Google profile proves the address. `email_verified` alone only
- * says Google checked it once, at account creation, so a non-Gmail address
- * counts only when the Workspace domain (`hd`) is the address's own: someone
- * who has left a company keeps a personal Google account on its address, not
- * a seat in its Workspace.
- */
-export function googleEmailTrusted(profile: { email?: unknown; email_verified?: unknown; hd?: unknown } | null | undefined): boolean {
-  if (profile?.email_verified !== true) return false;
-  const email = normalizeEmail(profile.email);
-  if (!email) return false;
-  const domain = email.slice(email.lastIndexOf("@") + 1);
-  return GMAIL.has(domain) || (typeof profile.hd === "string" && profile.hd.toLowerCase() === domain);
 }
