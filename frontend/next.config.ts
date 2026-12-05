@@ -1,5 +1,21 @@
 import type { NextConfig } from "next";
 import path from "node:path";
+import { withSentryConfig } from "@sentry/nextjs/config";
+
+// Sentry is inert unless SENTRY_DSN is set at build time (see lib/sentryOptions.ts).
+// The DSN is public by design; it is inlined into the client bundle below.
+const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN || "";
+
+/** The DSN's ingest origin (e.g. https://o123.ingest.us.sentry.io), for connect-src. */
+function sentryIngestOrigin(dsn: string): string | null {
+  if (!dsn) return null;
+  try {
+    return new URL(dsn).origin;
+  } catch {
+    return null;
+  }
+}
+const SENTRY_ORIGIN = sentryIngestOrigin(SENTRY_DSN);
 
 // ponytail: CSP ships Report-Only (violations go to the browser console, no
 // report endpoint). Enforce it once the preview and prod consoles are clean;
@@ -12,7 +28,8 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   // DuckDB-WASM (jsDelivr) reads release parquet via github.com redirects
-  "connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://api.emailjs.com https://vercel.live wss://ws-us3.pusher.com",
+  // + the Sentry ingest host, when a DSN is configured
+  `connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://api.emailjs.com https://vercel.live wss://ws-us3.pusher.com${SENTRY_ORIGIN ? ` ${SENTRY_ORIGIN}` : ""}`,
   "worker-src 'self' blob:",
   "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com https://vercel.live",
   "frame-ancestors 'none'",
@@ -59,6 +76,34 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  env: {
+    NEXT_PUBLIC_SENTRY_DSN: SENTRY_DSN,
+    // Vercel sets VERCEL_ENV (production | preview | development) at build time
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.VERCEL_ENV || "development",
+  },
 };
 
-export default nextConfig;
+// Source maps go to Sentry only when SENTRY_AUTH_TOKEN (+ SENTRY_ORG,
+// SENTRY_PROJECT) is set at build time; otherwise the plugin uploads nothing.
+const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  widenClientFileUpload: uploadSourceMaps,
+  sourcemaps: {
+    disable: !uploadSourceMaps,
+    // never leave .map files on the public deployment
+    deleteSourcemapsAfterUpload: true,
+  },
+  // keep the client bundle small: no SDK debug logging, no Session Replay code
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeReplayShadowDom: true,
+    excludeReplayIframe: true,
+    excludeReplayWorker: true,
+  },
+});
