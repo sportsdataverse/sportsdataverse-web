@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import { SignInPanel } from "@components/site/AccountForms";
-import { safeCallback, signupEnabled } from "@lib/accountApi";
+import { googleOffered, safeCallback, signupEnabled } from "@lib/accountApi";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export default async function SignInPage({
       <PageHeader title="Sign in">Use the SportsDataverse Data API, manage your keys and see your usage.</PageHeader>
       <div className="mt-8">
         <SignInPanel
-          google={Boolean(process.env.GOOGLE_ID && process.env.GOOGLE_SECRET)}
+          google={googleOffered()}
           callbackUrl={callbackUrl ? safeCallback(callbackUrl) : "/account"}
           githubCallbackUrl={callbackUrl ? safeCallback(callbackUrl) : "/"}
           error={typeof error === "string" ? error : null}

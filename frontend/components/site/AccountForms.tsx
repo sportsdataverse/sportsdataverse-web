@@ -32,18 +32,25 @@ async function post(path: string, body: Record<string, string>): Promise<Reply> 
 const SIGNIN_CODES: Record<string, string> = {
   rate_limited: "Too many attempts. Wait a while and try again.",
   unavailable: "Sign-in is not available right now. Try again later.",
+  // /account sends an email: owner sdv-db never saw prove its address here
+  not_proved: "Sign in again to confirm your email address.",
 };
+
+/** The message for a known code only: never an inherited name such as `__proto__` from a URL. */
+function codeText(code: string | null | undefined): string | undefined {
+  return code && Object.hasOwn(SIGNIN_CODES, code) ? SIGNIN_CODES[code] : undefined;
+}
 
 /** What next-auth's `?error=` on /signin means to the visitor. */
 function pageError(error: string | null): string | null {
   if (!error) return null;
-  // the signIn callback refused: a Google address Google does not vouch for here
+  // the signIn callback refused: sdv-db did not accept this Google account's address
   if (error === "AccessDenied") return "That Google account can't sign in here. Use the email link below instead.";
-  return "Sign-in failed. Try again.";
+  return codeText(error) ?? "Sign-in failed. Try again.";
 }
 
 function signInMessage(code: string | undefined): string {
-  return (code && SIGNIN_CODES[code]) || "That email and password don't match an account.";
+  return codeText(code) ?? "That email and password don't match an account.";
 }
 
 /** Drops `?token=` from the address bar once the page holds it, so it is not left in history or a shared screenshot. */
@@ -170,7 +177,7 @@ export function SignInPanel({
       <p className="text-sm text-muted-foreground">
         New here?{" "}
         <Link href="/signup" className="text-primary underline-offset-4 hover:underline">Create an account</Link>
-        . Google and email links need no password.
+        . {google ? "Google and email links need" : "An email link needs"} no password.
       </p>
     </div>
   );
@@ -322,10 +329,21 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 }
 
 /** The email link's page. Only this button spends the token, so a mail scanner's fetch doesn't. */
-export function MagicLinkConfirm({ token, email }: { token: string; email: string | null }) {
+export function MagicLinkConfirm({ token, email, unavailable = false }: { token: string; email: string | null; unavailable?: boolean }) {
   useHideToken();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // true: the link was refused; a string: why it could not be used right now
+  const [failed, setFailed] = useState<boolean | string>(false);
+  if (!email && unavailable) {
+    // sdv-db could not check the link (busy or down): the link may well be fine
+    return (
+      <Panel title="Sign in">
+        <p role="alert" className="text-sm text-destructive">
+          We can&apos;t check sign-in links right now. Open the link from your email again in a few minutes.
+        </p>
+      </Panel>
+    );
+  }
   if (!email) {
     return (
       <Panel title="Sign in">
@@ -353,12 +371,16 @@ export function MagicLinkConfirm({ token, email }: { token: string; email: strin
             return;
           }
           setBusy(false);
-          setFailed(true);
+          setFailed(codeText(s?.code) ?? true);
         }}
       >
         Sign in to SportsDataverse
       </Button>
-      {failed ? (
+      {typeof failed === "string" ? (
+        <p role="alert" className="text-sm text-destructive">
+          {failed}
+        </p>
+      ) : failed ? (
         <p role="alert" className="text-sm text-destructive">
           This link is invalid, used or expired.{" "}
           <Link href="/signin" className="underline underline-offset-4">Ask for a new one</Link>.

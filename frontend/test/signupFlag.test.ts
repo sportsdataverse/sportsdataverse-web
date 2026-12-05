@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIGNUP_FLAG_TTL_MS, refreshSignupFlag, signupEnabled, signupKnownOff } from '../lib/accountApi.ts';
+import { SIGNUP_FLAG_TTL_MS, googleEnabled, refreshSignupFlag, signupEnabled, signupKnownOff } from '../lib/accountApi.ts';
 
 // The flag lives on globalThis, so these run in order in their own file (node --test
 // gives each file its own process).
@@ -118,4 +118,21 @@ test('SDV_SIGNUP_ENABLED=0 forces accounts off without asking; other values do n
   assert.equal(signupEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '1' }, 11, spy.fetchImpl), true);
   await refreshSignupFlag(ENV, api(json(200, { signup_enabled: false })).fetchImpl, 12);
   assert.equal(signupEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '1' }, 13, spy.fetchImpl), false);
+});
+
+test('googleEnabled: only while accounts are on and sdv-db says it can check Google tokens', async () => {
+  for (const [body, want] of [
+    [{ signup_enabled: true, google_enabled: true }, true],
+    [{ signup_enabled: true, google_enabled: false }, false],
+    [{ signup_enabled: true }, false], // an sdv-db without the field
+    [{ signup_enabled: false, google_enabled: true }, false],
+  ] as const) {
+    await refreshSignupFlag(ENV, api(json(200, body)).fetchImpl, 100);
+    assert.equal(googleEnabled(ENV, 101), want, JSON.stringify(body));
+  }
+  // no answer keeps the last one, Google included
+  await refreshSignupFlag(ENV, api(json(200, { signup_enabled: true, google_enabled: true })).fetchImpl, 200);
+  await refreshSignupFlag(ENV, api(json(503, {})).fetchImpl, 201);
+  assert.equal(googleEnabled(ENV, 202), true);
+  assert.equal(googleEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '0' }, 202), false);
 });

@@ -17,6 +17,7 @@
  * where its answer sends the browser.
  */
 
+import { NOT_PROVED, SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
 
 export function isPlan(value: unknown): value is TierName {
@@ -90,6 +91,7 @@ const MESSAGES: Record<string, string> = {
   checkout_in_progress: "A checkout is already starting; try again in a moment.",
   not_billable: "This account's plan is managed by SportsDataverse; contact us to change it.",
   no_self_serve_account: "This account can't buy a plan on the website; contact us.",
+  address_not_proved: SIGN_IN_AGAIN,
   // a free account, or a paid plan we set by hand (no Stripe customer)
   no_billing_account: "There's no card billing on this account; contact us to change the plan.",
   too_many: "Too many attempts; wait a few minutes and try again.",
@@ -113,6 +115,8 @@ export function billingReply(status: number, upstream: unknown): BillingReply {
   const detail = data.detail as { error?: unknown } | string | undefined;
   const code = typeof detail === "object" && typeof detail?.error === "string" ? detail.error : null;
   // a 429 without a code is still the buyer's limit (sdv-db's own wording)
+  // an email: owner sdv-db never saw prove its address: 401, so the button signs in again
+  if (notProved(status, code)) return { status: 401, body: { success: false, error: NOT_PROVED, message: SIGN_IN_AGAIN } };
   const ours = status >= 500 || (code === null && status !== 429);
   const error = ours ? "unavailable" : (code ?? (status === 429 ? "too_many" : "refused"));
   const message = MESSAGES[error] ?? "This request was refused. Contact us if it keeps happening.";
@@ -133,7 +137,11 @@ export function billingNext(
   const out = (body ?? {}) as { success?: unknown; url?: unknown; error?: unknown; message?: unknown };
   if (status === 200 && out.success === true && isStripeUrl(out.url)) return { go: out.url };
   if (status === 409 && out.error === "already_subscribed") return { go: "/account" };
-  if (status === 401) return { go: `/signin?callbackUrl=${encodeURIComponent(from)}` };
+  if (status === 401) {
+    // sdv-db never saw this email: owner prove its address: say so on the sign-in page
+    const why = out.error === NOT_PROVED ? "&error=not_proved" : "";
+    return { go: `/signin?callbackUrl=${encodeURIComponent(from)}${why}` };
+  }
   if (status === null || status >= 500) return { message: UNAVAILABLE };
   return { message: typeof out.message === "string" && out.message ? out.message : UNAVAILABLE };
 }

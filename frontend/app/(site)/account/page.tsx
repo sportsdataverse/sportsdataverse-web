@@ -23,8 +23,9 @@ export default async function AccountPage() {
   const owner = session?.owner;
   if (!owner) redirect("/signin?callbackUrl=%2Faccount");
   const who = session.user?.email ?? session.login ?? owner;
-  // the first visit of a Google or email-link customer makes their account (free or academic)
-  const got = await loadAccount((method, path, body, create) => ownerApi({ method, path, owner, body, createAccount: create }));
+  const got = await loadAccount((method, path, body) => ownerApi({ method, path, owner, body }));
+  // sdv-db never saw this email: owner prove its address: a fresh sign-in does (no retry)
+  if ("problem" in got && got.problem === "not-proved") redirect("/signin?callbackUrl=%2Faccount&error=not_proved");
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">

@@ -11,12 +11,6 @@ export const LIMITS = {
   keysFor: { limit: 30, windowSec: 3600 },
   /** member query passthrough (run, tables, meta) */
   query: { limit: 300, windowSec: 300 },
-  /** magic sign-in links asked for from one IP */
-  magicIp: { limit: 5, windowSec: 3600 },
-  /** magic sign-in links sent to one address, from anywhere */
-  magicTo: { limit: 3, windowSec: 3600 },
-  // every magic link the site sends; sdv-db caps its own auth mail at 200 an hour too
-  magicAll: { limit: 200, windowSec: 3600 },
   /** feedback from one signed-in owner (sdv-db caps it again: 10 an hour, 30 a day) */
   feedback: { limit: 10, windowSec: 3600 },
   /** feedback from one IP, whoever is signed in (loose: a campus shares one NAT) */

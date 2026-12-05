@@ -5,6 +5,8 @@
  * node --test.
  */
 
+import { SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
+
 export const FEEDBACK_CATEGORIES = [
   { value: "bug", label: "Something is broken" },
   { value: "data", label: "A data problem" },
@@ -48,6 +50,7 @@ export function feedbackError(status: number, error?: unknown): { status: number
     // an internal (staff) account, or a GitHub member with no self-serve account
     return { status: 403, message: "This account can't send feedback here. Open an issue on GitHub instead." };
   }
+  if (notProved(status, error)) return { status: 401, message: SIGN_IN_AGAIN };
   if (status === 429) return { status: 429, message: "Too much at once. Try again later." };
   return { status: 503, message: "Feedback can't be sent right now. Try again later." };
 }
