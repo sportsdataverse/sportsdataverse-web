@@ -53,16 +53,19 @@ function run(action: 'issue' | 'revoke', body: unknown, over: Partial<KeysDeps> 
     },
     ...over,
   };
-  const req = new Request('https://site.test/api/account/keys', { method: 'POST', body: JSON.stringify(body) });
+  const req = new Request('https://site.test/api/account/keys', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }); // a string goes as is
   return { sent, res: keysPost(req, action, deps) };
 }
 
-test('off, signed out, limited, a long label or a bad key id never reach sdv-db', async () => {
+test('off, signed out, limited, a bad body, a long label or a bad key id never reach sdv-db', async () => {
   const slow = Response.json({ ok: false }, { status: 429 });
   for (const [action, body, over, status] of [
     ['issue', {}, { enabled: false }, 404],
     ['issue', {}, { owner: async () => undefined }, 401],
     ['issue', {}, { limited: async () => slow }, 429],
+    ['issue', '{', {}, 400], // malformed JSON is not an empty label
+    ['issue', '[]', {}, 400],
+    ['revoke', 'null', {}, 400],
     ['issue', { note: 'x'.repeat(501) }, {}, 422],
     ['issue', { note: '😀'.repeat(501) }, {}, 422], // code points, as sdv-db counts
     ['revoke', { key_id: '../keys/other' }, {}, 404],

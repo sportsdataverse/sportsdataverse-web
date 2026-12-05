@@ -78,7 +78,9 @@ export async function keysPost(req: Request, action: "issue" | "revoke", deps: K
   if (!owner) return json(401, { ok: false, message: "Sign in to manage keys." });
   const limited = await deps.limited(owner);
   if (limited) return limited;
-  const raw = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const parsed: unknown = await req.json().catch(() => null);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json(400, { ok: false, message: "Bad request." });
+  const raw = parsed as Record<string, unknown>; // each field is type-checked below
   let res: Response;
   try {
     if (action === "issue") {

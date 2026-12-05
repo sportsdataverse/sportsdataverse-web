@@ -182,7 +182,7 @@ export default function SiteNav() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72 p-6">
+            <SheetContent side="right" className="w-72 overflow-y-auto p-6">
               <SheetTitle className="font-script text-xl text-primary">
                 SportsDataverse
               </SheetTitle>
