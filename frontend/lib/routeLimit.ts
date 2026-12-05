@@ -23,16 +23,35 @@ async function defaultDb(): Promise<Db> {
   return (await connectToDatabase()).db;
 }
 
+/** Longest the limiter may hold a request; the driver's own connect timeout is 30s. */
+const LIMITER_BUDGET_MS = 1500;
+
 /**
  * A ready 429 when `key` is over its window, else null. Fails open, with a
- * log line, when Mongo is unreachable: a limiter outage must not take the
- * route down with it.
+ * log line, when Mongo is unreachable or slower than `budgetMs`: a limiter
+ * outage must not take the route down with it.
  */
 export async function rateLimited(
   key: string,
   opts: RateLimitOpts,
-  getDb: () => Promise<Db> = defaultDb
+  getDb: () => Promise<Db> = defaultDb,
+  budgetMs = LIMITER_BUDGET_MS
 ): Promise<Response | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn(`rate limiter timed out (${key.split(":")[0]})`);
+      resolve(null);
+    }, budgetMs);
+  });
+  try {
+    return await Promise.race([check(key, opts, getDb), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function check(key: string, opts: RateLimitOpts, getDb: () => Promise<Db>): Promise<Response | null> {
   try {
     const db = await getDb();
     indexReady ??= ensureRateLimitIndex(db).catch((e) => {

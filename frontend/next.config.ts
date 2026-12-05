@@ -6,17 +6,19 @@ import path from "node:path";
 // a nonce-based script-src needs every page dynamic, so 'unsafe-inline' stays.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://plausible.io https://cdn.jsdelivr.net",
+  // vercel.live + pusher: the toolbar Vercel injects on preview deployments
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://plausible.io https://cdn.jsdelivr.net https://vercel.live",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   // DuckDB-WASM (jsDelivr) reads release parquet via github.com redirects
-  "connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://api.emailjs.com",
+  "connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://api.emailjs.com https://vercel.live wss://ws-us3.pusher.com",
   "worker-src 'self' blob:",
-  "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com",
+  "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com https://vercel.live",
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // next-auth's built-in sign-in page posts, then redirects to GitHub
+  "form-action 'self' https://github.com",
   "object-src 'none'",
 ].join("; ");
 

@@ -12,6 +12,7 @@ test('a same-origin write passes; a cross-origin one is refused', () => {
   assert.equal(originAllowed('POST', 'https://www.sportsdataverse.org', HOST), true);
   assert.equal(originAllowed('POST', 'https://WWW.SportsDataverse.org', 'WWW.sportsdataverse.org'), true);
   assert.equal(originAllowed('POST', 'https://evil.example', HOST), false);
+  assert.equal(originAllowed('POST', 'https://www.sportsdataverse.org.evil.example', HOST), false); // suffix, not a match
   assert.equal(originAllowed('DELETE', 'https://sportsdataverse.org', HOST), false); // apex is another origin
   assert.equal(originAllowed('POST', 'http://localhost:3000', 'localhost:3000'), true);
   assert.equal(originAllowed('POST', 'http://localhost:3001', 'localhost:3000'), false);

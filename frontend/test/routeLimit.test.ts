@@ -23,6 +23,14 @@ test('fails open when the database is unreachable', async () => {
   assert.equal(await rateLimited('beacon:someone', { limit: 1, windowSec: 60 }, getDb), null);
 });
 
+test('fails open when the database is slower than the budget', async () => {
+  const { db } = fakeDb();
+  const getDb = () => new Promise<typeof db>((r) => setTimeout(() => r(db), 200));
+  const t0 = Date.now();
+  assert.equal(await rateLimited('query:someone', { limit: 0, windowSec: 60 }, getDb, 20), null);
+  assert.ok(Date.now() - t0 < 150);
+});
+
 test('clientIp takes the first x-forwarded-for hop', () => {
   assert.equal(clientIp(new Request('http://x', { headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' } })), '9.9.9.9');
   assert.equal(clientIp(new Request('http://x')), 'unknown');
