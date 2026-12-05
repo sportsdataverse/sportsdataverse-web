@@ -24,4 +24,10 @@ export const baseMetadata: Metadata = {
     card: "summary_large_image",
     images: [COVER],
   },
+  // <link rel="alternate" type="application/rss+xml"> so browsers and feed
+  // readers can discover the feed. A page that sets its own `alternates`
+  // replaces this object (shallow merge), so spread it there.
+  alternates: {
+    types: { "application/rss+xml": "/feed.xml" },
+  },
 };
