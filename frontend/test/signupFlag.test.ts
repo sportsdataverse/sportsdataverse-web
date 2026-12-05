@@ -25,18 +25,46 @@ test('only {"signup_enabled": true} from GET /v1/auth/status reads as on', async
   assert.equal(on.calls[0].init.method, undefined); // a GET, with no key: the route is public
   assert.equal(on.calls[0].init.headers, undefined);
 
+  assert.ok(on.calls[0].init.signal instanceof AbortSignal); // bounded: register() awaits this
+
+  // each a definite answer: off even right after an on
   for (const answer of [
     json(200, { signup_enabled: false }),
     json(200, { signup_enabled: 'true' }),
     json(200, null),
     json(401, { detail: 'missing bearer token' }), // today's catch-all, before sdv-db has the route
     json(404, { signup_enabled: true }),
-    json(503, {}),
     () => new Response('<html>', { status: 200 }),
-    () => {
-      throw new TypeError('fetch failed');
-    },
   ]) {
+    await refreshSignupFlag(ENV, on.fetchImpl, 1);
+    assert.equal(await refreshSignupFlag(ENV, api(answer).fetchImpl, 1), false);
+  }
+});
+
+const noAnswer = [
+  json(502, {}),
+  json(503, { detail: 'restarting' }),
+  () => {
+    throw new TypeError('fetch failed');
+  },
+  () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  },
+];
+
+test('no answer (5xx, network error, timeout) keeps the last answer, so a restart signs nobody out', async () => {
+  for (const answer of noAnswer) {
+    await refreshSignupFlag(ENV, api(json(200, { signup_enabled: true })).fetchImpl, 1);
+    assert.equal(await refreshSignupFlag(ENV, api(answer).fetchImpl, 2), true);
+    assert.equal(signupEnabled(ENV, 3), true);
+    await refreshSignupFlag(ENV, api(json(200, { signup_enabled: false })).fetchImpl, 4);
+    assert.equal(await refreshSignupFlag(ENV, api(answer).fetchImpl, 5), false);
+  }
+});
+
+test('no answer on a cold start is off', async () => {
+  for (const answer of noAnswer) {
+    delete (globalThis as { __sdvSignup?: unknown }).__sdvSignup;
     assert.equal(await refreshSignupFlag(ENV, api(answer).fetchImpl, 1), false);
   }
 });

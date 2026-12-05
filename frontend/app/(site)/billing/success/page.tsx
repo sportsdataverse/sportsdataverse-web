@@ -4,7 +4,7 @@ import PageHeader from "@components/site/PageHeader";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { auth } from "@lib/auth";
 import { billingOwner } from "@lib/billing";
-import { TIERS, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, TIERS } from "@lib/tiers";
 
 export const metadata: Metadata = {
   title: "Thanks for subscribing",
@@ -12,7 +12,10 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-/** The plan sdv-db has on the signed-in account now, or null when it can't say. */
+/**
+ * The paid plan sdv-db has on the signed-in account now, else null: right after
+ * paying, the webhook often hasn't landed, and "you're on Free" would alarm.
+ */
 async function currentPlan(): Promise<string | null> {
   if (!signupEnabled()) return null;
   const owner = billingOwner(await auth());
@@ -21,8 +24,7 @@ async function currentPlan(): Promise<string | null> {
     const res = await ownerApi({ method: "GET", path: "/v1/me/usage", owner });
     if (!res.ok) return null;
     const { tier } = (await res.json()) as { tier?: unknown };
-    if (typeof tier !== "string") return null;
-    return (TIERS as Record<string, Tier>)[tier]?.label ?? tier;
+    return (CHECKOUT_TIERS as readonly unknown[]).includes(tier) ? TIERS[tier as (typeof CHECKOUT_TIERS)[number]].label : null;
   } catch {
     return null;
   }

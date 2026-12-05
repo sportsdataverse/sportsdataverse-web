@@ -8,7 +8,8 @@ export async function register() {
     await import("./sentry.server.config");
   }
   // Customer accounts follow the Data API's switch (lib/accountApi.ts): learn it
-  // before the first request, which would otherwise see accounts off.
+  // before the first request, which would otherwise see accounts off. Bounded
+  // by the call's 3 s timeout: a hung API delays a cold start, never blocks it.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { refreshSignupFlag } = await import("./lib/accountApi");
     await refreshSignupFlag();

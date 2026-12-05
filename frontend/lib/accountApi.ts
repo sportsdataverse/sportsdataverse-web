@@ -24,20 +24,24 @@ const flag = globalThis as { __sdvSignup?: { on: boolean; at: number } };
 /**
  * Ask the Data API whether customer accounts are on: `GET /v1/auth/status`
  * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`.
- * Anything else (off, an error, a timeout, an sdv-db without the route) is off.
- * Stores the answer for `signupEnabled()`; instrumentation.ts awaits this once
+ * Any other answer (`false`, a 4xx such as an sdv-db without the route, a body
+ * that isn't that JSON) is off. No answer (a 5xx, a timeout, a network error)
+ * keeps the last one, off if there is none: a restarting API must not switch
+ * accounts off, which would end every customer's session (lib/auth.ts jwt).
+ * Stores the result for `signupEnabled()`; instrumentation.ts awaits this once
  * per server instance, before the first request.
  */
 export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
-  let on = false;
+  let on: boolean;
   try {
     const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
-    on = res.ok && ((await res.json()) as { signup_enabled?: unknown } | null)?.signup_enabled === true;
+    if (res.status >= 500) throw new Error(`status ${res.status}`);
+    on = res.ok && ((await res.json().catch(() => null)) as { signup_enabled?: unknown } | null)?.signup_enabled === true;
   } catch {
-    on = false;
+    on = flag.__sdvSignup?.on ?? false;
   }
   flag.__sdvSignup = { on, at: now };
   return on;

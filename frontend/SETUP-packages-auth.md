@@ -66,7 +66,9 @@ does not match subdomains the way GitHub does:
 Customer accounts (Google, email link, email + password, /account, checkout) follow
 one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
 `GET /v1/auth/status` (`{"signup_enabled": true}`) at server start and then at most a
-minute old (`signupEnabled()` in `lib/accountApi.ts`). An unreachable API reads as off.
+minute old (`signupEnabled()` in `lib/accountApi.ts`). A `false` or a 4xx reads as off;
+no answer (5xx, timeout) keeps the last one, and is off on a cold start. The status call
+has a 3 s timeout, so an API that hangs delays a cold start by up to 3 s.
 `SDV_SIGNUP_ENABLED=0` on Vercel forces accounts off whatever the API says; any
 other value does nothing.
 
