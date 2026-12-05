@@ -3,9 +3,9 @@ import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, googleEnabled, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
+import { authApi, googleOffered, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
-import { googleSignIn, sessionFields, stampSignIn } from "./authToken.ts";
+import { googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
 import { clientIp } from "./routeLimit.ts";
 
@@ -126,17 +126,13 @@ function customerProviders(): Provider[] {
       name: "Email link",
       credentials: { token: {} },
       async authorize(c) {
-        const token = c?.token;
-        if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
-        // sdv-db spends the link it mailed and names the owner (making the account on first use)
-        const got = await provedAccount({ magic_token: token });
-        if (got === "refused") return null;
+        const got = await magicSignIn(c?.token, provedAccount);
         if (typeof got === "string") throw new SignInProblem(got);
-        return { id: got.owner, email: got.email };
+        return got;
       },
     }),
   ];
-  if (googleEnabled() && process.env.GOOGLE_ID && process.env.GOOGLE_SECRET) {
+  if (googleOffered()) {
     providers.push(Google({ clientId: process.env.GOOGLE_ID, clientSecret: process.env.GOOGLE_SECRET }));
   }
   return providers;
@@ -170,7 +166,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       async jwt({ token, account, profile, user }) {
         // a customer's token never reaches the GitHub membership path below
         // customer accounts switched off: a customer's session ends at its next request (only on a known off, never while the API is unreachable)
-        if (stampSignIn(token, account, user)) return customers || !signupKnownOff() ? token : null;
+        if (stampSignIn(token, account, user)) return keepCustomer(token, customers || !signupKnownOff()) ? token : null;
         // `account` is only present on the initial sign-in, when the freshly
         // issued access token is available — capture it (and the login) then.
         if (account?.access_token) {

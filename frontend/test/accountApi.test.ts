@@ -142,3 +142,15 @@ test('peekMagicLink: the address a live link opens; invalid only when sdv-db say
   }
   assert.equal(none.calls.length, 0);
 });
+
+test('a 422 on a form without a password is about the address (magic link, register, reset)', async () => {
+  for (const path of ['/v1/auth/magic-link', '/v1/auth/register', '/v1/auth/password-reset'] as const) {
+    const { fetchImpl } = recorder(422, { detail: 'blocked domain' });
+    const res = await accountPost(req({ email: 'a@x.org' }), path, ['email'], '1.2.3.4', ON, fetchImpl);
+    assert.equal(res.status, 422);
+    assert.match((await res.json()).message, /email address/);
+  }
+  const { fetchImpl } = recorder(422, {});
+  const res = await accountPost(req({ token: 't'.repeat(43), password: 'p'.repeat(12) }), '/v1/auth/verify-email', ['token', 'password'], '1.2.3.4', ON, fetchImpl);
+  assert.match((await res.json()).message, /password/);
+});

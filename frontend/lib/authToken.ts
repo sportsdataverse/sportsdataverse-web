@@ -36,7 +36,7 @@ export function stampSignIn(
       token.owner = user?.id;
     } else {
       token.owner = typeof account.sdvOwner === "string" && account.sdvOwner.startsWith("email:") ? account.sdvOwner : undefined;
-      // the address sdv-db proved (no +tag), not Google's display form
+      // the address as sdv-db stores it, not Google's display form
       if (token.owner && typeof account.sdvEmail === "string") token.email = account.sdvEmail;
     }
     return true;
@@ -66,6 +66,32 @@ export async function googleSignIn(
   account.sdvOwner = got.owner;
   account.sdvEmail = got.email;
   return true;
+}
+
+/**
+ * The magic-link Credentials `authorize` (lib/auth.ts): sdv-db spends the link
+ * it mailed and names the owner, making the account on first use. A user, null
+ * (Auth.js: wrong credentials), or a code the caller throws as a SignInProblem
+ * (a CredentialsSignin, which this module cannot import: no next-auth here).
+ */
+export async function magicSignIn(
+  token: unknown,
+  prove: (proof: { magic_token: string }) => Promise<Proved>
+): Promise<{ id: string; email: string } | null | "rate_limited" | "unavailable"> {
+  if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
+  const got = await prove({ magic_token: token });
+  if (got === "refused") return null;
+  if (typeof got === "string") return got;
+  return { id: got.owner, email: got.email };
+}
+
+/**
+ * Whether the jwt callback keeps a customer token: it must carry an owner (a
+ * Google sign-in whose sdv-db owner never arrived has none, and would only
+ * bounce between /account and /signin), and accounts must not be known off.
+ */
+export function keepCustomer(token: AuthToken, accountsOn: boolean): boolean {
+  return typeof token.owner === "string" && token.owner.startsWith("email:") && accountsOn;
 }
 
 /** The session's auth fields. A customer's never carry member fields, whatever the token holds. */

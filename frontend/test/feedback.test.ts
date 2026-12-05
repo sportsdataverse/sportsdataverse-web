@@ -31,7 +31,7 @@ test('sdv-db statuses become our own text', () => {
   assert.equal(feedbackError(403, 'no_self_serve_account').status, 403);
   assert.equal(feedbackError(403).status, 503); // the proxy is off: ours to fix, not the visitor's
   // sdv-db#330: an unproved email: owner signs in again
-  assert.deepEqual(feedbackError(403, 'address_not_proved'), { status: 401, message: 'Sign in again (with an email link or Google) to confirm your address.' });
+  assert.deepEqual(feedbackError(403, 'address_not_proved'), { status: 401, message: 'Sign in again to confirm your email address.' });
   assert.equal(feedbackError(429).status, 429);
   assert.equal(feedbackError(422).status, 503); // we checked the body already
   assert.equal(feedbackError(500).status, 503);

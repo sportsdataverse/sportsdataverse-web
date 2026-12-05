@@ -33,7 +33,7 @@ const SIGNIN_CODES: Record<string, string> = {
   rate_limited: "Too many attempts. Wait a while and try again.",
   unavailable: "Sign-in is not available right now. Try again later.",
   // /account sends an email: owner sdv-db never saw prove its address here
-  not_proved: "Sign in again to confirm your address: Google or an email link both do it.",
+  not_proved: "Sign in again to confirm your email address.",
 };
 
 /** The message for a known code only: never an inherited name such as `__proto__` from a URL. */

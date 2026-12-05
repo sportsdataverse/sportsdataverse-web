@@ -97,6 +97,11 @@ export function googleEnabled(env: Env = process.env, now = Date.now(), fetchImp
   return signupEnabled(env, now, fetchImpl) && flag.__sdvSignup?.google === true;
 }
 
+/** Google sign-in can be offered here: sdv-db can check it, and the site has its OAuth client. */
+export function googleOffered(env: Env = process.env): boolean {
+  return googleEnabled(env) && Boolean(env.GOOGLE_ID && env.GOOGLE_SECRET);
+}
+
 /**
  * Accounts are definitely off: forced off, or the API said so. Not while the
  * answer is unknown (a cold start during an API blip), so the jwt callback
@@ -321,7 +326,7 @@ export async function accountPost(
   }
   const { status, message } =
     res.status === 422 && !fields.includes("password")
-      ? { status: 422, message: "Check the email address. Some addresses can't sign up here." } // a bad or blocked address
+      ? { status: 422, message: "Check the email address: this one can't be used here." } // a bad or blocked address
       : publicError(res.status);
   return Response.json({ ok: false, message }, { status, headers: retryAfter(res) });
 }

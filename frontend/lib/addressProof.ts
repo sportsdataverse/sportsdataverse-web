@@ -9,7 +9,7 @@
 export const NOT_PROVED = "address_not_proved";
 
 /** What a visitor refused that way is told (the routes answer 401: sign in, then try again). */
-export const SIGN_IN_AGAIN = "Sign in again (with an email link or Google) to confirm your address.";
+export const SIGN_IN_AGAIN = "Sign in again to confirm your email address.";
 
 /** `error` is sdv-db's `detail.error`. */
 export function notProved(status: number, error: unknown): boolean {
