@@ -1,8 +1,7 @@
-import { writeFileSync } from "fs";
 import MDXContent from "./MDXContent";
 import RSS from "rss";
 
-export default async function getRSS() {
+export default function getRSS(): string {
   const siteURL = "https://sportsdataverse.org";
   const allBlogs = new MDXContent("posts").getAllPosts();
 
@@ -27,6 +26,5 @@ export default async function getRSS() {
     });
   });
 
-  // Write the RSS feed to a file
-  writeFileSync("./public/feed.xml", feed.xml({ indent: true }));
+  return feed.xml({ indent: true });
 }

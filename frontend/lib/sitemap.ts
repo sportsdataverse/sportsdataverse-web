@@ -1,7 +1,6 @@
-import { writeFileSync } from "fs";
 import { globby } from "globby";
 
-export default async function generate() {
+export default async function generate(): Promise<string> {
   const pages = await globby([
     "pages/*.tsx",
     "posts/*.mdx",
@@ -34,5 +33,5 @@ export default async function generate() {
     </urlset>
     `;
 
-  writeFileSync("public/sitemap.xml", sitemap);
+  return sitemap;
 }
