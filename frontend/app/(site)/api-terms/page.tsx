@@ -5,12 +5,16 @@ import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import StaticProse from "@components/site/StaticProse";
 import { signupEnabled } from "@lib/accountApi";
 
-export const metadata: Metadata = {
-  title: "API and Commercial Terms",
-  description: "Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.",
-  // Draft until counsel signs off: drop this line when the draft notice comes out.
-  robots: { index: false },
-};
+// The draft's title and description stay off the flag-off 404 too.
+export function generateMetadata(): Metadata {
+  if (!signupEnabled()) return {};
+  return {
+    title: "API and Commercial Terms",
+    description: "Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.",
+    // Draft until counsel signs off: drop this line when the draft notice comes out.
+    robots: { index: false },
+  };
+}
 
 export default function ApiTermsPage() {
   // Draft until counsel signs off: preview flag only.
