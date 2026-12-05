@@ -48,15 +48,10 @@ export const CHECKOUT_TIERS: TierName[] = ["plus", "pro", "team"];
  * free through commercial (sdv-db `DENIED_SCHEMAS` / `DENIED_TABLE_PREFIXES`).
  */
 export const NOT_SOLD = [
-  "Sportsbook odds: game lines, player props, and prediction-market prices",
+  "Sportsbook odds tables: game lines, player props, and prediction-market prices (the spread and total columns in play-by-play and schedules are included)",
   "PFF data and anything derived from it",
-  "KenPom ratings",
+  "KenPom data",
   "stats.nba.com and stats.wnba.com (NBA and WNBA league stats)",
 ];
 
 export const fmtCalls = (n: number) => n.toLocaleString("en-US");
-
-/** A tier name from the API, as a label; an unknown name is shown as is. */
-export function tierLabel(name: string): string {
-  return (TIERS as Record<string, Tier>)[name]?.label ?? name;
-}

@@ -6,21 +6,22 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { signupEnabled } from "@lib/accountApi";
 import { PROSE_MEASURE } from "@lib/prose";
-import { NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description:
-    "SportsDataverse Data API plans: free, $5, $15 and $50 a month, and commercial licences. The packages and open data stay free.",
+  description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and commercial licences. The packages and open data stay free.`,
 };
 
 // reads SDV_SIGNUP_ENABLED at request time, not at build
 export const dynamic = "force-dynamic";
 
 function features(t: Tier): string[] {
+  // Commercial's limits are a floor; the contract sets the real ones
+  const from = t.priceFrom ? "From " : "";
   return [
-    `${fmtCalls(t.monthlyCalls)} calls a month`,
-    `${fmtCalls(t.perMinute)} requests a minute`,
+    `${from}${fmtCalls(t.monthlyCalls)} calls a month`,
+    `${from}${fmtCalls(t.perMinute)} requests a minute`,
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
     "Historical play-by-play, box scores and models",
     ...(t.live ? ["Live play-by-play"] : []),
@@ -38,7 +39,7 @@ function Action({ t, signup }: { t: Tier; signup: boolean }) {
       </Button>
     );
   }
-  if (t.priceUsd === 0) {
+  if (!CHECKOUT_TIERS.includes(t.name)) {
     return signup ? (
       <Button asChild variant="outline" className="w-full">
         <Link href="/signup">Create a free account</Link>
@@ -62,11 +63,11 @@ export default function PricingPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
-        The packages and the open data releases stay free. These plans are for the hosted Data API. Billed monthly; cancel
-        any time.
+        The packages and the open data releases stay free. These plans are for the hosted Data API. Plus, Pro and Team
+        are billed monthly and can be cancelled any time; checkout opens soon.
       </PageHeader>
 
-      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {PRICING_CARDS.map((name) => {
           const t = TIERS[name];
           return (
