@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import PageHeader from "@components/site/PageHeader";
 import SupportCallout from "@components/site/SupportCallout";
+import { baseMetadata } from "@lib/metadata";
 import { SHEETS, sheetHref, type Cheatsheet, type Ecosystem } from "@lib/cheatsheets";
 
 export const metadata: Metadata = {
   title: "Cheat sheets",
   description:
     "Printable one-page references for every SportsDataverse package — R, Python and Node.js. Free PDFs, light and dark, US Letter landscape.",
-  alternates: { canonical: "/cheatsheets" },
+  alternates: { ...baseMetadata.alternates, canonical: "/cheatsheets" },
   openGraph: {
     title: "SportsDataverse cheat sheets",
     description:
