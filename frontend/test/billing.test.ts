@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingOwner, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { billingApi, billingOwner, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
@@ -55,4 +55,28 @@ test('billingReply passes a Stripe URL and maps refusals to safe messages', () =
   }
   const refused = billingReply(403, { detail: 'only an admin key may act for another owner' });
   assert.ok(refused.status === 403 && !refused.body.success && refused.body.error === 'refused');
+});
+
+test('billingApi names the owner through the proxy key, never a bearer key', async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fake = (async (url: URL, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return new Response('{}');
+  }) as unknown as typeof fetch;
+  const env = { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'https://api.example' };
+  await billingApi('/v1/billing/checkout-session', 'email:a@b.org', { tier: 'pro' }, env, fake);
+  await billingApi('/v1/billing/portal-session', 'gh:octo', undefined, env, fake);
+  assert.equal(calls[0].url, 'https://api.example/v1/billing/checkout-session');
+  const h = calls[0].init.headers as Record<string, string>;
+  assert.equal(h['X-SDV-Proxy-Key'], 'pk');
+  assert.equal(h['X-SDV-Owner'], 'email:a@b.org');
+  assert.ok(!('Authorization' in h));
+  assert.equal(calls[0].init.body, '{"tier":"pro"}');
+  assert.equal(calls[1].init.body, undefined);
+  await assert.rejects(billingApi('/v1/billing/portal-session', 'gh:octo', undefined, {}, fake), /PROXY_KEY/);
+  await assert.rejects(
+    billingApi('/v1/billing/portal-session', 'gh:octo', undefined, { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'http://api.example' }, fake),
+    /not https/
+  );
+  assert.equal(calls.length, 2);
 });
