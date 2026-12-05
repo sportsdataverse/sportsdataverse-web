@@ -71,6 +71,15 @@ async function check(key: string, opts: RateLimitOpts, getDb: () => Promise<Db>)
   }
 }
 
+/**
+ * Who a member's bucket belongs to: their login, else their IP. A member
+ * session can briefly lack a login (a failed backfill in lib/auth.ts), and
+ * those sessions must not all share one bucket.
+ */
+export function memberSubject(login: string | null | undefined, req: Request): string {
+  return login ? login : `ip:${clientIp(req)}`;
+}
+
 /** First hop of `x-forwarded-for` (Vercel sets it), as the join route does. */
 export function clientIp(req: Request): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";

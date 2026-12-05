@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isHttpsBase, requireMemberApp } from "@lib/platform/auth";
-import { LIMITS, rateLimited } from "@lib/routeLimit";
+import { LIMITS, memberSubject, rateLimited } from "@lib/routeLimit";
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 
@@ -8,7 +8,7 @@ const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 export async function POST(req: Request) {
   const { session, deny } = await requireMemberApp();
   if (deny) return deny;
-  const limited = await rateLimited(`beacon:${session.login ?? "member"}`, LIMITS.beacon);
+  const limited = await rateLimited(`beacon:${memberSubject(session.login, req)}`, LIMITS.beacon);
   if (limited) return limited;
 
   const key = process.env.SDV_INGEST_KEY;

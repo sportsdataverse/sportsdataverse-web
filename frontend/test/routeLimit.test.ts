@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakeDb.ts';
-import { rateLimited, clientIp } from '../lib/routeLimit.ts';
+import { rateLimited, clientIp, memberSubject } from '../lib/routeLimit.ts';
 
 test('null while under the limit, then a 429 with Retry-After', async () => {
   const { db } = fakeDb();
@@ -34,4 +34,11 @@ test('fails open when the database is slower than the budget', async () => {
 test('clientIp takes the first x-forwarded-for hop', () => {
   assert.equal(clientIp(new Request('http://x', { headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' } })), '9.9.9.9');
   assert.equal(clientIp(new Request('http://x')), 'unknown');
+});
+
+test('memberSubject keys by login, else by IP, never one shared bucket', () => {
+  const req = (ip: string) => new Request('http://x', { headers: { 'x-forwarded-for': ip } });
+  assert.equal(memberSubject('octocat', req('1.1.1.1')), 'octocat');
+  assert.equal(memberSubject(undefined, req('1.1.1.1')), 'ip:1.1.1.1');
+  assert.notEqual(memberSubject(null, req('1.1.1.1')), memberSubject(null, req('2.2.2.2')));
 });
