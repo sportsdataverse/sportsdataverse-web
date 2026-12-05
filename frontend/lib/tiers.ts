@@ -49,9 +49,6 @@ export const CHECKOUT_TIERS: TierName[] = ["plus", "pro", "team"];
  */
 export const NOT_SOLD = [
   "Sportsbook odds tables: game lines, player props, and prediction-market prices",
-  "PFF data and the aggregates built from it",
-  "KenPom data",
-  "stats.nba.com and stats.wnba.com league stats",
 ];
 
 export const fmtCalls = (n: number) => n.toLocaleString("en-US");
