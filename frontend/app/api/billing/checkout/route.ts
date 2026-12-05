@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@lib/auth";
-import { billingOwner, billingReply, isPlan } from "@lib/billing";
-import { keysApi } from "@lib/platform/keys-server";
+import { billingApi, billingOwner, billingReply, isPlan } from "@lib/billing";
 import { LIMITS, rateLimited } from "@lib/routeLimit";
 
 /**
@@ -26,11 +25,10 @@ export async function POST(req: Request) {
   }
   const limited = await rateLimited(`billing:${owner}`, LIMITS.billing);
   if (limited) return limited;
-  const res = await keysApi("/v1/billing/checkout-session", {
-    method: "POST",
-    headers: { "X-SDV-Owner": owner }, // the admin key acts for the signed-in owner
-    body: JSON.stringify({ tier: body.tier }),
-  }).catch(() => null); // Data API unreachable: a 503 below, not a crash
+  const res = await billingApi("/v1/billing/checkout-session", owner, { tier: body.tier }).catch((e: Error) => {
+    console.error(`billing: ${e.message}`); // no proxy key, or the Data API unreachable: a 503 below
+    return null;
+  });
   const out = billingReply(res?.status ?? 503, await res?.json().catch(() => null));
   return NextResponse.json(out.body, { status: out.status });
 }
