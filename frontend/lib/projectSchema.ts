@@ -14,13 +14,13 @@ import { z } from "zod";
 /** Optional URL: treats empty string / null as "absent". */
 const optionalUrl = z.preprocess(
   (v) => (v === "" || v == null ? undefined : v),
-  z.string().trim().url("Must be a valid URL").optional()
+  z.string().trim().pipe(z.url("Must be a valid URL")).optional()
 );
 
 export const projectSchema = z.object({
   name: z.string().trim().min(1, "Project name is required").max(120),
   description: z.string().trim().min(1, "Description is required").max(2000),
-  githubURL: z.string().trim().url("GitHub URL must be a valid URL"),
+  githubURL: z.string().trim().pipe(z.url("GitHub URL must be a valid URL")),
   coverImage: optionalUrl,
   previewURL: optionalUrl,
   tools: z.array(z.string().trim().min(1).max(40)).max(20).optional(),

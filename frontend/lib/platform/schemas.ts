@@ -21,7 +21,7 @@ export const gateSchema = z.object({
 
 export const artifactSchema = z.object({
   name: z.string().min(1).max(200),
-  url: z.string().url().max(2000),
+  url: z.url().max(2000),
 });
 
 export const runStatusValues = ["running", "completed", "failed"] as const;
@@ -31,8 +31,8 @@ export const modelRunSchema = z.object({
   sport: z.string().min(1).max(20),
   run_name: z.string().max(200).optional(),
   status: z.enum(runStatusValues).default("completed"),
-  params: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
-  metrics: z.record(z.number()).default({}),
+  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  metrics: z.record(z.string(), z.number()).default({}),
   gates: z.array(gateSchema).default([]),
   artifacts: z.array(artifactSchema).default([]),
   git: z
@@ -44,8 +44,8 @@ export const modelRunSchema = z.object({
     .optional(),
   tags: z.array(z.string().max(60)).default([]),
   notes: z.string().max(5000).optional(),
-  started_at: z.string().datetime({ offset: true }).optional(),
-  finished_at: z.string().datetime({ offset: true }).optional(),
+  started_at: z.iso.datetime({ offset: true }).optional(),
+  finished_at: z.iso.datetime({ offset: true }).optional(),
 });
 
 export type Gate = z.infer<typeof gateSchema>;
@@ -79,7 +79,7 @@ export const dbStatusSchema = z.object({
         name: z.string().max(120),
         rows: z.number().nonnegative().optional(),
         /** When the dataset last gained rows (max of its event/load timestamp). */
-        last_updated: z.string().datetime({ offset: true }).optional(),
+        last_updated: z.iso.datetime({ offset: true }).optional(),
         /** Human-readable identity of the newest row, e.g. "game_id=401628 (2026-01-13)". */
         latest_row: z.string().max(300).optional(),
       })
@@ -87,7 +87,7 @@ export const dbStatusSchema = z.object({
     .max(200)
     .default([]),
   error: z.string().max(2000).optional(),
-  collected_at: z.string().datetime({ offset: true }),
+  collected_at: z.iso.datetime({ offset: true }),
 });
 
 export type DbStatusInput = z.infer<typeof dbStatusSchema>;

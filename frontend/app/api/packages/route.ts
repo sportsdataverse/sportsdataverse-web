@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 // Next.js API route support: https://nextjs.org/docs/api-routes/introduction
 import { connectToDatabase } from "@lib/mongodb";
@@ -98,7 +99,7 @@ async function addPkg(rawBody: unknown, actor: string) {
     return NextResponse.json(
       {
         message: "Validation failed",
-        errors: parsed.error.flatten(),
+        errors: z.flattenError(parsed.error),
         success: false,
       },
       { status: 400 }
@@ -147,7 +148,7 @@ async function updatePkg(rawBody: unknown, actor: string) {
     return NextResponse.json(
       {
         message: "Validation failed",
-        errors: parsed.error.flatten(),
+        errors: z.flattenError(parsed.error),
         success: false,
       },
       { status: 400 }

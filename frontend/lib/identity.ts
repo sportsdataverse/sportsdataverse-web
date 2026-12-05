@@ -23,9 +23,9 @@ export const locationSchema = z
     if (!list) return;
     const code = l.region?.toUpperCase();
     if (!code) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["region"], message: "State / province: required for this country" });
+      ctx.addIssue({ code: "custom", path: ["region"], message: "State / province: required for this country" });
     } else if (!list.some(([c]) => c === code)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["region"], message: "State / province: pick one from the list" });
+      ctx.addIssue({ code: "custom", path: ["region"], message: "State / province: pick one from the list" });
     }
   })
   .transform((l) => (SUBDIVISIONS[l.country] && l.region ? { ...l, region: l.region.toUpperCase() } : l));
@@ -115,7 +115,7 @@ export const AFFILIATION_LABELS: Record<AffiliationType, string> = {
 };
 
 const affiliationSchema = z.object({
-  type: z.enum(AFFILIATION_TYPES, { errorMap: () => ({ message: "Affiliation: pick a type" }) }),
+  type: z.enum(AFFILIATION_TYPES, { error: "Affiliation: pick a type" }),
   org: line(120, "Organization"),
   title: optLine(120, "Title"),
 });
@@ -125,7 +125,9 @@ export const identitySchema = z.object({
   location: locationSchema,
   socials: socialsSchema.optional(),
   affiliations: z.array(affiliationSchema).max(3, "Affiliations: at most 3").optional()
-    .transform((a) => (a && a.length ? a : undefined)),
+    .transform((a) => (a && a.length ? a : undefined))
+    // zod 4 keeps a transformed key required in the output type; .optional() restores `affiliations?:`.
+    .optional(),
 });
 
 export type Identity = z.output<typeof identitySchema>;
