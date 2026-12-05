@@ -28,13 +28,13 @@ These terms add to the [Terms of Use](/terms) for anyone using the SportsDataver
 | Team | $50 a month | 500,000, shared | 600 | up to 3, under one owner |
 | Commercial | from $250 a month | by agreement | by agreement | up to 3 |
 
-Plans also differ in how many rows one request can return, and in features: live data starts at Plus, bulk export at Pro, and Redistribution comes only with Commercial. Apart from that, every plan has the same rights under these terms. The [pricing page](/pricing) has the current numbers; if it differs from this table, the pricing page wins. {/* LEGAL-REVIEW: whether the plan limits belong in the terms or only on the pricing page. */} {/* LEGAL-REVIEW: who qualifies for the Academic plan, and how we check it. */}
+Plans also differ in how many rows one request can return, and in features: live data starts at Plus, bulk export at Pro, and Redistribution comes only with Commercial. Apart from that, every plan has the same rights under these terms. {/* LEGAL-REVIEW: whether the plan limits belong in the terms; link the pricing page here once it exists. */} {/* LEGAL-REVIEW: who qualifies for the Academic plan, and how we check it. */}
 
 ## 2. API keys
 
-1. **You see a key once.** A key you create on the site is shown to you once; a key from email sign-up is emailed to you once, through our email provider, Resend. We store only a one-way hash of it, so we can't show it again. If you lose it, make a new one.
-2. **A key belongs to the account that made it.** On Free, Academic, Plus and Pro, the key is for you alone. On Team, the owner may hold up to three keys for the owner's own team; all three share one monthly quota, and the owner is responsible for every one of them. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use a Team plan's keys (employees only, or contractors too). */}
-3. **Keep keys secret and server-side.** Never put a key in a public repository, a web page, a mobile app, or anything someone else can read. If a key leaks, revoke it and make a new one. We may revoke a key we find exposed in public, and we'll tell you when we do. {/* LEGAL-REVIEW: our right to revoke exposed keys. */}
+1. **You see a key once.** A key you create on the site is shown to you once; a key from email sign-up is emailed to you once, through our email provider, Resend. We store only a one-way hash of it, so we can't show it again. If you lose it, write to us (Section 9) for a new one.
+2. **A key belongs to the account that made it.** On Free, Academic, Plus and Pro, the key is for you alone. On Team, the owner may hold up to three keys for the owner's own team; all three share one monthly quota, and the owner is responsible for every one of them. We issue a Team's extra keys on request. On Commercial, the order form says who may use the keys. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use a Team plan's keys (employees only, or contractors too). */}
+3. **Keep keys secret and server-side.** Never put a key in a public repository, a web page, a mobile app, or anything someone else can read. If a key leaks, tell us at once and we'll revoke it and issue a new one. We may revoke a key we find exposed in public, and we'll tell you when we do. {/* LEGAL-REVIEW: our right to revoke exposed keys. */}
 4. **One account per person.** Don't open extra accounts to get more keys or quota.
 
 ## 3. Quotas and rate limits
@@ -53,15 +53,15 @@ Some datasets aren't licensed for resale, so the API doesn't serve them on any p
 - KenPom data;
 - data from stats.nba.com and stats.wnba.com.
 
-We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. Before publishing, the API must match this section: today sdv-db denies the odds tables but still serves odds columns inside other tables (nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns) and cfb.matchup_line (tiers.py DENIED_TABLE_PREFIXES). */}
+We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. Before publishing, the API must match this section: today sdv-db denies the odds tables but still serves odds columns inside other tables (nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns) and cfb.matchup_line (tiers.py DENIED_TABLE_PREFIXES). Also before publishing: set SDV_API_DEFAULT_TIER=free (L1), because an owner with no account row still defaults to the internal tier, which skips the deny list and the monthly quota. */}
 
 ## 5. Billing
 
-1. **Monthly only.** Paid plans bill monthly, in advance, through Stripe, and renew each month until you cancel. We don't offer annual plans. Stripe handles your card; we never see or store the card number.
-2. **Cancel any time.** You keep access until the end of the month you paid for. We don't refund or credit partial months. {/* LEGAL-REVIEW: auto-renewal and cancellation disclosures (state automatic-renewal laws, the EU 14-day withdrawal right) and the no-partial-refund rule. */}
-3. **Billing errors.** Tell us within 30 days and we'll refund a charge we made in error.
+1. **Monthly only.** Paid plans bill monthly, in advance, through Stripe, and renew each month until you cancel. A billing period runs from the day you subscribed; your call quota still resets on the first of each calendar month (UTC). We don't offer annual plans. Stripe handles your card; we never see or store the card number.
+2. **Cancel any time** by writing to us (Section 9). You keep access until the end of the billing period you paid for. We don't refund or credit partial months. {/* LEGAL-REVIEW: auto-renewal and cancellation disclosures (state automatic-renewal laws, the EU 14-day withdrawal right) and the no-partial-refund rule. */}
+3. **Billing errors.** Tell us within 30 days and we'll refund a charge we made in error. {/* LEGAL-REVIEW: whether the 30-day window can limit billing-error claims. */}
 4. **Plan changes.** An upgrade or downgrade applies at once, against the calls you've already made that month. {/* LEGAL-REVIEW: proration on upgrade and downgrade, to match what checkout does once it's built (L5). */}
-5. **Failed payments.** If a payment fails, Stripe retries it and we email you. If it still hasn't gone through after 14 days, your account moves to a free plan (Free, or Academic for an academic email address) until you update your payment method. {/* LEGAL-REVIEW: the dunning window, to match what the billing build does (L5). */}
+5. **Failed payments.** If a payment fails, Stripe retries it. If it still hasn't gone through when the retries end, the subscription is cancelled and your account moves to a free plan (Free, or Academic for an academic email address); subscribe again to get the paid plan back. {/* LEGAL-REVIEW: the dunning window and failed-payment emails. Neither is in code today: the webhook handles only checkout and subscription events, and past_due keeps the paid plan (sdv-db billing_routes.py). Match whatever the L5 billing build does. */}
 6. **Price changes.** We email you at least 30 days before a new price applies to your subscription. {/* LEGAL-REVIEW: the notice period for price changes. */}
 7. **Taxes** are added where the law requires. {/* LEGAL-REVIEW: sales-tax collection, and whether Stripe Tax is on. */}
 
@@ -82,7 +82,7 @@ You may cache API responses on your own servers, and keep data you downloaded wh
 
 ## 8. Changes to the API and to data
 
-- We add, change and retire endpoints and fields over time. We post breaking changes at least 30 days ahead when we can.
+- We add, change and retire endpoints and fields over time. We post breaking changes at least 30 days ahead when we can. {/* LEGAL-REVIEW: the notice period for breaking changes. */}
 - Sources change what they publish, sometimes without warning. If that removes data, we'll say so, but it isn't a breach of these terms. {/* LEGAL-REVIEW: whether a material loss of data needs a pro-rata credit. */}
 - No service level or uptime promise applies unless a commercial order form gives one.
 
