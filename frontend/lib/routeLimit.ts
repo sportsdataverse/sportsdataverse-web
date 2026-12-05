@@ -17,6 +17,10 @@ export const LIMITS = {
   magicTo: { limit: 3, windowSec: 3600 },
   // every magic link the site sends; sdv-db caps its own auth mail at 200 an hour too
   magicAll: { limit: 200, windowSec: 3600 },
+  /** feedback from one signed-in owner (sdv-db caps it again: 10 an hour, 30 a day) */
+  feedback: { limit: 10, windowSec: 3600 },
+  /** feedback from one IP, whoever is signed in (loose: a campus shares one NAT) */
+  feedbackIp: { limit: 60, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
 } satisfies Record<string, Omit<RateLimitOpts, "now">>;
