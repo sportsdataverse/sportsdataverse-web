@@ -19,9 +19,10 @@ function sentryIngestOrigin(dsn: string): string | null {
 }
 const SENTRY_ORIGIN = sentryIngestOrigin(SENTRY_DSN);
 
-// ponytail: CSP ships Report-Only (violations go to the browser console, no
-// report endpoint). Enforce it once the preview and prod consoles are clean;
-// a nonce-based script-src needs every page dynamic, so 'unsafe-inline' stays.
+// ponytail: CSP is enforced, with no report endpoint (violations show in the browser
+// console). A new third-party script, iframe or fetch host must be added here first,
+// or the browser blocks it. A nonce-based script-src needs every page dynamic, so
+// 'unsafe-inline' stays.
 const CSP = [
   "default-src 'self'",
   // vercel.live + pusher: the toolbar Vercel injects on preview deployments
@@ -29,9 +30,11 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  // DuckDB-WASM (jsDelivr) reads release parquet via github.com redirects
+  // DuckDB-WASM (jsDelivr) reads release parquet via github.com redirects, and its
+  // worker autoloads the parquet/json extensions from extensions.duckdb.org on first
+  // use (a block there surfaces only as "function signature mismatch" in the worker)
   // + the Sentry ingest host, when a DSN is configured
-  `connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://api.emailjs.com https://vercel.live wss://ws-us3.pusher.com${SENTRY_ORIGIN ? ` ${SENTRY_ORIGIN}` : ""}`,
+  `connect-src 'self' https://plausible.io https://api.github.com https://github.com https://*.githubusercontent.com https://data.sportsdataverse.org https://cdn.jsdelivr.net https://extensions.duckdb.org https://api.emailjs.com https://vercel.live wss://ws-us3.pusher.com${SENTRY_ORIGIN ? ` ${SENTRY_ORIGIN}` : ""}`,
   "worker-src 'self' blob:",
   "frame-src https://codepen.io https://codesandbox.io https://www.youtube.com https://saiemgilani.substack.com https://vercel.live",
   "frame-ancestors 'none'",
@@ -48,7 +51,7 @@ const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
-  { key: "Content-Security-Policy-Report-Only", value: CSP },
+  { key: "Content-Security-Policy", value: CSP },
 ];
 
 const nextConfig: NextConfig = {
