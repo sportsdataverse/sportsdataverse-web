@@ -15,6 +15,9 @@ const SDV_KEY = 'sdv_' + 'Ab3_-xY9'.repeat(5);
 // is checked only in the full-options test, where the scrubber drops request.data.)
 const REQUEST_LEAKS = ['SECRETQ', 'cookie-value', 'Boston', '8.8.4.4', 'Bearer xyz'];
 
+// The text around a leak, so a failure on CI says where it came from.
+const around = (raw: string, leak: string) => raw.slice(Math.max(0, raw.indexOf(leak) - 300), raw.indexOf(leak) + 60);
+
 type Envelope = [unknown, [{ type: string }, unknown][]];
 
 async function capture(overrides: Record<string, unknown>): Promise<{ raw: string; kinds: Set<string> }> {
@@ -67,14 +70,14 @@ test('dataCollection alone keeps request data out (scrubbing hooks disabled)', a
   const { raw, kinds } = await capture({ beforeSend: undefined, beforeSendSpan: undefined, integrations: undefined });
   assert.ok(kinds.has('event'), `an error event was sent (got ${[...kinds].join(',')})`);
   assert.ok(raw.includes('UA'), 'the allowed user-agent header is kept');
-  for (const leak of REQUEST_LEAKS) assert.ok(!raw.includes(leak), `SDK collected ${leak}`);
+  for (const leak of REQUEST_LEAKS) assert.ok(!raw.includes(leak), `SDK collected ${leak}: ${around(raw, leak)}`);
 });
 
 test('with the full options nothing personal leaves: errors, spans, envelope headers', async () => {
   const { raw, kinds } = await capture({});
   assert.ok(kinds.has('event'), `an error event was sent (got ${[...kinds].join(',')})`);
   for (const leak of [...REQUEST_LEAKS, 'body@c.io', 'SECRETCODE', 'u@v.io', 'b@c.io', '9.9.9.9', SDV_KEY]) {
-    assert.ok(!raw.includes(leak), `envelope leaks ${leak}`);
+    assert.ok(!raw.includes(leak), `envelope leaks ${leak}: ${around(raw, leak)}`);
   }
   assert.ok(raw.includes('[Filtered]'), 'the scrubber ran');
 });
