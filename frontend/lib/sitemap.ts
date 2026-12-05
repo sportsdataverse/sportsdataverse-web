@@ -3,7 +3,8 @@ import { SITE } from "./metadata";
 
 // Not listed: dynamic [slug] routes (posts and snippets come from their MDX
 // files below), member-only */manage pages, the per-visitor bookmark list and
-// the noindex join confirmation. The (platform) group is noindex as a whole.
+// the noindex join confirmation. The noindex (platform) group sits outside
+// app/(site), so it is never globbed.
 const UNLISTED = /\[|(^|\/)manage\/|^blog\/bookmark\/|^join\/confirmed\//;
 
 export default async function generate(): Promise<string> {
