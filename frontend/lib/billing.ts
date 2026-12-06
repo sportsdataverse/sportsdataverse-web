@@ -56,7 +56,7 @@ const BASE = "https://data.sportsdataverse.org";
  * bearer key). The owner comes from the session, never from request input.
  */
 export async function billingApi(
-  path: "/v1/billing/checkout-session" | "/v1/billing/portal-session",
+  path: "/v1/billing/checkout-session" | "/v1/billing/portal-session" | "/v1/billing/portal-session?flow=plan",
   owner: string,
   body: Record<string, string> | undefined,
   env: Record<string, string | undefined> = process.env,
@@ -95,6 +95,9 @@ const MESSAGES: Record<string, string> = {
   // a free account, or a paid plan we set by hand (no Stripe customer)
   no_billing_account: "There's no card billing on this account; contact us to change the plan.",
   too_many: "Too many attempts; wait a few minutes and try again.",
+  // the plan picker needs a live paid plan; Stripe refusing it leaves Manage billing working
+  no_plan_to_change: "There's no paid plan to change on this account. See the plans to start one.",
+  plan_change_unavailable: "Plan changes can't open right now. Use Manage billing, or try again later.",
   unavailable: UNAVAILABLE,
 };
 
@@ -156,8 +159,10 @@ export type BillingDeps = {
 
 /**
  * The whole of `POST /api/billing/checkout` (`kind` "checkout", body `{tier}`)
- * and `/api/billing/portal`, for the session `auth()` returned. The owner is the
- * session's; nothing but the plan is read from the body.
+ * and `/api/billing/portal` (body `{flow: "plan"}` opens Stripe's plan picker,
+ * which shows the new price and asks before charging), for the session `auth()`
+ * returned. The owner is the session's; nothing but the plan or flow is read
+ * from the body.
  */
 export async function billingPost(
   kind: "checkout" | "portal",
@@ -190,7 +195,9 @@ export async function billingPost(
     );
   }
   const log = deps.log ?? console.error;
-  const path = kind === "checkout" ? "/v1/billing/checkout-session" : "/v1/billing/portal-session";
+  const planFlow = kind === "portal" && (body as { flow?: unknown } | null)?.flow === "plan";
+  const path =
+    kind === "checkout" ? "/v1/billing/checkout-session" : planFlow ? "/v1/billing/portal-session?flow=plan" : "/v1/billing/portal-session";
   let res: Response;
   try {
     res = await billingApi(path, owner, send, deps.env, deps.fetchImpl);

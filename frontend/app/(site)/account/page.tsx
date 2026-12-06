@@ -135,9 +135,17 @@ function Loaded({
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Change or cancel the plan, update your card or get invoices on Stripe.
             </p>
-            <BillingButton from="/account" className="mt-4" variant="outline">
-              Manage billing
-            </BillingButton>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {/* Stripe's plan picker: it shows the new price and asks before charging */}
+              {subscription?.status === "active" || subscription?.status === "trialing" ? (
+                <BillingButton from="/account" flow="plan">
+                  Change plan
+                </BillingButton>
+              ) : null}
+              <BillingButton from="/account" variant="outline">
+                Manage billing
+              </BillingButton>
+            </div>
           </>
         ) : (
           <>

@@ -209,6 +209,33 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
   assert.equal(lines.length, n); // the buyer's own refusals aren't logged
 });
 
+test('billingPost: {flow: "plan"} opens the plan picker; anything else is the portal home', async () => {
+  const session = { owner: 'email:a@b.org' };
+  for (const [body, url] of [
+    [{ flow: 'plan' }, 'https://api.example/v1/billing/portal-session?flow=plan'],
+    [{ flow: 'cancel' }, 'https://api.example/v1/billing/portal-session'],
+    [null, 'https://api.example/v1/billing/portal-session'],
+  ] as const) {
+    const api = fakeApi(200, { url: 'https://billing.stripe.com/p/1' });
+    await billingPost('portal', session, body, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+    assert.equal(api.calls[0].url, url);
+    assert.equal(api.calls[0].init.body, undefined);
+  }
+  // checkout never takes the flow
+  const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
+  await billingPost('checkout', session, { tier: 'pro', flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+  assert.equal(api.calls[0].url, 'https://api.example/v1/billing/checkout-session');
+});
+
+test('billingReply: a plan change the API refuses says why, never "Stripe"', () => {
+  const none = billingReply(409, { detail: { error: 'no_plan_to_change' } });
+  assert.equal(none.status, 409);
+  assert.match((none.body as { message: string }).message, /no paid plan/);
+  const down = billingReply(409, { detail: { error: 'plan_change_unavailable' } });
+  assert.match((down.body as { message: string }).message, /Manage billing/);
+  assert.deepEqual(billingNext(down.status, down.body, '/account'), { message: (down.body as { message: string }).message });
+});
+
 test('billingNext: Stripe on success, /account on already_subscribed, sign-in on 401', () => {
   const url = 'https://checkout.stripe.com/c/pay/cs_test_1';
   assert.deepEqual(billingNext(200, { success: true, url }, '/pricing'), { go: url });
