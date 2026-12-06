@@ -19,6 +19,10 @@ export const LIMITS = {
   accountKeys: { limit: 20, windowSec: 3600 },
   /** the same, from one IP whoever is signed in */
   accountKeysIp: { limit: 60, windowSec: 3600 },
+  /** /account password changes by one signed-in owner (sdv-db also counts wrong passwords) */
+  accountPassword: { limit: 10, windowSec: 3600 },
+  /** "sign out everywhere": its own budget, so wrong-password guesses can't lock the owner out of it */
+  accountSessions: { limit: 20, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
   /** a signed-in account opening a checkout or the billing portal */

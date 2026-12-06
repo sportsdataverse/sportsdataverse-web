@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import AccountKeys from "@components/site/AccountKeys";
+import AccountSecurity from "@components/site/AccountSecurity";
 import BillingButton from "@components/site/BillingButton";
 import BillingHistory from "@components/site/BillingHistory";
 import { Button } from "@components/ui/button";
@@ -69,6 +70,12 @@ export default async function AccountPage() {
       ) : (
         <Loaded {...got} owner={owner} />
       )}
+      {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
+      {owner.startsWith("email:") && !("problem" in got && got.problem === "no-plan") ? (
+        <div className="mt-6">
+          <AccountSecurity email={owner.slice("email:".length)} />
+        </div>
+      ) : null}
     </div>
   );
 }

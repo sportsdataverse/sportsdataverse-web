@@ -11,6 +11,10 @@ import "next-auth/jwt";
  * `next-auth` package itself and the augmentation would silently fail to merge.
  */
 declare module "next-auth" {
+  interface User {
+    /** sdv-db's session version for the account at sign-in (customer sign-ins). */
+    sessionVersion?: number;
+  }
   interface Session {
     /** GitHub login (handle) of the signed-in user. */
     login?: string;
@@ -43,5 +47,8 @@ declare module "next-auth/jwt" {
     owner?: string;
     /** Epoch ms of the last org-membership re-validation (for TTL refresh). */
     membershipCheckedAt?: number;
+    /** A customer's: sdv-db's session version at sign-in, and when it was last checked (epoch ms). */
+    sessionVersion?: number;
+    sessionCheckedAt?: number;
   }
 }

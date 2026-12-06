@@ -15,7 +15,9 @@ const TOKEN_PAGES = ["/signin/email", "/verify-email", "/reset-password"];
 export function Providers({ children }: { children: React.ReactNode }) {
   const tokenPage = TOKEN_PAGES.includes(usePathname() ?? "");
   return (
-    <SessionProvider>
+    // polls /api/auth/session every 5 minutes while signed in: the jwt callback
+    // rewrites the cookie there, keeping a customer's session check current
+    <SessionProvider refetchInterval={300}>
       <PlausibleProvider src="https://plausible.io/js/pa-br2X7r1bxfJS5Uyxoz8Ol.js" enabled={tokenPage ? false : undefined}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider delayDuration={200}>

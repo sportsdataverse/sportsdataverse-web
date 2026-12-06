@@ -86,7 +86,7 @@ export function subscriptionLine(sub: Subscription | null, fmt: (iso: string) =>
 export type OwnerSend = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 
 /** sdv-db's `detail.error`, when a refusal carries one. */
-async function detailError(res: Response): Promise<unknown> {
+export async function detailError(res: Response): Promise<unknown> {
   const out = (await res.clone().json().catch(() => null)) as { detail?: { error?: unknown } } | null;
   return out?.detail?.error;
 }

@@ -170,6 +170,10 @@ export type OwnerCall = {
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
+  /** The browser's address, for sdv-db's per-IP limits (it trusts it only with the proxy key). */
+  clientIp?: string;
+  /** Give up after this long (default 15 s). */
+  timeoutMs?: number;
 };
 
 /**
@@ -186,11 +190,12 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
     headers: {
       "X-SDV-Proxy-Key": proxyKey,
       "X-SDV-Owner": call.owner,
+      ...(call.clientIp ? { "X-SDV-Client-IP": call.clientIp } : {}),
       ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: call.body === undefined ? undefined : JSON.stringify(call.body),
     cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(call.timeoutMs ?? 15000),
   });
 }
 
@@ -205,7 +210,7 @@ export async function provedAccount(
   proof: AccountProof,
   env: Env = process.env,
   fetchImpl: typeof fetch = fetch
-): Promise<{ owner: string; email: string } | "refused" | "rate_limited" | "unavailable"> {
+): Promise<{ owner: string; email: string; sessionVersion: number } | "refused" | "rate_limited" | "unavailable"> {
   let res: Response;
   try {
     res = await authApi({ path: "/v1/auth/account", body: proof }, env, fetchImpl);
@@ -215,9 +220,51 @@ export async function provedAccount(
   if (res.status === 400 || res.status === 403 || res.status === 422) return "refused";
   if (res.status === 429) return "rate_limited";
   if (res.status !== 200) return "unavailable";
-  const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown } | null;
+  const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
   if (typeof out?.owner !== "string" || !out.owner.startsWith("email:") || typeof out.email !== "string") return "unavailable";
-  return { owner: out.owner, email: out.email };
+  return { owner: out.owner, email: out.email, sessionVersion: versionOf(out.session_version) ?? 0 };
+}
+
+/** A session version as sdv-db sends it (a non-negative integer), else null. */
+export function versionOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * The account's session version now (`GET /v1/me/session`):
+ * - a number;
+ * - "gone" when sdv-db has no self-serve account for the owner (deleted, or moved to
+ *   an internal tier): that session ends;
+ * - "absent" on a 404 (an sdv-db without the route, or signup off): nothing to check;
+ * - "unknown" for anything else (down, slow, a refused proxy key). The jwt callback
+ *   keeps a session through "unknown" only for a grace period.
+ * A refused check (a 4xx other than 404, 408, 429) is logged: revocation can't land
+ * while it lasts.
+ */
+export async function currentSessionVersion(
+  owner: string,
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<number | "gone" | "absent" | "unknown"> {
+  try {
+    const res = await ownerApi({ method: "GET", path: "/v1/me/session", owner, timeoutMs: 3000 }, env, fetchImpl);
+    if (res.ok) return versionOf(((await res.json().catch(() => null)) as { session_version?: unknown } | null)?.session_version) ?? "unknown";
+    if (res.status === 404) return "absent";
+    const out = (await res.json().catch(() => null)) as { detail?: { error?: unknown } } | null;
+    if (res.status === 403 && out?.detail?.error === "no_self_serve_account") return "gone";
+    if (res.status < 500 && res.status !== 408 && res.status !== 429) console.warn(`session version check refused: HTTP ${res.status}`);
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/** The password provider's user from sdv-db's `/v1/auth/login` answer, or null when it isn't one. */
+export function passwordUser(body: unknown): { id: string; email: string; sessionVersion?: number } | null {
+  const b = body as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
+  if (typeof b?.owner !== "string" || !b.owner.startsWith("email:") || typeof b.email !== "string") return null;
+  // no version: an sdv-db without session versions (the token then counts as 0, and is not "versioned")
+  return { id: b.owner, email: b.email, sessionVersion: versionOf(b.session_version) ?? undefined };
 }
 
 /**

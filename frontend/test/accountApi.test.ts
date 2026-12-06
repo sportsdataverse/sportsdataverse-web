@@ -1,6 +1,6 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountPost, authApi, passwordProblem, peekMagicLink, provedAccount, refreshSignupFlag, safeCallback, signupEnabled } from '../lib/accountApi.ts';
+import { accountPost, authApi, currentSessionVersion, passwordProblem, passwordUser, peekMagicLink, provedAccount, refreshSignupFlag, safeCallback, signupEnabled } from '../lib/accountApi.ts';
 
 const ON = { SDV_API_AUTH_PROXY_KEY: 'proxy-secret', SDV_DATA_API_URL: 'https://api.test' };
 const req = (body: unknown) => new Request('https://site.test/api/account/x', { method: 'POST', body: JSON.stringify(body) });
@@ -97,7 +97,9 @@ test('a magic link is minted by sdv-db, with the visitor named, like register (s
 
 test('provedAccount: sdv-db checks the proof and names the owner; the site never supplies one', async () => {
   const ok = recorder(200, { owner: 'email:a@gmail.com', email: 'a@gmail.com', tier: 'free' });
-  assert.deepEqual(await provedAccount({ google_id_token: 'eyJ.x.y' }, ON, ok.fetchImpl), { owner: 'email:a@gmail.com', email: 'a@gmail.com' });
+  assert.deepEqual(await provedAccount({ google_id_token: 'eyJ.x.y' }, ON, ok.fetchImpl), { owner: 'email:a@gmail.com', email: 'a@gmail.com', sessionVersion: 0 });
+  const v = recorder(200, { owner: 'email:a@gmail.com', email: 'a@gmail.com', session_version: 4 });
+  assert.equal((await provedAccount({ magic_token: 't'.repeat(43) }, ON, v.fetchImpl) as { sessionVersion: number }).sessionVersion, 4);
   assert.equal(ok.calls[0].url, 'https://api.test/v1/auth/account');
   assert.deepEqual(JSON.parse(String(ok.calls[0].init.body)), { google_id_token: 'eyJ.x.y' });
   const h = ok.calls[0].init.headers as Record<string, string>;
@@ -153,4 +155,55 @@ test('a 422 on a form without a password is about the address (magic link, regis
   const { fetchImpl } = recorder(422, {});
   const res = await accountPost(req({ token: 't'.repeat(43), password: 'p'.repeat(12) }), '/v1/auth/verify-email', ['token', 'password'], '1.2.3.4', ON, fetchImpl);
   assert.match((await res.json()).message, /password/);
+});
+
+test('currentSessionVersion: a number, "gone", "absent" or "unknown"; a refused check is logged', async (t) => {
+  const warned: string[] = [];
+  t.mock.method(console, 'warn', (m: string) => warned.push(m));
+  const ok = recorder(200, { session_version: 7 });
+  assert.equal(await currentSessionVersion('email:a@x.org', ON, ok.fetchImpl), 7);
+  assert.equal(ok.calls[0].url, 'https://api.test/v1/me/session');
+  const h = ok.calls[0].init.headers as Record<string, string>;
+  assert.equal(h['X-SDV-Owner'], 'email:a@x.org');
+  assert.equal(h['X-SDV-Proxy-Key'], 'proxy-secret');
+  assert.ok(ok.calls[0].init.signal); // bounded: it runs in the jwt callback
+  for (const [status, body, want, logged] of [
+    [403, { detail: { error: 'no_self_serve_account' } }, 'gone', false],
+    [404, { detail: 'Not Found' }, 'absent', false], // an sdv-db without the route, or signup off
+    [401, { detail: { error: 'no_self_serve_account' } }, 'unknown', true], // only sdv-db's coded 403 is "gone"
+    [403, { detail: { error: 'address_not_proved' } }, 'unknown', true],
+    [401, { detail: 'bad proxy key' }, 'unknown', true],
+    [429, {}, 'unknown', false],
+    [503, {}, 'unknown', false],
+    [200, { session_version: -1 }, 'unknown', false],
+    [200, { session_version: '7' }, 'unknown', false],
+  ] as const) {
+    warned.length = 0;
+    assert.equal(await currentSessionVersion('email:a@x.org', ON, recorder(status, body).fetchImpl), want, `${status}`);
+    assert.equal(warned.length, logged ? 1 : 0, `${status} logged`);
+  }
+  const down = (async () => {
+    throw new Error('down');
+  }) as unknown as typeof fetch;
+  assert.equal(await currentSessionVersion('email:a@x.org', ON, down), 'unknown');
+  assert.equal(await currentSessionVersion('email:a@x.org', {}, ok.fetchImpl), 'unknown'); // not configured
+});
+
+test('passwordUser: an email owner with its session version; anything else is not a user', () => {
+  assert.deepEqual(passwordUser({ owner: 'email:a@x.org', email: 'a@x.org', session_version: 3 }), {
+    id: 'email:a@x.org',
+    email: 'a@x.org',
+    sessionVersion: 3,
+  });
+  assert.equal(passwordUser({ owner: 'email:a@x.org', email: 'a@x.org' })?.sessionVersion, undefined); // an sdv-db without versions
+  for (const bad of [null, {}, { owner: 'gh:x', email: 'x' }, { owner: 'email:a@x.org' }]) assert.equal(passwordUser(bad), null);
+});
+
+test('ownerApi passes the browser address only when given one', async () => {
+  const r = recorder(200, {});
+  const { ownerApi } = await import('../lib/accountApi.ts');
+  await ownerApi({ method: 'GET', path: '/v1/me/usage', owner: 'email:a@x.org', clientIp: '1.2.3.4' }, ON, r.fetchImpl);
+  await ownerApi({ method: 'GET', path: '/v1/me/usage', owner: 'email:a@x.org' }, ON, r.fetchImpl);
+  assert.equal((r.calls[0].init.headers as Record<string, string>)['X-SDV-Client-IP'], '1.2.3.4');
+  assert.equal((r.calls[1].init.headers as Record<string, string>)['X-SDV-Client-IP'], undefined);
 });

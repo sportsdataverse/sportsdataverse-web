@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { SESSION_CHECK_MS, SESSION_GRACE_MS, customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
@@ -51,10 +51,13 @@ test('a Google owner comes from sdv-db, never from the profile', () => {
 
 test("googleSignIn hands sdv-db's owner and address to the jwt callback on the same account object", async () => {
   const sent: unknown[] = [];
-  const account: { provider: string; id_token?: unknown; sdvOwner?: string; sdvEmail?: string } = { provider: 'google', id_token: 'eyJ.a.b' };
+  const account: { provider: string; id_token?: unknown; sdvOwner?: string; sdvEmail?: string; sdvSessionVersion?: number } = {
+    provider: 'google',
+    id_token: 'eyJ.a.b',
+  };
   const ok = await googleSignIn(account, async (proof) => {
     sent.push(proof);
-    return { owner: 'email:ann@gmail.com', email: 'ann@gmail.com' };
+    return { owner: 'email:ann@gmail.com', email: 'ann@gmail.com', sessionVersion: 6 };
   });
   assert.equal(ok, true);
   assert.deepEqual(sent, [{ google_id_token: 'eyJ.a.b' }]);
@@ -63,6 +66,7 @@ test("googleSignIn hands sdv-db's owner and address to the jwt callback on the s
   assert.equal(stampSignIn(token, account, { id: '108234', email: 'Ann@Gmail.com' }), true);
   assert.equal(token.owner, 'email:ann@gmail.com');
   assert.equal(token.email, 'ann@gmail.com');
+  assert.equal(token.sessionVersion, 6); // sdv-db's version reaches the token, not a default 0
 });
 
 test('googleSignIn refuses without a token or on a refusal, and sends trouble to /signin', async () => {
@@ -102,9 +106,9 @@ test('magicSignIn: sdv-db names the user; refused is null; trouble is a code to 
   assert.deepEqual(
     await magicSignIn(t, async (p) => {
       sent.push(p);
-      return { owner: 'email:a@x.org', email: 'a@x.org' };
+      return { owner: 'email:a@x.org', email: 'a@x.org', sessionVersion: 4 };
     }),
-    { id: 'email:a@x.org', email: 'a@x.org' }
+    { id: 'email:a@x.org', email: 'a@x.org', sessionVersion: 4 }
   );
   assert.deepEqual(sent, [{ magic_token: t }]);
   assert.equal(await magicSignIn(t, async () => 'refused'), null);
@@ -121,4 +125,122 @@ test('magicSignIn: sdv-db names the user; refused is null; trouble is a code to 
     );
   }
   assert.equal(asked, 0); // a malformed token never reaches sdv-db
+});
+
+test('a sign-in stamps the session version sdv-db answered, from whichever provider', () => {
+  const pw: AuthToken = {};
+  stampSignIn(pw, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 1000);
+  assert.deepEqual([pw.sessionVersion, pw.sessionCheckedAt], [3, 1000]);
+  const g: AuthToken = {};
+  stampSignIn(g, { provider: 'google', sdvOwner: 'email:a@x.org', sdvSessionVersion: 2 }, { id: '108', sessionVersion: 99 }, 1000);
+  assert.equal(g.sessionVersion, 2); // Google's user object is never trusted for it
+  for (const bad of [undefined, -1, 1.5, '4', NaN]) {
+    const t: AuthToken = {};
+    stampSignIn(t, { provider: 'magic-link' }, { id: 'email:a@x.org', sessionVersion: bad }, 1000);
+    assert.equal(t.sessionVersion, 0);
+  }
+  // later requests keep the stamp
+  stampSignIn(pw, undefined, undefined, 5000);
+  assert.deepEqual([pw.sessionVersion, pw.sessionCheckedAt], [3, 1000]);
+});
+
+test('sessionCurrent: a newer version or a deleted account ends it; asks at most once a period', async () => {
+  let asked = 0;
+  const reader = (v: number | 'gone' | 'absent' | 'unknown') => async () => {
+    asked += 1;
+    return v;
+  };
+  const t: AuthToken = { sessionVersion: 2, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, reader(5), SESSION_CHECK_MS - 1), true); // inside the period: not asked
+  assert.equal(asked, 0);
+  assert.equal(await sessionCurrent(t, reader(2), SESSION_CHECK_MS), true);
+  assert.deepEqual([asked, t.sessionCheckedAt, t.sessionConfirmedAt], [1, SESSION_CHECK_MS, SESSION_CHECK_MS]);
+  assert.equal(await sessionCurrent({ sessionVersion: 3 }, reader(1), 0), true); // older than the stamp: fine
+  assert.equal(await sessionCurrent(t, reader(3), 3 * SESSION_CHECK_MS), false);
+  assert.equal(await sessionCurrent({ sessionVersion: 0 }, reader('gone'), 0), false); // account deleted
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: -SESSION_GRACE_MS * 9 }, reader('absent'), 0), true); // sdv-db without the check
+  // a token from before versions (no stamp) is version 0: any bump ends it
+  assert.equal(await sessionCurrent({}, reader(1), 0), false);
+  assert.equal(await sessionCurrent({}, reader(0), 0), true);
+  // a check time in the future (clock moved back) is asked again, not trusted
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionCheckedAt: 10 * SESSION_CHECK_MS }, reader(1), 0), false);
+});
+
+test('sessionCurrent: "unknown" keeps a session only for the grace period after the last answer', async () => {
+  const unknown = async () => 'unknown' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS - 1), true);
+  assert.equal(t.sessionConfirmedAt, 0); // an unknown answer confirms nothing
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS + SESSION_CHECK_MS), false);
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: 0 }, async () => { throw new Error('down'); }, SESSION_GRACE_MS), false);
+  // the boundary: exactly the grace after the last answer is over
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: 0 }, unknown, SESSION_GRACE_MS), false);
+  // a token with no answer on record has no grace, and gains none from asking again
+  const old: AuthToken = { sessionVersion: 0 };
+  assert.equal(await sessionCurrent(old, unknown, 5), false);
+  assert.equal(old.sessionConfirmedAt, undefined);
+  // a clock that went back: the grace counts from now, and nothing is rewritten
+  const ahead: AuthToken = { sessionVersion: 0, sessionConfirmedAt: 10 * SESSION_GRACE_MS };
+  assert.equal(await sessionCurrent(ahead, unknown, 0), true);
+  assert.equal(ahead.sessionConfirmedAt, 10 * SESSION_GRACE_MS);
+});
+
+test('sessionCurrent: "absent" confirms like an answer, until the token has seen a version', async () => {
+  const absent = async () => 'absent' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 2), true);
+  assert.equal(t.sessionConfirmedAt, SESSION_GRACE_MS * 2); // an old sdv-db is an answer
+  assert.equal(await sessionCurrent(t, async () => 0, SESSION_GRACE_MS * 3), true);
+  assert.equal(t.sessionVersioned, true);
+  // a 404 after a version is "unknown": kept through the grace, then ended
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 3 + SESSION_CHECK_MS), true);
+  assert.equal(t.sessionConfirmedAt, SESSION_GRACE_MS * 3); // not refreshed
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 4), false);
+});
+
+test('the jwt decision: a fresh sign-in is never second-guessed; later requests are checked', async () => {
+  let asked = 0;
+  const newer = async () => {
+    asked += 1;
+    return 9;
+  };
+  assert.equal(await customerSessionGood({ sessionVersion: 1 }, { provider: 'password' }, newer, 0), true);
+  assert.equal(asked, 0);
+  assert.equal(await customerSessionGood({ sessionVersion: 1 }, undefined, newer, 0), false);
+  assert.equal(asked, 1);
+});
+
+test('sign-in marks a token versioned only when sdv-db named a version', () => {
+  const pw: AuthToken = {};
+  stampSignIn(pw, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 7);
+  assert.deepEqual([pw.sessionVersion, pw.sessionVersioned, pw.sessionCheckedAt, pw.sessionConfirmedAt], [3, true, 7, 7]);
+  const google: AuthToken = {};
+  stampSignIn(google, { provider: 'google', sdvOwner: 'email:a@x.org', sdvSessionVersion: 0 }, { id: '1' });
+  assert.equal(google.sessionVersioned, true);
+  for (const v of [undefined, -1, 1.5, '3']) {
+    const old: AuthToken = {};
+    stampSignIn(old, { provider: 'magic-link' }, { id: 'email:a@x.org', sessionVersion: v });
+    assert.deepEqual([old.sessionVersion, old.sessionVersioned], [0, false], String(v));
+  }
+  // versioned at sign-in: a 404 on the very first check is already "unknown", not an old sdv-db
+  const t: AuthToken = {};
+  stampSignIn(t, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 0);
+  assert.equal(t.sessionVersioned, true);
+});
+
+test('sessionCurrent: the grace runs out between checks too', async () => {
+  const unknown = async () => 'unknown' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS - 1), true); // asked: kept
+  let asked = 0;
+  const counting = async () => {
+    asked += 1;
+    return 'unknown' as const;
+  };
+  // inside the check period, not asked again, but the grace has ended
+  assert.equal(await sessionCurrent(t, counting, SESSION_GRACE_MS), false);
+  assert.equal(asked, 0);
+  // a recent confirmed answer keeps the usual throttle
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionCheckedAt: 100, sessionConfirmedAt: 100 }, counting, 101), true);
+  assert.equal(asked, 0);
 });
