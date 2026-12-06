@@ -170,7 +170,8 @@ export async function keysPost(req: Request, action: "issue" | "revoke" | "rotat
     return json(200, { ok: true, key_id: out.key_id, owner: out.owner, token: out.token, note: out.note ?? null, scopes });
   }
   if (res.status === 409) return json(409, { ok: false, message: "Your plan's keys are all in use. Revoke one first." });
-  if (res.status === 404 && action !== "issue") return json(404, { ok: false, message: "No such key on this account." });
+  // gone: the page drops the row (another tab revoked or rotated it)
+  if (res.status === 404 && action !== "issue") return json(404, { ok: false, gone: true, message: "No such key on this account." });
   if (res.status === 403) {
     const error = await detailError(res);
     if (error === "no_self_serve_account") return json(403, { ok: false, message: "This account has no self-serve plan." });

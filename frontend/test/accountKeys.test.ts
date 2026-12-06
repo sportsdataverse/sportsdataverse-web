@@ -142,13 +142,18 @@ test('a rotate goes to that key id only and passes the new token back once', asy
   assert.deepEqual(await out.json(), { ok: true, key_id: 'sdv_new', owner: 'email:a@x.org', token: 'sdv_secret', note: 'laptop', scopes: ['read', 'trigger'] });
   // a key that isn't ours (or is gone) is our 404 text; an answer without a token is a retry
   const gone = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(404, { detail: 'no key sdv_abc on this account' }));
-  assert.equal((await gone.res).status, 404);
+  const lost = await gone.res;
+  assert.equal(lost.status, 404);
+  assert.deepEqual(await lost.json(), { ok: false, gone: true, message: 'No such key on this account.' }); // the page drops the row
   const odd = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(200, { key_id: 'sdv_new' }));
   assert.equal((await odd.res).status, 503);
 });
 
 test('sdv-db refusals become our own text', async () => {
-  const cases: ['issue' | 'revoke', Response, number, RegExp, string | null][] = [
+  const cases: ['issue' | 'revoke' | 'rotate', Response, number, RegExp, string | null][] = [
+    ['rotate', reply(403, NOT_PROVED), 401, /Sign in again/, null],
+    ['rotate', reply(429, {}, { 'Retry-After': '30' }), 429, /try again later/i, '30'],
+    ['rotate', reply(500), 503, /try again later/i, null],
     ['issue', reply(409, { detail: 'already holds 1 active key(s) of 1 allowed' }), 409, /Revoke one first/, null],
     ['revoke', reply(404, { detail: 'no key sdv_abc on this account' }), 404, /No such key/, null],
     ['issue', reply(404, { detail: 'Not Found' }), 503, /try again later/i, null], // only a revoke has a key to miss

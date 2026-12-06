@@ -46,13 +46,15 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
   }
 
   async function rotate(id: string) {
-    if (!window.confirm(`New token for ${id}? The old token stops working at once; the label and limits stay.`)) return;
+    const hides = minted ? " The new token shown above will be hidden: copy it first." : "";
+    if (!window.confirm(`New token for ${id}? The old token stops working at once; the label and limits stay.${hides}`)) return;
     setBusy("rotate");
     setError(null);
     setStatus("");
     const out = await post("/api/account/keys/rotate", { key_id: id });
     setBusy(null);
     if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
+      if (out.gone === true) setRows((r) => r.filter((k) => k.key_id !== id));
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
       return;
     }
@@ -61,6 +63,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     const fresh = { key_id: out.key_id as string, note: (out.note as string | null) ?? null, created_at: new Date().toISOString(), last_used: null, calls: 0 };
     setRows((r) => r.map((k) => (k.key_id === id ? fresh : k)));
     setStatus(`Key ${id} replaced by ${out.key_id}. Copy its token now: it's shown once.`);
+    heading.current?.focus(); // its button is gone; the token card is just below
   }
 
   async function revoke(id: string) {
@@ -72,6 +75,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     setBusy(null);
     // sdv-db answers 200 for an already-revoked key; a 404 is a key it won't revoke here
     if (!out.ok) {
+      if (out.gone === true) setRows((r) => r.filter((k) => k.key_id !== id));
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
       return;
     }
