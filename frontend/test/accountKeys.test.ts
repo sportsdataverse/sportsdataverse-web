@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keysPost, loadAccount, type KeysDeps, type OwnerSend } from '../lib/accountKeys.ts';
+import { keysPost, loadAccount, subscriptionLine, type KeysDeps, type OwnerSend } from '../lib/accountKeys.ts';
 
 const NONE = { detail: { error: 'no_self_serve_account' } };
 const NOT_PROVED = { detail: { error: 'address_not_proved' } };
@@ -9,14 +9,41 @@ const KEY = { key_id: 'sdv_abc', disabled: false, created_at: '2026-12-05T00:00:
 
 const reply = (status: number, body: unknown = {}, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
 
-test('the account page loads usage, then keys', async () => {
+const SUB = { status: 'active', current_period_end: '2027-01-01T00:00:00+00:00', cancel_at_period_end: false, ends_at: null };
+
+test('the account page loads usage, then keys, then the subscription', async () => {
   const calls: string[] = [];
   const send: OwnerSend = async (method, path) => {
     calls.push(`${method} ${path}`);
+    if (path === '/v1/me/subscription') return reply(200, SUB);
     return path === '/v1/me/usage' ? reply(200, USAGE) : reply(200, { owner: 'email:a@x.org', keys: [KEY] });
   };
-  assert.deepEqual(await loadAccount(send), { usage: USAGE, keys: [KEY] });
-  assert.deepEqual(calls, ['GET /v1/me/usage', 'GET /v1/me/keys']);
+  assert.deepEqual(await loadAccount(send), { usage: USAGE, keys: [KEY], subscription: SUB });
+  assert.deepEqual(calls, ['GET /v1/me/usage', 'GET /v1/me/keys', 'GET /v1/me/subscription']);
+});
+
+test('a missing or failing subscription route still loads the page', async () => {
+  for (const sub of [() => reply(404), () => reply(503), async () => { throw new Error('down'); }]) {
+    const send: OwnerSend = async (_m, path) => {
+      if (path === '/v1/me/subscription') return sub();
+      return path === '/v1/me/usage' ? reply(200, USAGE) : reply(200, { keys: [KEY] });
+    };
+    assert.deepEqual(await loadAccount(send), { usage: USAGE, keys: [KEY], subscription: null });
+  }
+});
+
+test('the plan line says when it renews, ends, or needs a card', () => {
+  const fmt = (iso: string) => iso.slice(0, 10);
+  assert.equal(subscriptionLine(SUB, fmt), 'Active; renews on 2027-01-01.');
+  assert.equal(
+    subscriptionLine({ ...SUB, cancel_at_period_end: true, ends_at: '2027-01-01T00:00:00+00:00' }, fmt),
+    'Active; ends on 2027-01-01 (it will not renew).'
+  );
+  assert.match(subscriptionLine({ ...SUB, status: 'past_due' }, fmt) ?? '', /^Payment overdue; update your card/);
+  assert.equal(subscriptionLine({ ...SUB, current_period_end: null }, fmt), 'Active.');
+  for (const over of [null, { ...SUB, status: null }, { ...SUB, status: 'canceled' }, { ...SUB, status: 'incomplete_expired' }]) {
+    assert.equal(subscriptionLine(over, fmt), null);
+  }
 });
 
 test('the account page says why it cannot load', async () => {

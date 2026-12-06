@@ -1,7 +1,8 @@
 /**
  * `/account`'s calls to sdv-db for the signed-in owner, through the site proxy
  * (sdv-db#315): usage (`GET /v1/me/usage`), keys (`GET /v1/me/keys`), a new key
- * (`POST /v1/me/keys`) and a revoke (`POST /v1/me/keys/{id}/revoke`). No
+ * (`POST /v1/me/keys`), a revoke (`POST /v1/me/keys/{id}/revoke`) and the
+ * subscription's status (`GET /v1/me/subscription`). No
  * next-auth import: test/accountKeys.test.ts loads this under node --test.
  */
 
@@ -24,6 +25,37 @@ export type Usage = {
   keys: { key_id: string; calls: number }[];
 };
 
+/** sdv-db `GET /v1/me/subscription`: the plan as the newest Stripe event left it. */
+export type Subscription = {
+  status: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  ends_at: string | null;
+};
+
+const STATUS_TEXT: Record<string, string> = {
+  active: "Active",
+  trialing: "Trial",
+  past_due: "Payment overdue",
+  unpaid: "Unpaid",
+  incomplete: "Awaiting payment",
+  incomplete_expired: "Expired",
+  canceled: "Cancelled",
+  paused: "Paused",
+};
+
+/**
+ * One line for the plan box: the status, then when it renews or ends. Null with
+ * no subscription, or one that is over (the tier line already says free).
+ */
+export function subscriptionLine(sub: Subscription | null, fmt: (iso: string) => string): string | null {
+  if (!sub?.status || sub.status === "canceled" || sub.status === "incomplete_expired") return null;
+  const status = STATUS_TEXT[sub.status] ?? sub.status;
+  if (sub.ends_at) return `${status}; ends on ${fmt(sub.ends_at)} (it will not renew).`;
+  if (sub.status === "past_due") return `${status}; update your card in billing to keep the plan.`;
+  return sub.current_period_end ? `${status}; renews on ${fmt(sub.current_period_end)}.` : `${status}.`;
+}
+
 /** One owner-scoped sdv-db call (ownerApi). */
 export type OwnerSend = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 
@@ -36,7 +68,7 @@ async function detailError(res: Response): Promise<unknown> {
 /** What `/account` shows: the owner's usage and keys, or why it can't. */
 export async function loadAccount(
   send: OwnerSend
-): Promise<{ usage: Usage; keys: KeyMeta[] } | { problem: "no-plan" | "not-proved" | "unavailable" }> {
+): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "unavailable" }> {
   try {
     const u = await send("GET", "/v1/me/usage");
     if (!u.ok) {
@@ -49,10 +81,20 @@ export async function loadAccount(
     if (!k.ok) return { problem: "unavailable" };
     const usage = (await u.json()) as Usage;
     const keys = ((await k.json()) as { keys: KeyMeta[] }).keys;
-    return { usage, keys };
+    return { usage, keys, subscription: await loadSubscription(send) };
   } catch (e) {
     console.warn(`account load failed: ${(e as Error).message}`);
     return { problem: "unavailable" };
+  }
+}
+
+/** The plan's status line is extra: an API without the route, or a failure, leaves it out. */
+async function loadSubscription(send: OwnerSend): Promise<Subscription | null> {
+  try {
+    const r = await send("GET", "/v1/me/subscription");
+    return r.ok ? ((await r.json()) as Subscription) : null;
+  } catch {
+    return null;
   }
 }
 

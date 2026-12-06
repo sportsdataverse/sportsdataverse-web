@@ -8,13 +8,13 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
-import { loadAccount, type KeyMeta, type Usage } from "@lib/accountKeys";
+import { loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** The signed-in customer's plan, usage and API keys; 404 while customer accounts are off. */
 export default async function AccountPage() {
@@ -67,10 +67,11 @@ export default async function AccountPage() {
   );
 }
 
-function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
+function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[]; subscription: Subscription | null }) {
   const tier = (TIERS as Record<string, Tier>)[u.tier];
   const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
   const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
+  const line = subscriptionLine(subscription, fmtDate);
   return (
     <div className="mt-8 space-y-6">
       <section className="rounded-lg border border-border bg-card p-5">
@@ -80,6 +81,7 @@ function Loaded({ usage: u, keys }: { usage: Usage; keys: KeyMeta[] }) {
             See plans
           </Link>
         </div>
+        {line ? <p className={`mt-2 text-sm ${subscription?.status === "past_due" ? "text-destructive" : "text-muted-foreground"}`}>{line}</p> : null}
         {u.metered && u.quota !== null ? (
           <div className="mt-4 space-y-2 text-sm">
             <p>
