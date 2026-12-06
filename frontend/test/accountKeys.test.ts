@@ -72,7 +72,7 @@ test('the plan line says when it renews, ends, or needs a card', () => {
   assert.equal(subscriptionLine(null, fmt), null);
 });
 
-function run(action: 'issue' | 'revoke', body: unknown, over: Partial<KeysDeps> = {}, answer: () => Promise<Response> = async () => reply(200, {})) {
+function run(action: 'issue' | 'revoke' | 'rotate', body: unknown, over: Partial<KeysDeps> = {}, answer: () => Promise<Response> = async () => reply(200, {})) {
   const sent: unknown[][] = [];
   const deps: KeysDeps = {
     enabled: true,
@@ -101,7 +101,9 @@ test('off, signed out, limited, a bad body, a long label or a bad key id never r
     ['issue', { note: '😀'.repeat(501) }, {}, 422], // code points, as sdv-db counts
     ['revoke', { key_id: '../keys/other' }, {}, 404],
     ['revoke', {}, {}, 404],
-  ] as ['issue' | 'revoke', unknown, Partial<KeysDeps>, number][]) {
+    ['rotate', { key_id: '../keys/other' }, {}, 404],
+    ['rotate', 'null', {}, 400],
+  ] as ['issue' | 'revoke' | 'rotate', unknown, Partial<KeysDeps>, number][]) {
     const { sent, res } = run(action, body, over);
     assert.equal((await res).status, status, `${action} ${status}`);
     assert.equal(sent.length, 0);
@@ -114,7 +116,7 @@ test('a new key: the call sdv-db gets, and the token passed back once', async ()
   const out = await res;
   assert.equal(out.status, 200);
   assert.deepEqual(sent, [['email:a@x.org', 'POST', '/v1/me/keys', { note: 'laptop' }]]); // never the scopes asked for
-  assert.deepEqual(await out.json(), { ok: true, key_id: 'sdv_new', owner: 'email:a@x.org', token: 'sdv_secret', note: 'laptop' });
+  assert.deepEqual(await out.json(), { ok: true, key_id: 'sdv_new', owner: 'email:a@x.org', token: 'sdv_secret', note: 'laptop', scopes: ['read'] });
 });
 
 test('a label of 500 code points is fine', async () => {
@@ -129,6 +131,20 @@ test('a revoke goes to that key id only', async () => {
   assert.equal(out.status, 200);
   assert.deepEqual(await out.json(), { ok: true }); // nothing of sdv-db's reply passes through
   assert.deepEqual(sent, [['email:a@x.org', 'POST', '/v1/me/keys/sdv_abc/revoke']]);
+});
+
+test('a rotate goes to that key id only and passes the new token back once', async () => {
+  const made = { key_id: 'sdv_new', owner: 'email:a@x.org', scopes: ['read', 'trigger'], token: 'sdv_secret', note: 'laptop', issued_by: null, revoked: 1 };
+  const { sent, res } = run('rotate', { key_id: 'sdv_abc', note: 'ignored' }, {}, async () => reply(200, made));
+  const out = await res;
+  assert.equal(out.status, 200);
+  assert.deepEqual(sent, [['email:a@x.org', 'POST', '/v1/me/keys/sdv_abc/rotate']]); // no body: nothing of ours changes the key
+  assert.deepEqual(await out.json(), { ok: true, key_id: 'sdv_new', owner: 'email:a@x.org', token: 'sdv_secret', note: 'laptop', scopes: ['read', 'trigger'] });
+  // a key that isn't ours (or is gone) is our 404 text; an answer without a token is a retry
+  const gone = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(404, { detail: 'no key sdv_abc on this account' }));
+  assert.equal((await gone.res).status, 404);
+  const odd = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(200, { key_id: 'sdv_new' }));
+  assert.equal((await odd.res).status, 503);
 });
 
 test('sdv-db refusals become our own text', async () => {

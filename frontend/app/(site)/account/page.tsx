@@ -124,7 +124,7 @@ function Loaded({
       <AccountKeys
         initial={keys
           .filter((k) => !k.disabled)
-          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, calls: calls[k.key_id] ?? 0 }))}
+          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0 }))}
         allowed={tier?.keys ?? 1}
       />
 

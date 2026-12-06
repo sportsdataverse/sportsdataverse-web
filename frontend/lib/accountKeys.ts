@@ -13,7 +13,8 @@ export const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** sdv-db `SelfMintRequest.note` */
 export const MAX_NOTE = 500;
 
-export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null };
+/** `last_used`: the key's latest counted call (UTC ISO); null when none this deploy has seen. */
+export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null; last_used?: string | null };
 export type Usage = {
   tier: string;
   metered: boolean;
@@ -132,10 +133,12 @@ const json = (status: number, body: Record<string, unknown>) => Response.json(bo
 const TRY_LATER = "Keys can't be changed right now. Try again later.";
 
 /**
- * `POST /api/account/keys` (`{note?}`: a new key, its token shown once) and
- * `POST /api/account/keys/revoke` (`{key_id}`). Our own text, never sdv-db's.
+ * `POST /api/account/keys` (`{note?}`: a new key, its token shown once),
+ * `POST /api/account/keys/revoke` (`{key_id}`) and `POST /api/account/keys/rotate`
+ * (`{key_id}`: a new token for the key, keeping its label and limits; the old one
+ * stops working). Our own text, never sdv-db's.
  */
-export async function keysPost(req: Request, action: "issue" | "revoke", deps: KeysDeps): Promise<Response> {
+export async function keysPost(req: Request, action: "issue" | "revoke" | "rotate", deps: KeysDeps): Promise<Response> {
   if (!deps.enabled) return json(404, { ok: false, message: "Not found." });
   const owner = await deps.owner();
   if (!owner) return json(401, { ok: false, message: "Sign in to manage keys." });
@@ -153,7 +156,7 @@ export async function keysPost(req: Request, action: "issue" | "revoke", deps: K
     } else {
       const id = typeof raw.key_id === "string" && KEY_ID.test(raw.key_id) ? raw.key_id : null;
       if (!id) return json(404, { ok: false, message: "No such key on this account." });
-      res = await deps.send(owner, "POST", `/v1/me/keys/${id}/revoke`);
+      res = await deps.send(owner, "POST", `/v1/me/keys/${id}/${action}`);
     }
   } catch (e) {
     console.warn(`account keys ${action} failed: ${(e as Error).message}`);
@@ -163,10 +166,11 @@ export async function keysPost(req: Request, action: "issue" | "revoke", deps: K
     const out = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (action === "revoke") return json(200, { ok: true });
     if (typeof out?.token !== "string" || typeof out.key_id !== "string") return json(503, { ok: false, message: TRY_LATER });
-    return json(200, { ok: true, key_id: out.key_id, owner: out.owner, token: out.token, note: out.note ?? null });
+    const scopes = Array.isArray(out.scopes) && out.scopes.every((s) => typeof s === "string") ? out.scopes : ["read"];
+    return json(200, { ok: true, key_id: out.key_id, owner: out.owner, token: out.token, note: out.note ?? null, scopes });
   }
   if (res.status === 409) return json(409, { ok: false, message: "Your plan's keys are all in use. Revoke one first." });
-  if (res.status === 404 && action === "revoke") return json(404, { ok: false, message: "No such key on this account." });
+  if (res.status === 404 && action !== "issue") return json(404, { ok: false, message: "No such key on this account." });
   if (res.status === 403) {
     const error = await detailError(res);
     if (error === "no_self_serve_account") return json(403, { ok: false, message: "This account has no self-serve plan." });

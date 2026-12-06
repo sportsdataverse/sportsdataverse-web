@@ -6,7 +6,9 @@ import { Button } from "@components/ui/button";
 import { MAX_NOTE } from "@lib/accountKeys";
 import { fmtCalls } from "@lib/tiers";
 
-type Row = { key_id: string; note: string | null; created_at: string; calls: number };
+type Row = { key_id: string; note: string | null; created_at: string; last_used: string | null; calls: number };
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC" });
 
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
@@ -16,11 +18,11 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; message
   return ((await r?.json().catch(() => null)) as { ok: boolean }) ?? { ok: false };
 }
 
-/** The signed-in owner's active keys: a new one (its token shown once), or a revoke. */
+/** The signed-in owner's active keys: a new one (its token shown once), a new token for one, or a revoke. */
 export default function AccountKeys({ initial, allowed }: { initial: Row[]; allowed: number }) {
   const [rows, setRows] = useState(initial);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"issue" | "revoke" | null>(null);
+  const [busy, setBusy] = useState<"issue" | "revoke" | "rotate" | null>(null);
   const [minted, setMinted] = useState<MintedKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -38,9 +40,27 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
       return;
     }
     setMinted({ key_id: out.key_id, owner: String(out.owner ?? ""), scopes: ["read"], token: out.token, revoked: 0 });
-    setRows((r) => [...r, { key_id: out.key_id as string, note: (out.note as string | null) ?? null, created_at: new Date().toISOString(), calls: 0 }]);
+    setRows((r) => [...r, { key_id: out.key_id as string, note: (out.note as string | null) ?? null, created_at: new Date().toISOString(), last_used: null, calls: 0 }]);
     setNote("");
     setStatus(`New key ${out.key_id} made. Copy its token now: it's shown once.`);
+  }
+
+  async function rotate(id: string) {
+    if (!window.confirm(`New token for ${id}? The old token stops working at once; the label and limits stay.`)) return;
+    setBusy("rotate");
+    setError(null);
+    setStatus("");
+    const out = await post("/api/account/keys/rotate", { key_id: id });
+    setBusy(null);
+    if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
+      setError(out.message ?? "Keys can't be changed right now. Try again later.");
+      return;
+    }
+    const scopes = Array.isArray(out.scopes) ? (out.scopes as string[]) : ["read"];
+    setMinted({ key_id: out.key_id, owner: String(out.owner ?? ""), scopes, token: out.token, revoked: 1 });
+    const fresh = { key_id: out.key_id as string, note: (out.note as string | null) ?? null, created_at: new Date().toISOString(), last_used: null, calls: 0 };
+    setRows((r) => r.map((k) => (k.key_id === id ? fresh : k)));
+    setStatus(`Key ${id} replaced by ${out.key_id}. Copy its token now: it's shown once.`);
   }
 
   async function revoke(id: string) {
@@ -84,13 +104,18 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
               <div className="min-w-0">
                 <p className="font-mono">{k.key_id}</p>
                 <p className="text-muted-foreground">
-                  {k.note ? `${k.note} · ` : ""}created {new Date(k.created_at).toLocaleDateString("en-US", { timeZone: "UTC" })} ·{" "}
-                  {fmtCalls(k.calls)} calls this month
+                  {k.note ? `${k.note} · ` : ""}created {day(k.created_at)} · {fmtCalls(k.calls)} calls this month
+                  {k.last_used ? ` · last used ${day(k.last_used)}` : ""}
                 </p>
               </div>
-              <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`Revoke ${k.key_id}`} onClick={() => revoke(k.key_id)}>
-                Revoke
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`New token for ${k.key_id}`} onClick={() => rotate(k.key_id)}>
+                  New token
+                </Button>
+                <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`Revoke ${k.key_id}`} onClick={() => revoke(k.key_id)}>
+                  Revoke
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
