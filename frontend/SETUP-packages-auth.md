@@ -93,7 +93,9 @@ no key, so it still sees accounts off. Setup:
 Checkout answers 403 (`checkout_not_open`) for customer (`email:`) accounts until sdv-db
 sets `SDV_API_PREVIEW_CHECKOUT_ENABLED=1`, because Stripe is live. An unlisted address
 gets the status a listed one would: 202 with no mail, or a failed sign-in. Other
-branches' builds, without the key, see accounts off.
+branches' builds, without the key, see accounts off. Testers sign in at
+`preview.sportsdataverse.org` itself. A deployment's own `*.vercel.app` URL starts
+Google sign-in on a host whose PKCE cookie the alias's callback cannot read, so it fails.
 
 Customer accounts (Google, email link, email + password, /account, checkout) follow
 one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from

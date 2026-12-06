@@ -50,6 +50,7 @@ test('a preview build asks with the proxy key; production and a keyless preview 
     { ...env, VERCEL_ENV: 'production' },
     { ...env, VERCEL_ENV: undefined },
     { ...env, SDV_API_AUTH_PROXY_KEY: undefined },
+    { ...env, SDV_DATA_API_URL: 'http://api.test' }, // never over plain http
   ]) {
     const off = api(json(200, { signup_enabled: false }));
     assert.equal(await refreshSignupFlag(other, off.fetchImpl, 1), false);
