@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@components/ui/button";
-import { billingNext } from "@lib/billing";
+import { billingBody, billingNext } from "@lib/billing";
 import type { TierName } from "@lib/tiers";
 
 /**
@@ -42,7 +42,7 @@ export default function BillingButton({
     const res = await fetch(tier ? "/api/billing/checkout" : "/api/billing/portal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: tier ? JSON.stringify({ tier }) : flow ? JSON.stringify({ flow }) : undefined,
+      body: billingBody(tier, flow),
     }).catch(() => null);
     const next = billingNext(res?.status ?? null, await res?.json().catch(() => null), from);
     if ("go" in next) {

@@ -10,6 +10,7 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
+import { canChangePlan } from "@lib/billing";
 import { URGENT, loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
@@ -137,7 +138,7 @@ function Loaded({
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               {/* Stripe's plan picker: it shows the new price and asks before charging */}
-              {subscription?.status === "active" || subscription?.status === "trialing" ? (
+              {canChangePlan(subscription?.status) ? (
                 <BillingButton from="/account" flow="plan">
                   Change plan
                 </BillingButton>

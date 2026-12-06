@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingApi, billingNext, billingOwner, billingPost, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { billingApi, billingBody, billingNext, billingOwner, billingPost, billingReply, canChangePlan, isPlan, isStripeUrl } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
@@ -225,6 +225,25 @@ test('billingPost: {flow: "plan"} opens the plan picker; anything else is the po
   const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
   await billingPost('checkout', session, { tier: 'pro', flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
   assert.equal(api.calls[0].url, 'https://api.example/v1/billing/checkout-session');
+});
+
+test('the buttons post the plan, or the flow, or nothing; Change plan shows only for a live plan', () => {
+  assert.equal(billingBody('pro'), '{"tier":"pro"}');
+  assert.equal(billingBody(undefined, 'plan'), '{"flow":"plan"}');
+  assert.equal(billingBody(), undefined);
+  assert.deepEqual(['active', 'trialing'].map(canChangePlan), [true, true]);
+  assert.deepEqual(['past_due', 'unpaid', 'paused', 'canceled', 'incomplete', '', null, undefined].map(canChangePlan), Array(8).fill(false));
+});
+
+test('billingPost: the plan-change refusals come through with their status and text', async () => {
+  for (const code of ['no_plan_to_change', 'plan_change_unavailable']) {
+    const lines: string[] = [];
+    const api = fakeApi(409, { detail: { error: code } });
+    const res = await billingPost('portal', { owner: 'email:a@b.org' }, { flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl, log: (l) => lines.push(l) });
+    assert.equal(res.status, 409);
+    assert.equal(((await res.json()) as { error: string }).error, code);
+    assert.deepEqual(lines, []); // the customer's state, not the site's fault: not logged
+  }
 });
 
 test('billingReply: a plan change the API refuses says why, never "Stripe"', () => {

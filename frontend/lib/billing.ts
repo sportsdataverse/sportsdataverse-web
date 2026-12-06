@@ -79,6 +79,16 @@ export async function billingApi(
   });
 }
 
+/** What a billing button posts: `{tier}` for checkout, `{flow}` for the plan picker, else nothing. */
+export function billingBody(tier?: TierName, flow?: "plan"): string | undefined {
+  return tier ? JSON.stringify({ tier }) : flow ? JSON.stringify({ flow }) : undefined;
+}
+
+/** Stripe's plan picker needs a live paid plan (sdv-db answers 409 `no_plan_to_change` otherwise). */
+export function canChangePlan(status: string | null | undefined): boolean {
+  return status === "active" || status === "trialing";
+}
+
 export type BillingReply = {
   status: number;
   body: { success: true; url: string } | { success: false; error: string; message: string };
