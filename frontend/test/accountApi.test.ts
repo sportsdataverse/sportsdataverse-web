@@ -170,6 +170,7 @@ test('currentSessionVersion: a number, "gone", "absent" or "unknown"; a refused 
   for (const [status, body, want, logged] of [
     [403, { detail: { error: 'no_self_serve_account' } }, 'gone', false],
     [404, { detail: 'Not Found' }, 'absent', false], // an sdv-db without the route, or signup off
+    [401, { detail: { error: 'no_self_serve_account' } }, 'unknown', true], // only sdv-db's coded 403 is "gone"
     [403, { detail: { error: 'address_not_proved' } }, 'unknown', true],
     [401, { detail: 'bad proxy key' }, 'unknown', true],
     [429, {}, 'unknown', false],

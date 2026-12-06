@@ -70,8 +70,8 @@ export default async function AccountPage() {
       ) : (
         <Loaded {...got} owner={owner} />
       )}
-      {/* every email customer, with or without a plan: a GitHub session is not versioned, so it can't be ended from here */}
-      {owner.startsWith("email:") ? (
+      {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
+      {owner.startsWith("email:") && !("problem" in got && got.problem === "no-plan") ? (
         <div className="mt-6">
           <AccountSecurity email={owner.slice("email:".length)} />
         </div>

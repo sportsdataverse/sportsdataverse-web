@@ -173,10 +173,29 @@ test('sessionCurrent: "unknown" keeps a session only for the grace period after 
   assert.equal(t.sessionConfirmedAt, 0); // an unknown answer confirms nothing
   assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS + SESSION_CHECK_MS), false);
   assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: 0 }, async () => { throw new Error('down'); }, SESSION_GRACE_MS), false);
-  // a token from before confirmations starts its grace at its first unknown answer
+  // the boundary: exactly the grace after the last answer is over
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: 0 }, unknown, SESSION_GRACE_MS), false);
+  // a token with no answer on record has no grace, and gains none from asking again
   const old: AuthToken = { sessionVersion: 0 };
-  assert.equal(await sessionCurrent(old, unknown, 5), true);
-  assert.equal(old.sessionConfirmedAt, 5);
+  assert.equal(await sessionCurrent(old, unknown, 5), false);
+  assert.equal(old.sessionConfirmedAt, undefined);
+  // a clock that went back: the grace counts from now, and nothing is rewritten
+  const ahead: AuthToken = { sessionVersion: 0, sessionConfirmedAt: 10 * SESSION_GRACE_MS };
+  assert.equal(await sessionCurrent(ahead, unknown, 0), true);
+  assert.equal(ahead.sessionConfirmedAt, 10 * SESSION_GRACE_MS);
+});
+
+test('sessionCurrent: "absent" confirms like an answer, until the token has seen a version', async () => {
+  const absent = async () => 'absent' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 2), true);
+  assert.equal(t.sessionConfirmedAt, SESSION_GRACE_MS * 2); // an old sdv-db is an answer
+  assert.equal(await sessionCurrent(t, async () => 0, SESSION_GRACE_MS * 3), true);
+  assert.equal(t.sessionVersioned, true);
+  // a 404 after a version is "unknown": kept through the grace, then ended
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 3 + SESSION_CHECK_MS), true);
+  assert.equal(t.sessionConfirmedAt, SESSION_GRACE_MS * 3); // not refreshed
+  assert.equal(await sessionCurrent(t, absent, SESSION_GRACE_MS * 4), false);
 });
 
 test('the jwt decision: a fresh sign-in is never second-guessed; later requests are checked', async () => {

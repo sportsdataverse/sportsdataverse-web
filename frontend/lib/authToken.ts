@@ -21,6 +21,8 @@ export type AuthToken = {
   sessionCheckedAt?: number;
   /** when sdv-db last answered it (epoch ms): "unknown" answers keep the session only for SESSION_GRACE_MS after */
   sessionConfirmedAt?: number;
+  /** set once sdv-db answered a version: a later "absent" (404) is then a rollback or a misconfiguration, not an old sdv-db */
+  sessionVersioned?: boolean;
 };
 
 /** How often a customer's session is checked against sdv-db's session version. */
@@ -108,13 +110,17 @@ export async function magicSignIn(
  * SESSION_CHECK_MS (`read`: lib/accountApi.ts `currentSessionVersion`):
  * - a version past the one stamped at sign-in ends it (sign out everywhere, a password
  *   change or reset), and so does "gone" (the account was deleted);
- * - "absent" (an sdv-db without the check) keeps it;
+ * - "absent" (an sdv-db without the check, or signup off) keeps it, until a token
+ *   has seen a version: after that a 404 counts as "unknown" (a rollback must not
+ *   quietly undo a revoke);
  * - "unknown" keeps it only until SESSION_GRACE_MS after sdv-db last answered, so
- *   an outage, or anything that makes the check fail, cannot keep a revoked session alive.
+ *   an outage, or anything that makes the check fail, cannot keep a revoked session
+ *   alive. A token with no answer on record has no grace.
  * A token from before versions existed counts as version 0, so any later bump ends it.
- * ponytail: a server component's auth() can't rewrite the cookie, so its check time
- * is kept only when /api/auth/session or a route handler runs; until then each
- * auth() past the period asks again (one indexed read, 3 s timeout). Persist it in proxy.ts if that load shows.
+ * The answer times live in the cookie, which only /api/auth/session and route
+ * handlers rewrite: the SessionProvider polls the first every 5 minutes
+ * (app/providers.tsx), so an open tab keeps its grace current. A server
+ * component's auth() past the period asks again (one indexed read, 3 s timeout).
  */
 export async function sessionCurrent(
   token: AuthToken,
@@ -123,16 +129,22 @@ export async function sessionCurrent(
 ): Promise<boolean> {
   const since = now - (token.sessionCheckedAt ?? -Infinity);
   if (since >= 0 && since < SESSION_CHECK_MS) return true;
-  const got = await read().catch(() => "unknown" as const);
+  let got = await read().catch(() => "unknown" as const);
   token.sessionCheckedAt = now;
   if (got === "gone") return false;
+  if (got === "absent" && token.sessionVersioned) {
+    console.warn("session version check answered 404 after it had answered a version");
+    got = "unknown";
+  }
   if (got === "unknown") {
-    // a token from before confirmations (or a clock that went back) starts its grace now
-    if (typeof token.sessionConfirmedAt !== "number" || token.sessionConfirmedAt > now) token.sessionConfirmedAt = now;
-    return now - token.sessionConfirmedAt < SESSION_GRACE_MS;
+    // a clock that went back counts the grace from now; no answer on record, none
+    const confirmed = Math.min(token.sessionConfirmedAt ?? -Infinity, now);
+    return now - confirmed < SESSION_GRACE_MS;
   }
   token.sessionConfirmedAt = now;
-  return got === "absent" || got <= asVersion(token.sessionVersion);
+  if (got === "absent") return true;
+  token.sessionVersioned = true;
+  return got <= asVersion(token.sessionVersion);
 }
 
 /** The jwt callback's decision for a customer token: a fresh sign-in (`account` set) just stamped the version. */
