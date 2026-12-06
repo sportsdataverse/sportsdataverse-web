@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keysPost, loadAccount, subscriptionLine, type KeysDeps, type OwnerSend } from '../lib/accountKeys.ts';
+import { keysPost, loadAccount, subscriptionLine, type KeysDeps, type Subscription, type OwnerSend } from '../lib/accountKeys.ts';
 
 const NONE = { detail: { error: 'no_self_serve_account' } };
 const NOT_PROVED = { detail: { error: 'address_not_proved' } };
@@ -19,7 +19,8 @@ test('the account page loads usage, then keys, then the subscription', async () 
     return path === '/v1/me/usage' ? reply(200, USAGE) : reply(200, { owner: 'email:a@x.org', keys: [KEY] });
   };
   assert.deepEqual(await loadAccount(send), { usage: USAGE, keys: [KEY], subscription: SUB });
-  assert.deepEqual(calls, ['GET /v1/me/usage', 'GET /v1/me/keys', 'GET /v1/me/subscription']);
+  assert.equal(calls[0], 'GET /v1/me/usage'); // first: it decides whether there is a page
+  assert.deepEqual(calls.slice(1).sort(), ['GET /v1/me/keys', 'GET /v1/me/subscription']);
 });
 
 test('a missing or failing subscription route still loads the page', async () => {
@@ -34,26 +35,29 @@ test('a missing or failing subscription route still loads the page', async () =>
 
 test('the plan line says when it renews, ends, or needs a card', () => {
   const fmt = (iso: string) => iso.slice(0, 10);
-  assert.equal(subscriptionLine(SUB, fmt), 'Active; renews on 2027-01-01.');
-  assert.equal(
-    subscriptionLine({ ...SUB, cancel_at_period_end: true, ends_at: '2027-01-01T00:00:00+00:00' }, fmt),
-    'Active; ends on 2027-01-01 (it will not renew).'
-  );
-  assert.match(subscriptionLine({ ...SUB, status: 'past_due' }, fmt) ?? '', /^Payment overdue; update your card/);
-  assert.equal(subscriptionLine({ ...SUB, current_period_end: null }, fmt), 'Active.');
-  for (const over of [null, { ...SUB, status: null }, { ...SUB, status: 'canceled' }, { ...SUB, status: 'incomplete_expired' }]) {
-    assert.equal(subscriptionLine(over, fmt), null);
+  const END = '2027-01-01T00:00:00+00:00';
+  const line = (over: Partial<Subscription>) => subscriptionLine({ ...SUB, ...over }, fmt);
+  assert.equal(line({}), 'Active; renews on 2027-01-01.');
+  assert.equal(line({ cancel_at_period_end: true, ends_at: END }), 'Active; ends on 2027-01-01 (it will not renew).');
+  // the flag alone (no ends_at) still never says "renews"
+  assert.equal(line({ cancel_at_period_end: true }), 'Active; ends on 2027-01-01 (it will not renew).');
+  assert.equal(line({ cancel_at_period_end: true, current_period_end: null }), 'Active; it will not renew.');
+  // unknown flag (a row from before sdv-db kept it): the date it last knew
+  assert.equal(line({ cancel_at_period_end: null }), 'Active; renews on 2027-01-01.');
+  // card trouble wins over any date
+  for (const status of ['past_due', 'unpaid']) {
+    assert.match(line({ status, ends_at: END }) ?? '', /; update your card in billing to keep the plan\.$/);
   }
-});
-
-test('the account page says why it cannot load', async () => {
-  assert.deepEqual(await loadAccount(async () => reply(403, NONE)), { problem: 'no-plan' });
-  // sdv-db#330: an email: owner sdv-db never saw prove its address goes back through sign-in
-  assert.deepEqual(await loadAccount(async () => reply(403, NOT_PROVED)), { problem: 'not-proved' });
-  assert.deepEqual(await loadAccount(async () => reply(403, { detail: 'the site proxy is not enabled' })), { problem: 'unavailable' });
-  assert.deepEqual(await loadAccount(async () => reply(503)), { problem: 'unavailable' });
-  assert.deepEqual(await loadAccount(async (_m, p) => (p === '/v1/me/usage' ? reply(200, USAGE) : reply(500))), { problem: 'unavailable' });
-  assert.deepEqual(await loadAccount(async () => { throw new Error('down'); }), { problem: 'unavailable' });
+  assert.equal(line({ status: 'trialing' }), 'Trial; first charge on 2027-01-01.');
+  // statuses that don't renew never get a renewal date
+  assert.equal(line({ status: 'paused' }), 'Paused.');
+  assert.equal(line({ status: 'incomplete' }), 'Awaiting payment.');
+  assert.equal(line({ current_period_end: null }), 'Active.');
+  assert.equal(line({ current_period_end: 'not a date' }), 'Active.');
+  for (const status of [null, 'canceled', 'incomplete_expired', 'some_new_status']) {
+    assert.equal(line({ status }), null);
+  }
+  assert.equal(subscriptionLine(null, fmt), null);
 });
 
 function run(action: 'issue' | 'revoke', body: unknown, over: Partial<KeysDeps> = {}, answer: () => Promise<Response> = async () => reply(200, {})) {

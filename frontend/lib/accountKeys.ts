@@ -29,7 +29,8 @@ export type Usage = {
 export type Subscription = {
   status: string | null;
   current_period_end: string | null;
-  cancel_at_period_end: boolean;
+  /** null: recorded before sdv-db kept it (unknown) */
+  cancel_at_period_end: boolean | null;
   ends_at: string | null;
 };
 
@@ -39,21 +40,28 @@ const STATUS_TEXT: Record<string, string> = {
   past_due: "Payment overdue",
   unpaid: "Unpaid",
   incomplete: "Awaiting payment",
-  incomplete_expired: "Expired",
-  canceled: "Cancelled",
   paused: "Paused",
 };
 
+/** Statuses that keep the plan only once the card is fixed. */
+export const URGENT = new Set(["past_due", "unpaid"]);
+
 /**
  * One line for the plan box: the status, then when it renews or ends. Null with
- * no subscription, or one that is over (the tier line already says free).
+ * no subscription, one that is over (the tier line already says free), or a
+ * status this page doesn't know (better silent than wrong).
  */
 export function subscriptionLine(sub: Subscription | null, fmt: (iso: string) => string): string | null {
-  if (!sub?.status || sub.status === "canceled" || sub.status === "incomplete_expired") return null;
-  const status = STATUS_TEXT[sub.status] ?? sub.status;
-  if (sub.ends_at) return `${status}; ends on ${fmt(sub.ends_at)} (it will not renew).`;
-  if (sub.status === "past_due") return `${status}; update your card in billing to keep the plan.`;
-  return sub.current_period_end ? `${status}; renews on ${fmt(sub.current_period_end)}.` : `${status}.`;
+  const status = sub?.status ? STATUS_TEXT[sub.status] : undefined;
+  if (!sub || !status) return null;
+  const date = (iso: string | null) => (iso && !Number.isNaN(Date.parse(iso)) ? fmt(iso) : null);
+  if (URGENT.has(sub.status!)) return `${status}; update your card in billing to keep the plan.`;
+  const ends = date(sub.ends_at ?? (sub.cancel_at_period_end ? sub.current_period_end : null));
+  if (ends) return `${status}; ends on ${ends} (it will not renew).`;
+  if (sub.cancel_at_period_end) return `${status}; it will not renew.`;
+  const next = sub.status === "active" || sub.status === "trialing" ? date(sub.current_period_end) : null;
+  if (!next) return `${status}.`;
+  return sub.status === "trialing" ? `${status}; first charge on ${next}.` : `${status}; renews on ${next}.`;
 }
 
 /** One owner-scoped sdv-db call (ownerApi). */
@@ -77,11 +85,11 @@ export async function loadAccount(
       if (notProved(u.status, error)) return { problem: "not-proved" };
       return { problem: error === "no_self_serve_account" ? "no-plan" : "unavailable" };
     }
-    const k = await send("GET", "/v1/me/keys");
+    const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
     if (!k.ok) return { problem: "unavailable" };
     const usage = (await u.json()) as Usage;
     const keys = ((await k.json()) as { keys: KeyMeta[] }).keys;
-    return { usage, keys, subscription: await loadSubscription(send) };
+    return { usage, keys, subscription };
   } catch (e) {
     console.warn(`account load failed: ${(e as Error).message}`);
     return { problem: "unavailable" };

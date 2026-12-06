@@ -8,7 +8,7 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
-import { loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
+import { URGENT, loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
@@ -81,7 +81,7 @@ function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[
             See plans
           </Link>
         </div>
-        {line ? <p className={`mt-2 text-sm ${subscription?.status === "past_due" ? "text-destructive" : "text-muted-foreground"}`}>{line}</p> : null}
+        {line ? <p className={`mt-2 text-sm ${URGENT.has(subscription?.status ?? "") ? "text-destructive" : "text-muted-foreground"}`}>{line}</p> : null}
         {u.metered && u.quota !== null ? (
           <div className="mt-4 space-y-2 text-sm">
             <p>
