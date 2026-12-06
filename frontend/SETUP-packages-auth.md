@@ -84,9 +84,12 @@ so it still sees accounts off. Setup:
 - On sdv-db, set `SDV_API_PREVIEW_LINK_BASE=https://preview.sportsdataverse.org`, so email
   links open the preview.
 
-Checkout answers 403 for listed accounts until sdv-db sets
-`SDV_API_PREVIEW_CHECKOUT_ENABLED=1`, because Stripe is live. Other preview URLs (each
-branch's) also see accounts on, but their sign-in returns to the alias.
+Use a Preview `NEXTAUTH_SECRET` different from production's, so a preview session
+never opens on the live site. Checkout answers 403 for customer (`email:`) accounts
+until sdv-db sets `SDV_API_PREVIEW_CHECKOUT_ENABLED=1`, because Stripe is live. An
+unlisted address gets the answers a listed one would (no mail, a failed sign-in), so
+the list cannot be probed. Other preview URLs (each branch's) also see accounts on,
+but their sign-in returns to the alias.
 
 Customer accounts (Google, email link, email + password, /account, checkout) follow
 one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
