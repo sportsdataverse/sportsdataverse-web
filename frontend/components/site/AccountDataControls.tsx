@@ -13,7 +13,28 @@ export default function AccountDataControls({ email }: { email: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [exportError, setExportError] = useState("");
   const matches = typed.trim().toLowerCase() === email.toLowerCase();
+
+  // fetched rather than linked, so a refusal (signed out, too many tries) shows its reason instead of a failed download
+  async function download() {
+    setFetching(true);
+    setExportError("");
+    const r = await fetch("/api/account/export").catch(() => null);
+    if (r?.ok) {
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sportsdataverse-account.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } else {
+      const out = (await r?.json().catch(() => null)) as { message?: string } | null;
+      setExportError(out?.message ?? "The download didn't start. Try again later.");
+    }
+    setFetching(false);
+  }
 
   async function remove(e: React.FormEvent) {
     e.preventDefault();
@@ -41,13 +62,16 @@ export default function AccountDataControls({ email }: { email: string }) {
       <h2 className="font-display text-xl font-semibold uppercase tracking-wide">Your data</h2>
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          A JSON file with your profile, plan, API keys (names and dates, never the keys themselves), monthly usage and invoices.
+          A JSON file with your profile, plan, API keys (names and dates, never the keys themselves), monthly usage, feedback, plan history and invoices.
         </p>
-        <Button asChild variant="outline">
-          <a href="/api/account/export" download>
-            Download my data
-          </a>
+        <Button type="button" variant="outline" onClick={download} disabled={fetching}>
+          {fetching ? "Preparing…" : "Download my data"}
         </Button>
+        {exportError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {exportError}
+          </p>
+        ) : null}
       </div>
 
       <form onSubmit={remove} className="space-y-3 border-t border-border pt-4">
@@ -58,7 +82,7 @@ export default function AccountDataControls({ email }: { email: string }) {
         </p>
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">Type {email} to confirm</span>
-          <input className={FIELD} type="email" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input className={FIELD} type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
         </label>
         <Button type="submit" variant="destructive" disabled={busy || !matches}>
           {busy ? "Deleting…" : "Delete my account"}

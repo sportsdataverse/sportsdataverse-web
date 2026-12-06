@@ -18,6 +18,13 @@ function deps(answer: () => Response | Promise<Response>, over: Partial<KeysDeps
   return { sent, d };
 }
 const post = (body: unknown) => new Request('https://site.test/api/account/x', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+// every message these handlers may show: our own words, never sdv-db's
+const OURS = [
+  "Use a name of up to 64 characters, with no control or invisible characters.",
+  "Type your account's email address exactly to confirm.",
+  "Too many tries. Try again later.",
+  "This can't be done right now. Try again later.",
+];
 const detail = (status: number, d: unknown, headers: Record<string, string> = {}) => () => Response.json({ detail: d }, { status, headers });
 
 test('off, signed out, a GitHub owner or limited never reach sdv-db', async () => {
@@ -49,6 +56,12 @@ test('profile: the name goes to sdv-db; blank or null clears; a bad body never l
   const clear = deps(() => Response.json({ display_name: null }));
   assert.deepEqual(await (await profilePost(post({}), clear.d)).json(), { ok: true, display_name: null });
   assert.deepEqual(clear.sent[0][3], { display_name: null });
+  // a blank name goes as typed: sdv-db clears it
+  for (const blank of ['', '   ']) {
+    const b = deps(() => Response.json({ display_name: null }));
+    await profilePost(post({ display_name: blank }), b.d);
+    assert.deepEqual(b.sent[0][3], { display_name: blank });
+  }
   for (const [body, status] of [['{', 400], [[], 400], [{ display_name: 7 }, 422], [{ display_name: 'x'.repeat(257) }, 422]] as const) {
     const { sent, d } = deps(() => Response.json({}));
     assert.equal((await profilePost(post(body), d)).status, status, JSON.stringify(body));
@@ -59,6 +72,8 @@ test('profile: the name goes to sdv-db; blank or null clears; a bad body never l
 test("profile and delete: sdv-db's refusals become our own text", async () => {
   for (const [run, answer, status, says] of [
     [profilePost, detail(422, 'display name has control or invisible characters'), 422, 'up to 64 characters'],
+    [deletePost, detail(403, { error: 'address_not_proved' }), 401, 'Sign in again'],
+    [deletePost, detail(429, 'slow down', { 'Retry-After': '30' }), 429, 'Too many'],
     [profilePost, detail(403, { error: 'address_not_proved' }), 401, 'Sign in again'],
     [profilePost, detail(429, 'slow down', { 'Retry-After': '30' }), 429, 'Too many'],
     [profilePost, detail(500, 'boom'), 503, 'Try again later'],
@@ -72,7 +87,7 @@ test("profile and delete: sdv-db's refusals become our own text", async () => {
     assert.equal(res.status, status);
     const out = (await res.json()) as { message: string };
     assert.ok(out.message.includes(says), out.message);
-    assert.ok(!/invisible characters"|unreachable|only an email/.test(out.message)); // never sdv-db's words
+    if (status !== 401) assert.ok(OURS.includes(out.message), out.message);
     if (status === 429) assert.equal(res.headers.get('retry-after'), '30');
   }
 });
@@ -84,9 +99,13 @@ test('export: a JSON download, never cached; a refusal is our own text', async (
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-disposition') ?? '', /^attachment; filename="sportsdataverse-account\.json"$/);
   assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.deepEqual(await res.json(), data);
+  // passed through as sdv-db wrote it, so no number is rounded on the way
+  const big = '{"usage":[{"calls":12345678901234567890}]}';
+  assert.equal(await (await exportGet(deps(() => new Response(big)).d)).text(), big);
   assert.deepEqual(ok.sent, [['email:a@x.org', 'GET', '/v1/me/export']]);
-  for (const answer of [detail(503, 'payment provider unreachable'), () => new Response('not json'), () => { throw new Error('down'); }]) {
+  for (const answer of [detail(503, 'payment provider unreachable'), () => new Response('not json'), () => Response.json([1]), () => { throw new Error('down'); }]) {
     const r = await exportGet(deps(answer).d);
     assert.equal(r.status, 503);
     assert.equal(r.headers.get('content-disposition'), null);
@@ -95,10 +114,12 @@ test('export: a JSON download, never cached; a refusal is our own text', async (
 
 test('delete: only the account\'s own address, checked before sdv-db is asked', async () => {
   for (const typed of ['b@x.org', '', 'a@x.org.evil', undefined, 7]) {
-    const { sent, d } = deps(() => Response.json({ deleted: true }));
+    let spent = 0;
+    const { sent, d } = deps(() => Response.json({ deleted: true }), { limited: async () => (spent++, null) });
     const res = await deletePost(post({ confirm_email: typed }), d);
     assert.equal(res.status, 422, String(typed));
     assert.equal(sent.length, 0);
+    assert.equal(spent, 0); // a slip never spends the budget
   }
   const ok = deps(() => Response.json({ deleted: true, subscriptions_cancelled: 1 }));
   assert.deepEqual(await (await deletePost(post({ confirm_email: '  A@X.org ' }), ok.d)).json(), { ok: true });
@@ -107,6 +128,9 @@ test('delete: only the account\'s own address, checked before sdv-db is asked', 
   const down = await deletePost(post({ confirm_email: 'a@x.org' }), deps(() => { throw new Error('down'); }).d);
   assert.equal(down.status, 503);
   assert.match(((await down.json()) as { message: string }).message, /may already be deleted/);
+  // the retry after that: sdv-db has no account any more, which is what was asked
+  const gone = await deletePost(post({ confirm_email: 'a@x.org' }), deps(detail(403, { error: 'no_self_serve_account' })).d);
+  assert.deepEqual([gone.status, await gone.json()], [200, { ok: true }]);
 });
 
 test('loadProfile: the fields /account uses, or null', async () => {

@@ -20,14 +20,14 @@ export async function loadProfile(send: OwnerSend): Promise<Profile | null> {
   }
 }
 
-/** The gates every handler here shares: on, signed in, an email owner, under its budget. A Response to return, or the owner. */
+/** The gates every handler here shares: on, signed in, an email owner. A Response to return, or the owner. */
 async function gate(deps: KeysDeps): Promise<Response | string> {
   if (!deps.enabled) return json(404, { ok: false, message: "Not found." });
   const owner = await deps.owner();
   if (!owner) return json(401, { ok: false, message: "Sign in again to change this." });
   // a GitHub account can't be exported or deleted here (sdv-db refuses its deletion too)
   if (!owner.startsWith("email:")) return json(404, { ok: false, message: "Not found." });
-  return (await deps.limited(owner)) ?? owner;
+  return owner;
 }
 
 /** sdv-db's refusal as our own text: a stale address proof, 429 with its wait, or "try later". */
@@ -56,6 +56,9 @@ export async function profilePost(req: Request, deps: KeysDeps): Promise<Respons
   if (!b) return json(400, { ok: false, message: "Bad request." });
   const name = b.display_name ?? null;
   if (name !== null && (typeof name !== "string" || name.length > 256)) return json(422, { ok: false, message: BAD_NAME });
+  // only a try that reaches sdv-db spends the budget
+  const slow = await deps.limited(owner);
+  if (slow) return slow;
   let res: Response;
   try {
     res = await deps.send(owner, "POST", "/v1/me/profile", { display_name: name });
@@ -74,6 +77,8 @@ export async function profilePost(req: Request, deps: KeysDeps): Promise<Respons
 export async function exportGet(deps: KeysDeps): Promise<Response> {
   const owner = await gate(deps);
   if (typeof owner !== "string") return owner;
+  const slow = await deps.limited(owner);
+  if (slow) return slow;
   let res: Response;
   try {
     res = await deps.send(owner, "GET", "/v1/me/export");
@@ -82,13 +87,21 @@ export async function exportGet(deps: KeysDeps): Promise<Response> {
     return json(503, { ok: false, message: TRY_LATER });
   }
   if (!res.ok) return refused(res, () => null);
-  const data: unknown = await res.json().catch(() => null);
-  if (!data || typeof data !== "object") return json(503, { ok: false, message: TRY_LATER });
-  return new Response(JSON.stringify(data, null, 2), {
+  // sdv-db's text as it came (a re-serialised copy could round big numbers); only checked to be one JSON object
+  const text = await res.text().catch(() => "");
+  let data: unknown = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    /* not JSON: refused below */
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return json(503, { ok: false, message: TRY_LATER });
+  return new Response(text, {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": 'attachment; filename="sportsdataverse-account.json"',
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
@@ -105,6 +118,9 @@ export async function deletePost(req: Request, deps: KeysDeps): Promise<Response
   const typed = typeof b?.confirm_email === "string" ? b.confirm_email.trim().toLowerCase() : "";
   // checked here too, so a slip never reaches sdv-db
   if (typed !== owner.slice("email:".length)) return json(422, { ok: false, message: "Type your account's email address exactly to confirm." });
+  // a slip costs nothing: only a try that reaches sdv-db spends the budget
+  const slow = await deps.limited(owner);
+  if (slow) return slow;
   let res: Response;
   try {
     res = await deps.send(owner, "POST", "/v1/me/delete", { confirm_email: typed });
@@ -114,7 +130,10 @@ export async function deletePost(req: Request, deps: KeysDeps): Promise<Response
     return json(503, { ok: false, message: "No answer came back, so the account may already be deleted. Wait a minute, then reload the page." });
   }
   if (res.ok) return json(200, { ok: true });
-  return refused(res, (error) =>
-    error === "confirm_mismatch" ? json(422, { ok: false, message: "Type your account's email address exactly to confirm." }) : null
-  );
+  return refused(res, (error) => {
+    if (error === "confirm_mismatch") return json(422, { ok: false, message: "Type your account's email address exactly to confirm." });
+    // a retry after an answer that never came back: the account is already gone, which is what was asked
+    if (error === "no_self_serve_account") return json(200, { ok: true });
+    return null;
+  });
 }
