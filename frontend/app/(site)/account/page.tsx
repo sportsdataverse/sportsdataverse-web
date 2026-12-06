@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import AccountKeys from "@components/site/AccountKeys";
 import BillingButton from "@components/site/BillingButton";
+import BillingHistory from "@components/site/BillingHistory";
 import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
@@ -13,6 +15,9 @@ import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
+
+/** Statuses that still bill: the card is "charged", not just on file. */
+const LIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
@@ -61,13 +66,23 @@ export default async function AccountPage() {
           )}
         </p>
       ) : (
-        <Loaded {...got} />
+        <Loaded {...got} owner={owner} />
       )}
     </div>
   );
 }
 
-function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[]; subscription: Subscription | null }) {
+function Loaded({
+  usage: u,
+  keys,
+  subscription,
+  owner,
+}: {
+  usage: Usage;
+  keys: KeyMeta[];
+  subscription: Subscription | null;
+  owner: string;
+}) {
   const tier = (TIERS as Record<string, Tier>)[u.tier];
   const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
   const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
@@ -128,7 +143,6 @@ function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[
           <>
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Plus, Pro and Team are billed monthly through Stripe.
-              {subscription?.billing ? " Past invoices and your card stay on Stripe." : null}
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button asChild variant="outline">
@@ -143,6 +157,17 @@ function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[
             </div>
           </>
         )}
+        {subscription?.billing ? (
+          <Suspense
+            fallback={
+              <p role="status" className="mt-4 text-sm text-muted-foreground">
+                Loading your card and invoices…
+              </p>
+            }
+          >
+            <BillingHistory owner={owner} live={LIVE.has(subscription.status ?? "")} />
+          </Suspense>
+        ) : null}
       </section>
     </div>
   );
