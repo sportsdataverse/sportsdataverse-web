@@ -11,7 +11,8 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
-import { URGENT, loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
+import { canChangePlan } from "@lib/billing";
+import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
@@ -129,7 +130,7 @@ function Loaded({
       <AccountKeys
         initial={keys
           .filter((k) => !k.disabled)
-          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, calls: calls[k.key_id] ?? 0 }))}
+          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes) }))}
         allowed={tier?.keys ?? 1}
       />
 
@@ -140,9 +141,17 @@ function Loaded({
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Change or cancel the plan, update your card or get invoices on Stripe.
             </p>
-            <BillingButton from="/account" className="mt-4" variant="outline">
-              Manage billing
-            </BillingButton>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {/* Stripe's plan picker: it shows the new price and asks before charging */}
+              {canChangePlan(subscription) ? (
+                <BillingButton from="/account" flow="plan">
+                  Change plan
+                </BillingButton>
+              ) : null}
+              <BillingButton from="/account" variant="outline">
+                Manage billing
+              </BillingButton>
+            </div>
           </>
         ) : (
           <>

@@ -13,7 +13,8 @@
  * the routes are thin wrappers around `billingPost`, which it tests whole.
  *
  * The buttons on /pricing and /account are components/site/BillingButton.tsx:
- * it POSTs `{tier}` (checkout) or nothing (portal) and `billingNext` below says
+ * it POSTs `{tier}` (checkout), `{flow: "plan"}` (the portal's plan picker) or
+ * nothing (the portal home), and `billingNext` below says
  * where its answer sends the browser.
  */
 
@@ -56,7 +57,7 @@ const BASE = "https://data.sportsdataverse.org";
  * bearer key). The owner comes from the session, never from request input.
  */
 export async function billingApi(
-  path: "/v1/billing/checkout-session" | "/v1/billing/portal-session",
+  path: "/v1/billing/checkout-session" | "/v1/billing/portal-session" | "/v1/billing/portal-session?flow=plan",
   owner: string,
   body: Record<string, string> | undefined,
   env: Record<string, string | undefined> = process.env,
@@ -79,6 +80,24 @@ export async function billingApi(
   });
 }
 
+/** What a billing button posts: `{tier}` for checkout, `{flow}` for the plan picker, else nothing. */
+export function billingBody(tier?: TierName, flow?: "plan"): string | undefined {
+  return tier ? JSON.stringify({ tier }) : flow ? JSON.stringify({ flow }) : undefined;
+}
+
+/**
+ * Whether to offer Stripe's plan picker: a live plan that renews. sdv-db
+ * answers 409 `no_plan_to_change` without a paid plan, and Stripe refuses the
+ * picker for a plan that is cancelling or has a change already scheduled
+ * (`plan_change_unavailable`); those go through Manage billing.
+ */
+export function canChangePlan(
+  sub: { status: string | null; cancel_at_period_end: boolean | null; ends_at: string | null } | null | undefined
+): boolean {
+  if (!sub || (sub.status !== "active" && sub.status !== "trialing")) return false;
+  return sub.cancel_at_period_end === false && sub.ends_at === null;
+}
+
 export type BillingReply = {
   status: number;
   body: { success: true; url: string } | { success: false; error: string; message: string };
@@ -95,6 +114,9 @@ const MESSAGES: Record<string, string> = {
   // a free account, or a paid plan we set by hand (no Stripe customer)
   no_billing_account: "There's no card billing on this account; contact us to change the plan.",
   too_many: "Too many attempts; wait a few minutes and try again.",
+  // the plan picker needs a live paid plan; Stripe refusing it leaves Manage billing working
+  no_plan_to_change: "Your plan changed since this page loaded. Reload the page.",
+  plan_change_unavailable: "This plan can't be changed here right now. Manage billing shows why.",
   unavailable: UNAVAILABLE,
 };
 
@@ -156,8 +178,10 @@ export type BillingDeps = {
 
 /**
  * The whole of `POST /api/billing/checkout` (`kind` "checkout", body `{tier}`)
- * and `/api/billing/portal`, for the session `auth()` returned. The owner is the
- * session's; nothing but the plan is read from the body.
+ * and `/api/billing/portal` (body `{flow: "plan"}` opens Stripe's plan picker,
+ * which shows the new price and asks before charging), for the session `auth()`
+ * returned. The owner is the session's; nothing but the plan or flow is read
+ * from the body.
  */
 export async function billingPost(
   kind: "checkout" | "portal",
@@ -190,7 +214,9 @@ export async function billingPost(
     );
   }
   const log = deps.log ?? console.error;
-  const path = kind === "checkout" ? "/v1/billing/checkout-session" : "/v1/billing/portal-session";
+  const planFlow = kind === "portal" && (body as { flow?: unknown } | null)?.flow === "plan";
+  const path =
+    kind === "checkout" ? "/v1/billing/checkout-session" : planFlow ? "/v1/billing/portal-session?flow=plan" : "/v1/billing/portal-session";
   let res: Response;
   try {
     res = await billingApi(path, owner, send, deps.env, deps.fetchImpl);

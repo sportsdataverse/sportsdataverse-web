@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingApi, billingNext, billingOwner, billingPost, billingReply, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { billingApi, billingBody, billingNext, billingOwner, billingPost, billingReply, canChangePlan, isPlan, isStripeUrl } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
@@ -207,6 +207,60 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
     assert.equal(res.status, status);
   }
   assert.equal(lines.length, n); // the buyer's own refusals aren't logged
+});
+
+test('billingPost: {flow: "plan"} opens the plan picker; anything else is the portal home', async () => {
+  const session = { owner: 'email:a@b.org' };
+  for (const [body, url] of [
+    [{ flow: 'plan' }, 'https://api.example/v1/billing/portal-session?flow=plan'],
+    [{ flow: 'cancel' }, 'https://api.example/v1/billing/portal-session'],
+    [null, 'https://api.example/v1/billing/portal-session'],
+  ] as const) {
+    const api = fakeApi(200, { url: 'https://billing.stripe.com/p/1' });
+    await billingPost('portal', session, body, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+    assert.equal(api.calls[0].url, url);
+    assert.equal(api.calls[0].init.body, undefined);
+  }
+  // checkout never takes the flow
+  const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
+  await billingPost('checkout', session, { tier: 'pro', flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+  assert.equal(api.calls[0].url, 'https://api.example/v1/billing/checkout-session');
+});
+
+test('the buttons post the plan, or the flow, or nothing; Change plan shows only for a live plan', () => {
+  assert.equal(billingBody('pro'), '{"tier":"pro"}');
+  assert.equal(billingBody(undefined, 'plan'), '{"flow":"plan"}');
+  assert.equal(billingBody(), undefined);
+  const sub = (over: object) => ({ status: 'active', cancel_at_period_end: false, ends_at: null, ...over });
+  assert.deepEqual([sub({}), sub({ status: 'trialing' })].map(canChangePlan), [true, true]);
+  for (const status of ['past_due', 'unpaid', 'paused', 'canceled', 'incomplete', '', null]) assert.equal(canChangePlan(sub({ status })), false, String(status));
+  // cancelling, or a cancel date set, or not known to renew: Stripe refuses the picker
+  assert.equal(canChangePlan(sub({ cancel_at_period_end: true })), false);
+  assert.equal(canChangePlan(sub({ ends_at: '2027-01-01T00:00:00+00:00' })), false);
+  assert.equal(canChangePlan(sub({ cancel_at_period_end: null })), false);
+  assert.equal(canChangePlan(null), false);
+});
+
+test('billingPost: the plan-change refusals come through with their status and text', async () => {
+  for (const code of ['no_plan_to_change', 'plan_change_unavailable']) {
+    const lines: string[] = [];
+    const api = fakeApi(409, { detail: { error: code } });
+    const res = await billingPost('portal', { owner: 'email:a@b.org' }, { flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl, log: (l) => lines.push(l) });
+    assert.equal(res.status, 409);
+    assert.equal(((await res.json()) as { error: string }).error, code);
+    assert.deepEqual(lines, []); // the customer's state, not the site's fault: not logged
+  }
+});
+
+test('billingReply: a plan change the API refuses says why, never "Stripe"', () => {
+  const none = billingReply(409, { detail: { error: 'no_plan_to_change' } });
+  assert.equal(none.status, 409);
+  assert.match((none.body as { message: string }).message, /Reload/);
+  assert.deepEqual(billingNext(none.status, none.body, '/account'), { message: (none.body as { message: string }).message });
+  const down = billingReply(409, { detail: { error: 'plan_change_unavailable' } });
+  assert.match((down.body as { message: string }).message, /Manage billing/);
+  assert.doesNotMatch((down.body as { message: string }).message, /try again/i); // retrying never fixes it
+  assert.deepEqual(billingNext(down.status, down.body, '/account'), { message: (down.body as { message: string }).message });
 });
 
 test('billingNext: Stripe on success, /account on already_subscribed, sign-in on 401', () => {
