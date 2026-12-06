@@ -66,6 +66,28 @@ sdv-db checks Google's ID token itself and names the owner (sdv-db#330), so its
 `SDV_API_GOOGLE_CLIENT_ID` must be the same client id as `GOOGLE_ID`; while it is unset,
 `google_enabled` is false and the site hides Google.
 
+**Preview before launch.** While `SDV_API_SIGNUP_ENABLED` is off, sdv-db's preview list
+(`SDV_API_SIGNUP_ALLOWLIST`, sdv-db docs/api-tiers.md) lets listed addresses sign up and
+sign in on Vercel preview builds only. A preview build (`VERCEL_ENV=preview`) sends the
+proxy key with `GET /v1/auth/status`, and sdv-db answers it on. Production sends no key,
+so it still sees accounts off. Setup:
+
+- Point the alias `preview.sportsdataverse.org` at a preview deployment, and add the domain
+  in Vercel.
+- For the Preview environment on Vercel, set:
+  - `NEXTAUTH_URL=https://preview.sportsdataverse.org`;
+  - `SDV_API_AUTH_PROXY_KEY` (the same key as production);
+  - `GOOGLE_ID` / `GOOGLE_SECRET`;
+  - and no `SDV_SIGNUP_ENABLED=0`.
+- Register `https://preview.sportsdataverse.org/api/auth/callback/google` as a Google
+  redirect URI.
+- On sdv-db, set `SDV_API_PREVIEW_LINK_BASE=https://preview.sportsdataverse.org`, so email
+  links open the preview.
+
+Checkout answers 403 for listed accounts until sdv-db sets
+`SDV_API_PREVIEW_CHECKOUT_ENABLED=1`, because Stripe is live. Other preview URLs (each
+branch's) also see accounts on, but their sign-in returns to the alias.
+
 Customer accounts (Google, email link, email + password, /account, checkout) follow
 one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
 `GET /v1/auth/status` (`{"signup_enabled": true}`) at server start and then at most a

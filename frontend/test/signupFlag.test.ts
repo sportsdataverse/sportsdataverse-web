@@ -41,6 +41,22 @@ test('only {"signup_enabled": true} from GET /v1/auth/status reads as on', async
   }
 });
 
+test('a preview build asks with the proxy key; production and a keyless preview do not', async () => {
+  const preview = api(json(200, { signup_enabled: true, preview: true }));
+  const env = { ...ENV, VERCEL_ENV: 'preview', SDV_API_AUTH_PROXY_KEY: 'pk' };
+  assert.equal(await refreshSignupFlag(env, preview.fetchImpl, 1), true);
+  assert.deepEqual(preview.calls[0].init.headers, { 'X-SDV-Proxy-Key': 'pk' });
+  for (const other of [
+    { ...env, VERCEL_ENV: 'production' },
+    { ...env, VERCEL_ENV: undefined },
+    { ...env, SDV_API_AUTH_PROXY_KEY: undefined },
+  ]) {
+    const off = api(json(200, { signup_enabled: false }));
+    assert.equal(await refreshSignupFlag(other, off.fetchImpl, 1), false);
+    assert.equal(off.calls[0].init.headers, undefined);
+  }
+});
+
 const noAnswer = [
   json(502, {}),
   json(503, { detail: 'restarting' }),
