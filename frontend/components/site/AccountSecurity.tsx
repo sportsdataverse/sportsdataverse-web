@@ -16,7 +16,7 @@ async function post(path: string, body?: unknown): Promise<{ ok: boolean; messag
 }
 
 /** Change the password, or sign out everywhere. Both end this session too, so both sign out after. */
-export default function AccountSecurity({ email }: { email: string }) {
+export default function AccountSecurity({ email, hasPassword = true }: { email: string; hasPassword?: boolean }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,10 @@ export default function AccountSecurity({ email }: { email: string }) {
         {status}
       </p>
 
-      <form onSubmit={change} className="space-y-3">
+      {hasPassword ? null : (
+        <p className="text-sm text-muted-foreground">This account has no password: it signs in with Google or a link by email.</p>
+      )}
+      <form onSubmit={change} className="space-y-3" hidden={!hasPassword}>
         <p className="text-sm text-muted-foreground">Changing your password signs you out everywhere, this browser included.</p>
         {/* lets a password manager file the new password under this account */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
