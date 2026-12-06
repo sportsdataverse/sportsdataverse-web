@@ -2,21 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@components/ui/button";
-import { billingNext } from "@lib/billing";
+import { billingBody, billingNext } from "@lib/billing";
 import type { TierName } from "@lib/tiers";
 
 /**
- * Checkout for `tier`, or the billing portal without one: asks /api/billing/*
- * for a Stripe URL and goes there (lib/billing.ts `billingNext` says where else).
+ * Checkout for `tier`, or the billing portal without one (on its plan picker
+ * with `flow="plan"`): asks /api/billing/* for a Stripe URL and goes there
+ * (lib/billing.ts `billingNext` says where else).
  */
 export default function BillingButton({
   tier,
+  flow,
   from,
   children,
   className,
   variant,
 }: {
   tier?: TierName;
+  flow?: "plan";
   /** the page to come back to after signing in again */
   from: string;
   children: React.ReactNode;
@@ -39,7 +42,7 @@ export default function BillingButton({
     const res = await fetch(tier ? "/api/billing/checkout" : "/api/billing/portal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: tier ? JSON.stringify({ tier }) : undefined,
+      body: billingBody(tier, flow),
     }).catch(() => null);
     const next = billingNext(res?.status ?? null, await res?.json().catch(() => null), from);
     if ("go" in next) {
