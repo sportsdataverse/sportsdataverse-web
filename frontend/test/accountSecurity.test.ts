@@ -77,3 +77,18 @@ test("sdv-db's refusals become our own text", async () => {
   const odd = await call('password', GOOD, detail(429, 'too many', { 'Retry-After': 'soon' })).res;
   assert.equal(odd.headers.get('retry-after'), null);
 });
+
+test('only a plain-string 403 is a wrong password; a proxy, WAF or odd 403 is not', async () => {
+  for (const answer of [
+    () => new Response('<html>Forbidden</html>', { status: 403 }),
+    () => new Response('', { status: 403 }),
+    () => Response.json({ detail: { error: 'something_else' } }, { status: 403 }),
+  ]) {
+    const res = await call('password', GOOD, answer).res;
+    assert.equal(res.status, 503);
+  }
+  // an over-long current password is refused before it reaches sdv-db's hash
+  const { sent, res } = call('password', { ...GOOD, current_password: 'x'.repeat(1025) }, () => Response.json({}));
+  assert.equal((await res).status, 403);
+  assert.equal(sent.length, 0);
+});

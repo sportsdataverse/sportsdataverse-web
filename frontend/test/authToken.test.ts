@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SESSION_CHECK_MS, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { SESSION_CHECK_MS, customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
@@ -161,4 +161,16 @@ test('sessionCurrent ends a session only on a known newer version, and asks at m
   // a check time in the future (clock moved back) is asked again, not trusted
   const future: AuthToken = { sessionVersion: 0, sessionCheckedAt: 10 * SESSION_CHECK_MS };
   assert.equal(await sessionCurrent(future, reader(1), 0), false);
+});
+
+test('the jwt decision: a fresh sign-in is never second-guessed; later requests are checked', async () => {
+  let asked = 0;
+  const newer = async () => {
+    asked += 1;
+    return 9;
+  };
+  assert.equal(await customerSessionGood({ sessionVersion: 1 }, { provider: 'password' }, newer, 0), true);
+  assert.equal(asked, 0);
+  assert.equal(await customerSessionGood({ sessionVersion: 1 }, undefined, newer, 0), false);
+  assert.equal(asked, 1);
 });

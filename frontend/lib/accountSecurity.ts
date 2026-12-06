@@ -4,6 +4,13 @@ import { SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
 const TRY_LATER = "This can't be changed right now. Try again later.";
+const WRONG = "That isn't your current password.";
+
+/** sdv-db's wrong-password 403 has a plain-string detail; a proxy, WAF or owner-check 403 does not. */
+async function plainDetail(res: Response): Promise<boolean> {
+  const out = (await res.clone().json().catch(() => null)) as { detail?: unknown } | null;
+  return typeof out?.detail === "string";
+}
 
 /**
  * `POST /api/account/password` (`{current_password, new_password}`) and
@@ -24,6 +31,7 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json(400, { ok: false, message: "Bad request." });
       const { current_password: current, new_password: next } = parsed as Record<string, unknown>;
       if (typeof current !== "string" || !current) return json(422, { ok: false, message: "Enter your current password." });
+      if (current.length > 1024) return json(403, { ok: false, message: WRONG }); // login's cap: never hashed
       const problem = passwordProblem(next);
       if (problem) return json(422, { ok: false, message: problem });
       res = await deps.send(owner, "POST", "/v1/me/password", { current_password: current, new_password: next });
@@ -38,8 +46,7 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
   const error = res.status === 403 || res.status === 409 ? await detailError(res) : undefined;
   if (notProved(res.status, error)) return json(401, { ok: false, message: SIGN_IN_AGAIN });
   if (action === "password") {
-    // a plain-string 403 detail is the wrong current password; require_self's refusals carry an error code
-    if (res.status === 403 && error === undefined) return json(403, { ok: false, message: "That isn't your current password." });
+    if (res.status === 403 && (await plainDetail(res))) return json(403, { ok: false, message: WRONG });
     if (error === "no_password")
       return json(409, { ok: false, message: "This account has no password: it signs in with Google or a link by email." });
     if (error === "password_changed") return json(409, { ok: false, message: "Your password changed meanwhile. Sign in again." });

@@ -110,6 +110,11 @@ export async function magicSignIn(
  * is kept only when /api/auth/session or a route handler runs; until then each
  * auth() past the period asks again (one indexed read). Persist it in proxy.ts if that load shows.
  */
+/** The jwt callback's decision for a customer token: a fresh sign-in (`account` set) just stamped the version. */
+export async function customerSessionGood(token: AuthToken, account: unknown, read: () => Promise<number | null>, now: number = Date.now()): Promise<boolean> {
+  return Boolean(account) || sessionCurrent(token, read, now);
+}
+
 export async function sessionCurrent(token: AuthToken, read: () => Promise<number | null>, now: number = Date.now()): Promise<boolean> {
   if (typeof token.sessionCheckedAt === "number" && now - token.sessionCheckedAt >= 0 && now - token.sessionCheckedAt < SESSION_CHECK_MS) return true;
   const current = await read().catch(() => null);

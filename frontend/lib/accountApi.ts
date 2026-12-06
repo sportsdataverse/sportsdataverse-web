@@ -233,7 +233,11 @@ export function versionOf(value: unknown): number | null {
 export async function currentSessionVersion(owner: string, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<number | null> {
   try {
     const res = await ownerApi({ method: "GET", path: "/v1/me/session", owner }, env, fetchImpl);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // a 401/403/404 every time means revocation never lands (proxy key, an old sdv-db): say so
+      if (res.status < 500 && res.status !== 408 && res.status !== 429) console.warn(`session version check refused: HTTP ${res.status}`);
+      return null;
+    }
     return versionOf(((await res.json().catch(() => null)) as { session_version?: unknown } | null)?.session_version);
   } catch {
     return null;

@@ -5,7 +5,7 @@ import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { authApi, currentSessionVersion, googleOffered, provedAccount, signupEnabled, signupKnownOff, versionOf } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
-import { googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn } from "./authToken.ts";
+import { customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
 import { clientIp } from "./routeLimit.ts";
 
@@ -170,7 +170,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         if (stampSignIn(token, account, user)) {
           if (!keepCustomer(token, customers || !signupKnownOff())) return null;
           const owner = token.owner as string; // keepCustomer checked it
-          return account || (await sessionCurrent(token, () => currentSessionVersion(owner))) ? token : null;
+          return (await customerSessionGood(token, account, () => currentSessionVersion(owner))) ? token : null;
         }
         // `account` is only present on the initial sign-in, when the freshly
         // issued access token is available — capture it (and the login) then.

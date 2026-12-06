@@ -4,7 +4,7 @@ import type { KeysDeps } from "@lib/accountKeys";
 import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
 
 /** The live dependencies of the `/api/account/*` handlers; `limit` names the owner's budget. */
-export function keysDeps(req: Request, limit: "accountKeys" | "accountSecurity" = "accountKeys"): KeysDeps {
+export function keysDeps(req: Request, limit: "accountKeys" | "accountPassword" | "accountSessions" = "accountKeys"): KeysDeps {
   return {
     enabled: signupEnabled(),
     owner: async () => (await auth())?.owner,

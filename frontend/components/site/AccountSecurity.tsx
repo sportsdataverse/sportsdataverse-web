@@ -7,10 +7,12 @@ import { Button } from "@components/ui/button";
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 const TRY_LATER = "This can't be changed right now. Try again later.";
+const UNSURE = "No answer came back, so the change may have gone through. Reload the page to check.";
 
-async function post(path: string, body?: unknown): Promise<{ ok: boolean; message?: string }> {
+/** Our route's answer, or null when none came back (the change may still have landed). */
+async function post(path: string, body?: unknown): Promise<{ ok: boolean; message?: string } | null> {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).catch(() => null);
-  return ((await r?.json().catch(() => null)) as { ok: boolean; message?: string }) ?? { ok: false };
+  return (await r?.json().catch(() => null)) as { ok: boolean; message?: string } | null;
 }
 
 /** Change the password, or sign out everywhere. Both end this session too, so both sign out after. */
@@ -18,12 +20,23 @@ export default function AccountSecurity() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ on: "password" | "revoke"; message: string } | null>(null);
   const [status, setStatus] = useState("");
 
   async function done(message: string) {
     setStatus(message);
-    await signOut({ callbackUrl: "/signin" });
+    try {
+      await signOut({ callbackUrl: "/signin" });
+    } catch {
+      setBusy(false);
+      setError({ on: "revoke", message: "Signing out failed here. Reload the page: this session has ended." });
+    }
+  }
+
+  function failed(on: "password" | "revoke", out: { message?: string } | null) {
+    setBusy(false);
+    // no answer: the change may have gone through, and a retry would then say the password is wrong
+    setError({ on, message: out ? (out.message ?? TRY_LATER) : UNSURE });
   }
 
   async function change(e: React.FormEvent) {
@@ -31,11 +44,7 @@ export default function AccountSecurity() {
     setBusy(true);
     setError(null);
     const out = await post("/api/account/password", { current_password: current, new_password: next });
-    if (!out.ok) {
-      setBusy(false);
-      setError(out.message ?? TRY_LATER);
-      return;
-    }
+    if (!out?.ok) return failed("password", out);
     setCurrent("");
     setNext("");
     await done("Password changed. Signing you out everywhere; sign in with the new password.");
@@ -46,11 +55,7 @@ export default function AccountSecurity() {
     setBusy(true);
     setError(null);
     const out = await post("/api/account/sessions/revoke");
-    if (!out.ok) {
-      setBusy(false);
-      setError(out.message ?? TRY_LATER);
-      return;
-    }
+    if (!out?.ok) return failed("revoke", out);
     await done("Signed out everywhere.");
   }
 
@@ -83,20 +88,27 @@ export default function AccountSecurity() {
         <Button type="submit" disabled={busy}>
           {busy ? "Working…" : "Change password"}
         </Button>
+        {error?.on === "password" ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error.message}
+          </p>
+        ) : null}
       </form>
 
       <div className="space-y-2 border-t border-border pt-4">
-        <p className="text-sm text-muted-foreground">Lost a device, or signed in somewhere you shouldn&apos;t have? End every session. API keys are not affected: revoke those above.</p>
+        <p className="text-sm text-muted-foreground">
+          Lost a device, or signed in somewhere you shouldn&apos;t have? End every session; other devices are signed out within a minute. API keys are
+          not affected: revoke those above.
+        </p>
         <Button variant="outline" disabled={busy} onClick={revokeAll}>
           Sign out everywhere
         </Button>
+        {error?.on === "revoke" ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error.message}
+          </p>
+        ) : null}
       </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
     </section>
   );
 }
