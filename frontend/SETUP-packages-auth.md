@@ -66,6 +66,37 @@ sdv-db checks Google's ID token itself and names the owner (sdv-db#330), so its
 `SDV_API_GOOGLE_CLIENT_ID` must be the same client id as `GOOGLE_ID`; while it is unset,
 `google_enabled` is false and the site hides Google.
 
+**Preview before launch.** While `SDV_API_SIGNUP_ENABLED` is off, sdv-db's preview list
+(`SDV_API_SIGNUP_ALLOWLIST`, sdv-db docs/api-tiers.md) lets listed addresses sign up and
+sign in on one preview branch only. A preview build (`VERCEL_ENV=preview`) that has the
+proxy key sends it with `GET /v1/auth/status`, and sdv-db answers it on. Production sends
+no key, so it still sees accounts off. Setup:
+
+- Make a `preview` Git branch.
+- In Vercel, add the domain `preview.sportsdataverse.org` and assign it to that branch
+  (Domains, Git branch). A hand-set alias goes stale on the next push.
+- Set these on Vercel, scoped to Preview, branch `preview` only. The proxy key acts for
+  any owner, so it must not reach every branch's build:
+  - `NEXTAUTH_URL=https://preview.sportsdataverse.org`;
+  - `SDV_API_AUTH_PROXY_KEY`, the same value as production;
+  - `GOOGLE_ID` / `GOOGLE_SECRET`;
+  - `NEXTAUTH_SECRET`, different from production's, so a preview session never opens
+    on the live site.
+
+  Do not set `SDV_SIGNUP_ENABLED=0` there.
+- Register `https://preview.sportsdataverse.org/api/auth/callback/google` as a Google
+  redirect URI.
+- On sdv-db, set the env that sdv-db's docs/api-tiers.md lists under "Preview list",
+  including `SDV_API_PREVIEW_LINK_BASE=https://preview.sportsdataverse.org`, so email
+  links open the preview.
+
+Checkout answers 403 (`checkout_not_open`) for customer (`email:`) accounts until sdv-db
+sets `SDV_API_PREVIEW_CHECKOUT_ENABLED=1`, because Stripe is live. An unlisted address
+gets the status a listed one would: 202 with no mail, or a failed sign-in. Other
+branches' builds, without the key, see accounts off. Testers sign in at
+`preview.sportsdataverse.org` itself. A deployment's own `*.vercel.app` URL starts
+Google sign-in on a host whose PKCE cookie the alias's callback cannot read, so it fails.
+
 Customer accounts (Google, email link, email + password, /account, checkout) follow
 one switch, the Data API's `SDV_API_SIGNUP_ENABLED=1`: the site reads it from
 `GET /v1/auth/status` (`{"signup_enabled": true}`) at server start and then at most a

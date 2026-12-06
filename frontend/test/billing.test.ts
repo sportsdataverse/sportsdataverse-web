@@ -70,6 +70,8 @@ test('billingReply passes a Stripe URL and maps refusals to safe messages', () =
   const noRow = billingReply(403, { detail: { error: 'no_self_serve_account' } });
   assert.ok(!noRow.body.success && noRow.body.message === "This account can't buy a plan on the website; contact us.");
   // refusals a retry can't fix never say "try again"
+  const early = billingReply(403, { detail: { error: 'checkout_not_open', message: 'x' } });
+  assert.ok(early.status === 403 && !early.body.success && early.body.message === 'Plans go on sale at launch.');
   for (const code of ['no_self_serve_account', 'something_new']) {
     const out = billingReply(403, { detail: { error: code } });
     assert.ok(out.status === 403 && !out.body.success && out.body.error === code, code);

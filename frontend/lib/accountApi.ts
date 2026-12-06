@@ -26,8 +26,21 @@ const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; google
 class NoAnswer extends Error {}
 
 /**
+ * The preview list (sdv-db's `SDV_API_SIGNUP_ALLOWLIST`, docs/api-tiers.md): a
+ * Vercel preview build asks with the site's proxy key, and sdv-db answers it
+ * on while signup is still off for everyone else, production included.
+ */
+function statusHeaders(env: Env, url: URL): Record<string, string> | undefined {
+  const key = env.SDV_API_AUTH_PROXY_KEY;
+  // the key never goes over plain http (a local mock is fine), as in proxied()
+  const safe = url.protocol === "https:" || ["localhost", "127.0.0.1"].includes(url.hostname);
+  return env.VERCEL_ENV === "preview" && key && safe ? { "X-SDV-Proxy-Key": key } : undefined;
+}
+
+/**
  * Ask the Data API whether customer accounts are on: `GET /v1/auth/status`
- * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`.
+ * answers `{"signup_enabled": true}` when sdv-db's `SDV_API_SIGNUP_ENABLED=1`
+ * (or, to a preview build, while its preview list is set).
  * Any other answer (`false`, a 4xx such as an sdv-db without the route, a body
  * that isn't that JSON) is off. No answer (5xx, 408, 429, a timeout, a network
  * error, a body that fails to arrive) keeps the last one, off and unknown if
@@ -42,8 +55,10 @@ export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeo
     next = { on: false, known: true };
   } else {
     try {
-      const res = await fetchImpl(new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE), {
+      const url = new URL("/v1/auth/status", env.SDV_DATA_API_URL ?? BASE);
+      const res = await fetchImpl(url, {
         cache: "no-store",
+        headers: statusHeaders(env, url),
         signal: AbortSignal.timeout(3000),
       });
       if (res.status >= 500 || res.status === 408 || res.status === 429) throw new NoAnswer();
