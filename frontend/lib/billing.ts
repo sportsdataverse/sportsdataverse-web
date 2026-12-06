@@ -13,7 +13,8 @@
  * the routes are thin wrappers around `billingPost`, which it tests whole.
  *
  * The buttons on /pricing and /account are components/site/BillingButton.tsx:
- * it POSTs `{tier}` (checkout) or nothing (portal) and `billingNext` below says
+ * it POSTs `{tier}` (checkout), `{flow: "plan"}` (the portal's plan picker) or
+ * nothing (the portal home), and `billingNext` below says
  * where its answer sends the browser.
  */
 
@@ -84,9 +85,17 @@ export function billingBody(tier?: TierName, flow?: "plan"): string | undefined 
   return tier ? JSON.stringify({ tier }) : flow ? JSON.stringify({ flow }) : undefined;
 }
 
-/** Stripe's plan picker needs a live paid plan (sdv-db answers 409 `no_plan_to_change` otherwise). */
-export function canChangePlan(status: string | null | undefined): boolean {
-  return status === "active" || status === "trialing";
+/**
+ * Whether to offer Stripe's plan picker: a live plan that renews. sdv-db
+ * answers 409 `no_plan_to_change` without a paid plan, and Stripe refuses the
+ * picker for a plan that is cancelling or has a change already scheduled
+ * (`plan_change_unavailable`); those go through Manage billing.
+ */
+export function canChangePlan(
+  sub: { status: string | null; cancel_at_period_end: boolean | null; ends_at: string | null } | null | undefined
+): boolean {
+  if (!sub || (sub.status !== "active" && sub.status !== "trialing")) return false;
+  return sub.cancel_at_period_end === false && sub.ends_at === null;
 }
 
 export type BillingReply = {
@@ -106,8 +115,8 @@ const MESSAGES: Record<string, string> = {
   no_billing_account: "There's no card billing on this account; contact us to change the plan.",
   too_many: "Too many attempts; wait a few minutes and try again.",
   // the plan picker needs a live paid plan; Stripe refusing it leaves Manage billing working
-  no_plan_to_change: "There's no paid plan to change on this account. See the plans to start one.",
-  plan_change_unavailable: "Plan changes can't open right now. Use Manage billing, or try again later.",
+  no_plan_to_change: "Your plan changed since this page loaded. Reload the page.",
+  plan_change_unavailable: "This plan can't be changed here right now. Manage billing shows why.",
   unavailable: UNAVAILABLE,
 };
 

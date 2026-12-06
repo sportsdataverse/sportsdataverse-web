@@ -231,8 +231,14 @@ test('the buttons post the plan, or the flow, or nothing; Change plan shows only
   assert.equal(billingBody('pro'), '{"tier":"pro"}');
   assert.equal(billingBody(undefined, 'plan'), '{"flow":"plan"}');
   assert.equal(billingBody(), undefined);
-  assert.deepEqual(['active', 'trialing'].map(canChangePlan), [true, true]);
-  assert.deepEqual(['past_due', 'unpaid', 'paused', 'canceled', 'incomplete', '', null, undefined].map(canChangePlan), Array(8).fill(false));
+  const sub = (over: object) => ({ status: 'active', cancel_at_period_end: false, ends_at: null, ...over });
+  assert.deepEqual([sub({}), sub({ status: 'trialing' })].map(canChangePlan), [true, true]);
+  for (const status of ['past_due', 'unpaid', 'paused', 'canceled', 'incomplete', '', null]) assert.equal(canChangePlan(sub({ status })), false, String(status));
+  // cancelling, or a cancel date set, or not known to renew: Stripe refuses the picker
+  assert.equal(canChangePlan(sub({ cancel_at_period_end: true })), false);
+  assert.equal(canChangePlan(sub({ ends_at: '2027-01-01T00:00:00+00:00' })), false);
+  assert.equal(canChangePlan(sub({ cancel_at_period_end: null })), false);
+  assert.equal(canChangePlan(null), false);
 });
 
 test('billingPost: the plan-change refusals come through with their status and text', async () => {
@@ -249,9 +255,11 @@ test('billingPost: the plan-change refusals come through with their status and t
 test('billingReply: a plan change the API refuses says why, never "Stripe"', () => {
   const none = billingReply(409, { detail: { error: 'no_plan_to_change' } });
   assert.equal(none.status, 409);
-  assert.match((none.body as { message: string }).message, /no paid plan/);
+  assert.match((none.body as { message: string }).message, /Reload/);
+  assert.deepEqual(billingNext(none.status, none.body, '/account'), { message: (none.body as { message: string }).message });
   const down = billingReply(409, { detail: { error: 'plan_change_unavailable' } });
   assert.match((down.body as { message: string }).message, /Manage billing/);
+  assert.doesNotMatch((down.body as { message: string }).message, /try again/i); // retrying never fixes it
   assert.deepEqual(billingNext(down.status, down.body, '/account'), { message: (down.body as { message: string }).message });
 });
 

@@ -138,7 +138,7 @@ function Loaded({
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               {/* Stripe's plan picker: it shows the new price and asks before charging */}
-              {canChangePlan(subscription?.status) ? (
+              {canChangePlan(subscription) ? (
                 <BillingButton from="/account" flow="plan">
                   Change plan
                 </BillingButton>
