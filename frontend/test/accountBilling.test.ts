@@ -24,6 +24,22 @@ test('a failed part is unknown, the other still shows', async () => {
   assert.deepEqual(await loadBilling(noList), { invoices: null, more: false, card: null });
   assert.deepEqual(await loadBilling(async () => { throw new Error('down'); }), { invoices: null, more: false, card: undefined });
   assert.deepEqual(await loadBilling(async () => reply(200, 'garbage')), { invoices: null, more: false, card: undefined });
+  assert.deepEqual(await loadBilling(async () => new Response('<html>not json', { status: 200 })), { invoices: null, more: false, card: undefined });
+});
+
+test('malformed fields never reach the page', async () => {
+  const sendWith = (invoices: unknown, payment_method: unknown): OwnerSend => async (_m, p) =>
+    p.endsWith('/invoices') ? reply(200, { invoices, has_more: false }) : reply(200, { payment_method });
+  const noCurrency = { ...INV, id: 'in_2', currency: undefined };
+  const badAmount = { ...INV, id: 'in_3', amount_paid: 'lots', number: 7 };
+  const got = await loadBilling(sendWith([null, 'x', noCurrency, badAmount, INV], {}));
+  assert.deepEqual(got.invoices?.map((i) => i.id), ['in_3', 'in_1']); // the unusable ones dropped
+  assert.equal(got.invoices?.[0].amount_paid, 0);
+  assert.equal(got.invoices?.[0].number, null);
+  assert.equal(got.card, undefined); // {} is not a card: unknown, not a crash
+  assert.equal((await loadBilling(sendWith([], 'pm_123'))).card, undefined);
+  assert.deepEqual((await loadBilling(sendWith([], { type: 'card', brand: 5, last4: '1' }))).card, { type: 'card', brand: null, last4: '1', exp_month: null, exp_year: null });
+  assert.equal(cardLine({ type: 'card', brand: null, last4: '1', exp_month: null, exp_year: null }), 'Card ending 1');
 });
 
 test('the card line names the brand, last four and expiry', () => {

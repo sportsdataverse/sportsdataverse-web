@@ -32,16 +32,48 @@ async function read<T>(send: OwnerSend, path: `/v1/me/${string}`): Promise<T | n
   }
 }
 
-/** Both reads at once; a failed one leaves its part null (card: undefined = unknown). */
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** An invoice as the page needs it, or null when sdv-db sent something else. */
+function invoice(v: unknown): Invoice | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const id = str(o.id), currency = str(o.currency), created = str(o.created);
+  if (!id || !currency || !created) return null;
+  return {
+    id, currency, created,
+    number: str(o.number),
+    status: str(o.status),
+    amount_due: num(o.amount_due) ?? 0,
+    amount_paid: num(o.amount_paid) ?? 0,
+    hosted_invoice_url: str(o.hosted_invoice_url),
+    invoice_pdf: str(o.invoice_pdf),
+  };
+}
+
+/** The card, null for none, undefined when the answer is not one (unknown). */
+function card(v: unknown): Card | null | undefined {
+  if (v === null) return null;
+  if (typeof v !== "object" || typeof (v as Card).type !== "string") return undefined;
+  const o = v as Record<string, unknown>;
+  return { type: o.type as string, brand: str(o.brand), last4: str(o.last4), exp_month: num(o.exp_month), exp_year: num(o.exp_year) };
+}
+
+/**
+ * Both reads at once; a failed one leaves its part null (card: undefined = unknown).
+ * Every field is checked here, so nothing sdv-db sends can throw while rendering.
+ */
 export async function loadBilling(send: OwnerSend): Promise<Billing> {
   const [inv, pm] = await Promise.all([
-    read<{ invoices?: Invoice[]; has_more?: boolean }>(send, "/v1/me/billing/invoices"),
-    read<{ payment_method?: Card | null }>(send, "/v1/me/billing/payment-method"),
+    read<{ invoices?: unknown; has_more?: unknown }>(send, "/v1/me/billing/invoices"),
+    read<{ payment_method?: unknown }>(send, "/v1/me/billing/payment-method"),
   ]);
+  const list = typeof inv === "object" && inv !== null && Array.isArray(inv.invoices) ? inv.invoices : null;
   return {
-    invoices: Array.isArray(inv?.invoices) ? inv.invoices : null,
-    more: inv?.has_more === true,
-    card: typeof pm === "object" && pm !== null && "payment_method" in pm ? (pm.payment_method ?? null) : undefined,
+    invoices: list ? list.map(invoice).filter((i): i is Invoice => i !== null) : null,
+    more: typeof inv === "object" && inv !== null && inv.has_more === true,
+    card: typeof pm === "object" && pm !== null && "payment_method" in pm ? card(pm.payment_method) : undefined,
   };
 }
 
@@ -61,7 +93,7 @@ export function money(cents: number, currency: string): string {
   try {
     return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
   } catch {
-    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+    return `${(cents / 100).toFixed(2)} ${String(currency).toUpperCase()}`;
   }
 }
 
