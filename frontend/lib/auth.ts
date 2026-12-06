@@ -3,7 +3,7 @@ import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, currentSessionVersion, googleOffered, provedAccount, signupEnabled, signupKnownOff, versionOf } from "./accountApi.ts";
+import { authApi, currentSessionVersion, googleOffered, passwordUser, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
 import { customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
@@ -114,11 +114,9 @@ function customerProviders(): Provider[] {
         if (res.status === 429) throw new SignInProblem("rate_limited");
         if (res.status === 401) return null;
         if (!res.ok) throw new SignInProblem("unavailable");
-        const body = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
-        if (typeof body?.owner !== "string" || !body.owner.startsWith("email:") || typeof body.email !== "string") {
-          throw new SignInProblem("unavailable");
-        }
-        return { id: body.owner, email: body.email, sessionVersion: versionOf(body.session_version) ?? 0 };
+        const user = passwordUser(await res.json().catch(() => null));
+        if (!user) throw new SignInProblem("unavailable");
+        return user;
       },
     }),
     Credentials({

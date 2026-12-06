@@ -6,12 +6,6 @@ const json = (status: number, body: Record<string, unknown>) => Response.json(bo
 const TRY_LATER = "This can't be changed right now. Try again later.";
 const WRONG = "That isn't your current password.";
 
-/** sdv-db's wrong-password 403 has a plain-string detail; a proxy, WAF or owner-check 403 does not. */
-async function plainDetail(res: Response): Promise<boolean> {
-  const out = (await res.clone().json().catch(() => null)) as { detail?: unknown } | null;
-  return typeof out?.detail === "string";
-}
-
 /**
  * `POST /api/account/password` (`{current_password, new_password}`) and
  * `POST /api/account/sessions/revoke` (no body). Both end every session of the
@@ -22,6 +16,8 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
   if (!deps.enabled) return json(404, { ok: false, message: "Not found." });
   const owner = await deps.owner();
   if (!owner) return json(401, { ok: false, message: "Sign in again to change this." });
+  // a GitHub session is not versioned: "signed out everywhere" would be a false promise
+  if (!owner.startsWith("email:")) return json(404, { ok: false, message: "Not found." });
   const limited = await deps.limited(owner);
   if (limited) return limited;
   let res: Response;
@@ -46,7 +42,7 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
   const error = res.status === 403 || res.status === 409 ? await detailError(res) : undefined;
   if (notProved(res.status, error)) return json(401, { ok: false, message: SIGN_IN_AGAIN });
   if (action === "password") {
-    if (res.status === 403 && (await plainDetail(res))) return json(403, { ok: false, message: WRONG });
+    if (error === "wrong_password") return json(403, { ok: false, message: WRONG });
     if (error === "no_password")
       return json(409, { ok: false, message: "This account has no password: it signs in with Google or a link by email." });
     if (error === "password_changed") return json(409, { ok: false, message: "Your password changed meanwhile. Sign in again." });

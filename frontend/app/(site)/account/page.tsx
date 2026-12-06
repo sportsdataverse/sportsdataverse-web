@@ -70,10 +70,12 @@ export default async function AccountPage() {
       ) : (
         <Loaded {...got} owner={owner} />
       )}
-      {/* every signed-in customer, with or without a plan: their sessions are theirs */}
-      <div className="mt-6">
-        <AccountSecurity />
-      </div>
+      {/* every email customer, with or without a plan: a GitHub session is not versioned, so it can't be ended from here */}
+      {owner.startsWith("email:") ? (
+        <div className="mt-6">
+          <AccountSecurity email={owner.slice("email:".length)} />
+        </div>
+      ) : null}
     </div>
   );
 }

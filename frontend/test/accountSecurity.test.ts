@@ -34,6 +34,9 @@ test('off, signed out, limited or a bad body never reach sdv-db', async () => {
     ['password', { new_password: 'a new password' }, {}, 422],
     ['password', { current_password: 'x', new_password: 'short' }, {}, 422],
     ['password', { current_password: 'x', new_password: 7 }, {}, 422],
+    // a GitHub session is not versioned: these would promise what they can't do
+    ['password', GOOD, { owner: async () => 'gh:octocat' }, 404],
+    ['revoke', {}, { owner: async () => 'gh:octocat' }, 404],
   ] as const) {
     const { sent, res } = call(action, body, () => Response.json({}), over);
     assert.equal((await res).status, status, `${action} ${JSON.stringify(body)}`);
@@ -54,7 +57,8 @@ test('a good change and a revoke go to the owner-scoped routes', async () => {
 test("sdv-db's refusals become our own text", async () => {
   const detail = (status: number, d: unknown, headers: Record<string, string> = {}) => () => Response.json({ detail: d }, { status, headers });
   for (const [action, answer, status, says] of [
-    ['password', detail(403, 'the current password is wrong'), 403, "That isn't your current password."],
+    ['password', detail(403, { error: 'wrong_password', message: 'the current password is wrong' }), 403, "That isn't your current password."],
+    ['password', detail(403, 'the site proxy is not enabled'), 503, 'Try again later'], // a plain-string 403 is not a wrong password
     ['password', detail(403, { error: 'address_not_proved' }), 401, 'Sign in again'],
     ['revoke', detail(403, { error: 'address_not_proved' }), 401, 'Sign in again'],
     ['password', detail(409, { error: 'no_password', message: 'x' }), 409, 'has no password'],
@@ -78,7 +82,7 @@ test("sdv-db's refusals become our own text", async () => {
   assert.equal(odd.headers.get('retry-after'), null);
 });
 
-test('only a plain-string 403 is a wrong password; a proxy, WAF or odd 403 is not', async () => {
+test('only the coded 403 is a wrong password; a proxy, WAF or odd 403 is not', async () => {
   for (const answer of [
     () => new Response('<html>Forbidden</html>', { status: 403 }),
     () => new Response('', { status: 403 }),

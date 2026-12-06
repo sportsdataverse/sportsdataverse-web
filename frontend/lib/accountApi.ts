@@ -170,6 +170,10 @@ export type OwnerCall = {
   /** The session's `owner` (`gh:` / `email:`). */
   owner: string;
   body?: unknown;
+  /** The browser's address, for sdv-db's per-IP limits (it trusts it only with the proxy key). */
+  clientIp?: string;
+  /** Give up after this long (default 15 s). */
+  timeoutMs?: number;
 };
 
 /**
@@ -186,11 +190,12 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
     headers: {
       "X-SDV-Proxy-Key": proxyKey,
       "X-SDV-Owner": call.owner,
+      ...(call.clientIp ? { "X-SDV-Client-IP": call.clientIp } : {}),
       ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: call.body === undefined ? undefined : JSON.stringify(call.body),
     cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(call.timeoutMs ?? 15000),
   });
 }
 
@@ -226,22 +231,39 @@ export function versionOf(value: unknown): number | null {
 }
 
 /**
- * The account's session version now (`GET /v1/me/session`), or null when sdv-db
- * could not say (down, not deployed yet, signup off): the jwt callback ends a
- * session only on a known newer version, never because the API is unreachable.
+ * The account's session version now (`GET /v1/me/session`):
+ * - a number;
+ * - "gone" when sdv-db has no self-serve account for the owner (deleted, or moved to
+ *   an internal tier): that session ends;
+ * - "absent" on a 404 (an sdv-db without the route, or signup off): nothing to check;
+ * - "unknown" for anything else (down, slow, a refused proxy key). The jwt callback
+ *   keeps a session through "unknown" only for a grace period.
+ * A refused check (a 4xx other than 404, 408, 429) is logged: revocation can't land
+ * while it lasts.
  */
-export async function currentSessionVersion(owner: string, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<number | null> {
+export async function currentSessionVersion(
+  owner: string,
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<number | "gone" | "absent" | "unknown"> {
   try {
-    const res = await ownerApi({ method: "GET", path: "/v1/me/session", owner }, env, fetchImpl);
-    if (!res.ok) {
-      // a 401/403/404 every time means revocation never lands (proxy key, an old sdv-db): say so
-      if (res.status < 500 && res.status !== 408 && res.status !== 429) console.warn(`session version check refused: HTTP ${res.status}`);
-      return null;
-    }
-    return versionOf(((await res.json().catch(() => null)) as { session_version?: unknown } | null)?.session_version);
+    const res = await ownerApi({ method: "GET", path: "/v1/me/session", owner, timeoutMs: 3000 }, env, fetchImpl);
+    if (res.ok) return versionOf(((await res.json().catch(() => null)) as { session_version?: unknown } | null)?.session_version) ?? "unknown";
+    if (res.status === 404) return "absent";
+    const out = (await res.json().catch(() => null)) as { detail?: { error?: unknown } } | null;
+    if (res.status === 403 && out?.detail?.error === "no_self_serve_account") return "gone";
+    if (res.status < 500 && res.status !== 408 && res.status !== 429) console.warn(`session version check refused: HTTP ${res.status}`);
+    return "unknown";
   } catch {
-    return null;
+    return "unknown";
   }
+}
+
+/** The password provider's user from sdv-db's `/v1/auth/login` answer, or null when it isn't one. */
+export function passwordUser(body: unknown): { id: string; email: string; sessionVersion: number } | null {
+  const b = body as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
+  if (typeof b?.owner !== "string" || !b.owner.startsWith("email:") || typeof b.email !== "string") return null;
+  return { id: b.owner, email: b.email, sessionVersion: versionOf(b.session_version) ?? 0 };
 }
 
 /**

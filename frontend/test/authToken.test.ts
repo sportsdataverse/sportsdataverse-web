@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SESSION_CHECK_MS, customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { SESSION_CHECK_MS, SESSION_GRACE_MS, customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
@@ -51,10 +51,13 @@ test('a Google owner comes from sdv-db, never from the profile', () => {
 
 test("googleSignIn hands sdv-db's owner and address to the jwt callback on the same account object", async () => {
   const sent: unknown[] = [];
-  const account: { provider: string; id_token?: unknown; sdvOwner?: string; sdvEmail?: string } = { provider: 'google', id_token: 'eyJ.a.b' };
+  const account: { provider: string; id_token?: unknown; sdvOwner?: string; sdvEmail?: string; sdvSessionVersion?: number } = {
+    provider: 'google',
+    id_token: 'eyJ.a.b',
+  };
   const ok = await googleSignIn(account, async (proof) => {
     sent.push(proof);
-    return { owner: 'email:ann@gmail.com', email: 'ann@gmail.com' };
+    return { owner: 'email:ann@gmail.com', email: 'ann@gmail.com', sessionVersion: 6 };
   });
   assert.equal(ok, true);
   assert.deepEqual(sent, [{ google_id_token: 'eyJ.a.b' }]);
@@ -63,6 +66,7 @@ test("googleSignIn hands sdv-db's owner and address to the jwt callback on the s
   assert.equal(stampSignIn(token, account, { id: '108234', email: 'Ann@Gmail.com' }), true);
   assert.equal(token.owner, 'email:ann@gmail.com');
   assert.equal(token.email, 'ann@gmail.com');
+  assert.equal(token.sessionVersion, 6); // sdv-db's version reaches the token, not a default 0
 });
 
 test('googleSignIn refuses without a token or on a refusal, and sends trouble to /signin', async () => {
@@ -102,9 +106,9 @@ test('magicSignIn: sdv-db names the user; refused is null; trouble is a code to 
   assert.deepEqual(
     await magicSignIn(t, async (p) => {
       sent.push(p);
-      return { owner: 'email:a@x.org', email: 'a@x.org' };
+      return { owner: 'email:a@x.org', email: 'a@x.org', sessionVersion: 4 };
     }),
-    { id: 'email:a@x.org', email: 'a@x.org', sessionVersion: undefined }
+    { id: 'email:a@x.org', email: 'a@x.org', sessionVersion: 4 }
   );
   assert.deepEqual(sent, [{ magic_token: t }]);
   assert.equal(await magicSignIn(t, async () => 'refused'), null);
@@ -140,27 +144,39 @@ test('a sign-in stamps the session version sdv-db answered, from whichever provi
   assert.deepEqual([pw.sessionVersion, pw.sessionCheckedAt], [3, 1000]);
 });
 
-test('sessionCurrent ends a session only on a known newer version, and asks at most once a period', async () => {
+test('sessionCurrent: a newer version or a deleted account ends it; asks at most once a period', async () => {
   let asked = 0;
-  const reader = (v: number | null) => async () => {
+  const reader = (v: number | 'gone' | 'absent' | 'unknown') => async () => {
     asked += 1;
     return v;
   };
-  const t: AuthToken = { sessionVersion: 2, sessionCheckedAt: 0 };
+  const t: AuthToken = { sessionVersion: 2, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
   assert.equal(await sessionCurrent(t, reader(5), SESSION_CHECK_MS - 1), true); // inside the period: not asked
   assert.equal(asked, 0);
   assert.equal(await sessionCurrent(t, reader(2), SESSION_CHECK_MS), true);
-  assert.deepEqual([asked, t.sessionCheckedAt], [1, SESSION_CHECK_MS]);
+  assert.deepEqual([asked, t.sessionCheckedAt, t.sessionConfirmedAt], [1, SESSION_CHECK_MS, SESSION_CHECK_MS]);
+  assert.equal(await sessionCurrent({ sessionVersion: 3 }, reader(1), 0), true); // older than the stamp: fine
   assert.equal(await sessionCurrent(t, reader(3), 3 * SESSION_CHECK_MS), false);
-  // sdv-db down, not deployed or erroring: the session stays, asked again next period
-  assert.equal(await sessionCurrent({ sessionVersion: 0 }, reader(null), 0), true);
-  assert.equal(await sessionCurrent({ sessionVersion: 0 }, async () => { throw new Error('down'); }, 0), true);
+  assert.equal(await sessionCurrent({ sessionVersion: 0 }, reader('gone'), 0), false); // account deleted
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: -SESSION_GRACE_MS * 9 }, reader('absent'), 0), true); // sdv-db without the check
   // a token from before versions (no stamp) is version 0: any bump ends it
   assert.equal(await sessionCurrent({}, reader(1), 0), false);
   assert.equal(await sessionCurrent({}, reader(0), 0), true);
   // a check time in the future (clock moved back) is asked again, not trusted
-  const future: AuthToken = { sessionVersion: 0, sessionCheckedAt: 10 * SESSION_CHECK_MS };
-  assert.equal(await sessionCurrent(future, reader(1), 0), false);
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionCheckedAt: 10 * SESSION_CHECK_MS }, reader(1), 0), false);
+});
+
+test('sessionCurrent: "unknown" keeps a session only for the grace period after the last answer', async () => {
+  const unknown = async () => 'unknown' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS - 1), true);
+  assert.equal(t.sessionConfirmedAt, 0); // an unknown answer confirms nothing
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS + SESSION_CHECK_MS), false);
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionConfirmedAt: 0 }, async () => { throw new Error('down'); }, SESSION_GRACE_MS), false);
+  // a token from before confirmations starts its grace at its first unknown answer
+  const old: AuthToken = { sessionVersion: 0 };
+  assert.equal(await sessionCurrent(old, unknown, 5), true);
+  assert.equal(old.sessionConfirmedAt, 5);
 });
 
 test('the jwt decision: a fresh sign-in is never second-guessed; later requests are checked', async () => {

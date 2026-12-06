@@ -7,7 +7,7 @@ import { Button } from "@components/ui/button";
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 const TRY_LATER = "This can't be changed right now. Try again later.";
-const UNSURE = "No answer came back, so the change may have gone through. Reload the page to check.";
+const UNSURE = "No answer came back, so the change may have gone through. Wait a minute, then reload the page.";
 
 /** Our route's answer, or null when none came back (the change may still have landed). */
 async function post(path: string, body?: unknown): Promise<{ ok: boolean; message?: string } | null> {
@@ -16,20 +16,20 @@ async function post(path: string, body?: unknown): Promise<{ ok: boolean; messag
 }
 
 /** Change the password, or sign out everywhere. Both end this session too, so both sign out after. */
-export default function AccountSecurity() {
+export default function AccountSecurity({ email }: { email: string }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ on: "password" | "revoke"; message: string } | null>(null);
   const [status, setStatus] = useState("");
 
-  async function done(message: string) {
+  async function done(on: "password" | "revoke", message: string) {
     setStatus(message);
     try {
       await signOut({ callbackUrl: "/signin" });
     } catch {
       setBusy(false);
-      setError({ on: "revoke", message: "Signing out failed here. Reload the page: this session has ended." });
+      setError({ on, message: "Signing out failed here. This session ends within a minute; then sign in again." });
     }
   }
 
@@ -47,7 +47,7 @@ export default function AccountSecurity() {
     if (!out?.ok) return failed("password", out);
     setCurrent("");
     setNext("");
-    await done("Password changed. Signing you out everywhere; sign in with the new password.");
+    await done("password", "Password changed. Signing you out everywhere; sign in with the new password.");
   }
 
   async function revokeAll() {
@@ -56,7 +56,7 @@ export default function AccountSecurity() {
     setError(null);
     const out = await post("/api/account/sessions/revoke");
     if (!out?.ok) return failed("revoke", out);
-    await done("Signed out everywhere.");
+    await done("revoke", "Signed out everywhere.");
   }
 
   return (
@@ -68,6 +68,8 @@ export default function AccountSecurity() {
 
       <form onSubmit={change} className="space-y-3">
         <p className="text-sm text-muted-foreground">Changing your password signs you out everywhere, this browser included.</p>
+        {/* lets a password manager file the new password under this account */}
+        <input type="email" autoComplete="username" value={email} readOnly hidden />
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">Current password</span>
           <input className={FIELD} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
@@ -80,7 +82,6 @@ export default function AccountSecurity() {
             autoComplete="new-password"
             required
             minLength={12}
-            maxLength={256}
             value={next}
             onChange={(e) => setNext(e.target.value)}
           />

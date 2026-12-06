@@ -11,6 +11,6 @@ export function keysDeps(req: Request, limit: "accountKeys" | "accountPassword" 
     limited: async (owner) =>
       (await rateLimited(`accountKeysIp:${clientIp(req)}`, LIMITS.accountKeysIp)) ??
       (await rateLimited(`${limit}:${owner}`, LIMITS[limit])),
-    send: (owner, method, path, body) => ownerApi({ method, path, owner, body }),
+    send: (owner, method, path, body) => ownerApi({ method, path, owner, body, clientIp: clientIp(req) }),
   };
 }

@@ -17,12 +17,16 @@ export type AuthToken = {
   role?: "admin" | "member" | null;
   /** sdv-db's session version for the account at sign-in (customers only) */
   sessionVersion?: number;
-  /** when the jwt callback last compared it with sdv-db's (epoch ms) */
+  /** when the jwt callback last asked sdv-db for it (epoch ms) */
   sessionCheckedAt?: number;
+  /** when sdv-db last answered it (epoch ms): "unknown" answers keep the session only for SESSION_GRACE_MS after */
+  sessionConfirmedAt?: number;
 };
 
 /** How often a customer's session is checked against sdv-db's session version. */
 export const SESSION_CHECK_MS = 60_000;
+/** How long a session outlives sdv-db answering "unknown" (down, slow, refusing): then it ends. */
+export const SESSION_GRACE_MS = 15 * 60_000;
 
 const asVersion = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
 
@@ -51,7 +55,7 @@ export function stampSignIn(
       if (token.owner && typeof account.sdvEmail === "string") token.email = account.sdvEmail;
       token.sessionVersion = asVersion(account.sdvSessionVersion);
     }
-    token.sessionCheckedAt = now; // sdv-db just answered the version
+    token.sessionCheckedAt = token.sessionConfirmedAt = now; // sdv-db just answered the version
     return true;
   }
   if (account) token.provider = "github";
@@ -100,26 +104,45 @@ export async function magicSignIn(
 }
 
 /**
- * Whether a customer's session is still good: false once sdv-db's session
- * version for the account is past the one stamped at sign-in (sign out
- * everywhere, a password change or reset). Asks sdv-db at most once per
- * SESSION_CHECK_MS (`read`: lib/accountApi.ts `currentSessionVersion`); an
- * unknown answer keeps the session and is asked again next period. A token from
- * before versions existed counts as version 0, so any later bump ends it.
+ * Whether a customer's session is still good. Asks sdv-db at most once per
+ * SESSION_CHECK_MS (`read`: lib/accountApi.ts `currentSessionVersion`):
+ * - a version past the one stamped at sign-in ends it (sign out everywhere, a password
+ *   change or reset), and so does "gone" (the account was deleted);
+ * - "absent" (an sdv-db without the check) keeps it;
+ * - "unknown" keeps it only until SESSION_GRACE_MS after sdv-db last answered, so
+ *   an outage, or anything that makes the check fail, cannot keep a revoked session alive.
+ * A token from before versions existed counts as version 0, so any later bump ends it.
  * ponytail: a server component's auth() can't rewrite the cookie, so its check time
  * is kept only when /api/auth/session or a route handler runs; until then each
- * auth() past the period asks again (one indexed read). Persist it in proxy.ts if that load shows.
+ * auth() past the period asks again (one indexed read, 3 s timeout). Persist it in proxy.ts if that load shows.
  */
-/** The jwt callback's decision for a customer token: a fresh sign-in (`account` set) just stamped the version. */
-export async function customerSessionGood(token: AuthToken, account: unknown, read: () => Promise<number | null>, now: number = Date.now()): Promise<boolean> {
-  return Boolean(account) || sessionCurrent(token, read, now);
+export async function sessionCurrent(
+  token: AuthToken,
+  read: () => Promise<number | "gone" | "absent" | "unknown">,
+  now: number = Date.now()
+): Promise<boolean> {
+  const since = now - (token.sessionCheckedAt ?? -Infinity);
+  if (since >= 0 && since < SESSION_CHECK_MS) return true;
+  const got = await read().catch(() => "unknown" as const);
+  token.sessionCheckedAt = now;
+  if (got === "gone") return false;
+  if (got === "unknown") {
+    // a token from before confirmations (or a clock that went back) starts its grace now
+    if (typeof token.sessionConfirmedAt !== "number" || token.sessionConfirmedAt > now) token.sessionConfirmedAt = now;
+    return now - token.sessionConfirmedAt < SESSION_GRACE_MS;
+  }
+  token.sessionConfirmedAt = now;
+  return got === "absent" || got <= asVersion(token.sessionVersion);
 }
 
-export async function sessionCurrent(token: AuthToken, read: () => Promise<number | null>, now: number = Date.now()): Promise<boolean> {
-  if (typeof token.sessionCheckedAt === "number" && now - token.sessionCheckedAt >= 0 && now - token.sessionCheckedAt < SESSION_CHECK_MS) return true;
-  const current = await read().catch(() => null);
-  token.sessionCheckedAt = now;
-  return current === null || current <= asVersion(token.sessionVersion);
+/** The jwt callback's decision for a customer token: a fresh sign-in (`account` set) just stamped the version. */
+export async function customerSessionGood(
+  token: AuthToken,
+  account: unknown,
+  read: () => Promise<number | "gone" | "absent" | "unknown">,
+  now: number = Date.now()
+): Promise<boolean> {
+  return Boolean(account) || sessionCurrent(token, read, now);
 }
 
 /**
