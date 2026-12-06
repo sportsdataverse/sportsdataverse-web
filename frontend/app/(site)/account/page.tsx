@@ -16,6 +16,9 @@ import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
+/** Statuses that still bill: the card is "charged", not just on file. */
+const LIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
+
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** The signed-in customer's plan, usage and API keys; 404 while customer accounts are off. */
@@ -140,7 +143,6 @@ function Loaded({
           <>
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Plus, Pro and Team are billed monthly through Stripe.
-              {subscription?.billing ? " Past invoices and your card stay on Stripe." : null}
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button asChild variant="outline">
@@ -156,8 +158,14 @@ function Loaded({
           </>
         )}
         {subscription?.billing ? (
-          <Suspense fallback={<p className="mt-4 text-sm text-muted-foreground">Loading your card and invoices…</p>}>
-            <BillingHistory owner={owner} />
+          <Suspense
+            fallback={
+              <p role="status" className="mt-4 text-sm text-muted-foreground">
+                Loading your card and invoices…
+              </p>
+            }
+          >
+            <BillingHistory owner={owner} live={LIVE.has(subscription.status ?? "")} />
           </Suspense>
         ) : null}
       </section>
