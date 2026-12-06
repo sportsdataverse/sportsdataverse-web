@@ -27,6 +27,7 @@ export const LIMITS = {
   accountProfile: { limit: 30, windowSec: 3600 },
   /** data exports and deletion tries by one signed-in owner (an export asks Stripe) */
   accountData: { limit: 10, windowSec: 3600 },
+  accountDelete: { limit: 5, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
   /** a signed-in account opening a checkout or the billing portal */

@@ -3,6 +3,8 @@ import { SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
 const TRY_LATER = "This can't be done right now. Try again later.";
+/** A delete with no answer: it may have gone through. The page's next try (after_no_answer) finds out. */
+export const LOST_ANSWER = "No answer came back, so the account may already be deleted. Press Delete again to find out. If you are asked to sign in instead, it was deleted, and signing in again starts a new account.";
 const BAD_NAME = "Use a name of up to 64 characters, with no control or invisible characters.";
 
 /** sdv-db's `GET /v1/me/profile`, as `/account` shows it. */
@@ -24,7 +26,7 @@ export async function loadProfile(send: OwnerSend): Promise<Profile | null> {
 async function gate(deps: KeysDeps): Promise<Response | string> {
   if (!deps.enabled) return json(404, { ok: false, message: "Not found." });
   const owner = await deps.owner();
-  if (!owner) return json(401, { ok: false, message: "Sign in again to change this." });
+  if (!owner) return json(401, { ok: false, message: "Sign in again to continue." });
   // a GitHub account can't be exported or deleted here (sdv-db refuses its deletion too)
   if (!owner.startsWith("email:")) return json(404, { ok: false, message: "Not found." });
   return owner;
@@ -127,13 +129,18 @@ export async function deletePost(req: Request, deps: KeysDeps): Promise<Response
   } catch (e) {
     // no answer: the deletion may have happened; the page says so rather than "try again"
     console.warn(`account delete failed: ${(e as Error).message}`);
-    return json(503, { ok: false, message: "No answer came back, so the account may already be deleted. Wait a minute, then reload the page." });
+    return json(503, { ok: false, lost: true, message: LOST_ANSWER });
   }
   if (res.ok) return json(200, { ok: true });
   return refused(res, (error) => {
     if (error === "confirm_mismatch") return json(422, { ok: false, message: "Type your account's email address exactly to confirm." });
-    // a retry after an answer that never came back: the account is already gone, which is what was asked
-    if (error === "no_self_serve_account") return json(200, { ok: true });
+    if (error === "no_self_serve_account") {
+      // only a retry after an answer that never came back: the account is gone, which was asked.
+      // Otherwise it never was one this page can delete (an internal account, say).
+      return b?.after_no_answer === true
+        ? json(200, { ok: true })
+        : json(403, { ok: false, message: `This account can't be deleted here. Write to us instead.` });
+    }
     return null;
   });
 }

@@ -15,42 +15,51 @@ export default function AccountDataControls({ email }: { email: string }) {
   const [status, setStatus] = useState("");
   const [fetching, setFetching] = useState(false);
   const [exportError, setExportError] = useState("");
+  // the last try got no answer: the next one asks sdv-db whether the account is already gone
+  const [lost, setLost] = useState(false);
   const matches = typed.trim().toLowerCase() === email.toLowerCase();
 
   // fetched rather than linked, so a refusal (signed out, too many tries) shows its reason instead of a failed download
   async function download() {
     setFetching(true);
     setExportError("");
-    const r = await fetch("/api/account/export").catch(() => null);
-    if (r?.ok) {
+    try {
+      const r = await fetch("/api/account/export");
+      if (!r.ok) {
+        const out = (await r.json().catch(() => null)) as { message?: string } | null;
+        return setExportError(out?.message ?? "The download didn't start. Try again later.");
+      }
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
       a.href = url;
       a.download = "sportsdataverse-account.json";
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-    } else {
-      const out = (await r?.json().catch(() => null)) as { message?: string } | null;
-      setExportError(out?.message ?? "The download didn't start. Try again later.");
+      // late enough for every browser to have started the download
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setExportError("The download didn't start. Try again later.");
+    } finally {
+      setFetching(false);
     }
-    setFetching(false);
   }
 
   async function remove(e: React.FormEvent) {
     e.preventDefault();
-    if (!matches) return;
+    if (!matches || busy) return;
     if (!window.confirm("Delete your account for good? Your plan is cancelled now, with no refund, and every API key stops working. This can't be undone.")) return;
     setBusy(true);
     setError("");
     const r = await fetch("/api/account/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm_email: typed }),
+      body: JSON.stringify(lost ? { confirm_email: typed, after_no_answer: true } : { confirm_email: typed }),
     }).catch(() => null);
-    const out = (await r?.json().catch(() => null)) as { ok: boolean; message?: string } | null;
+    const out = (await r?.json().catch(() => null)) as { ok: boolean; lost?: boolean; message?: string } | null;
     if (!out?.ok) {
       setBusy(false);
-      return setError(out?.message ?? "No answer came back, so the account may already be deleted. Wait a minute, then reload the page.");
+      // no answer at all, or the handler's own "no answer": the next try checks
+      setLost((was) => was || !out || out.lost === true);
+      return setError(out?.message ?? "No answer came back, so the account may already be deleted. Press Delete again to find out. If you are asked to sign in instead, it was deleted, and signing in again starts a new account.");
     }
     setStatus("Account deleted. Signing you out.");
     // the account is gone, so every session ends at its next check anyway

@@ -24,6 +24,7 @@ const OURS = [
   "Type your account's email address exactly to confirm.",
   "Too many tries. Try again later.",
   "This can't be done right now. Try again later.",
+  "This account can't be deleted here. Write to us instead.",
 ];
 const detail = (status: number, d: unknown, headers: Record<string, string> = {}) => () => Response.json({ detail: d }, { status, headers });
 
@@ -63,9 +64,11 @@ test('profile: the name goes to sdv-db; blank or null clears; a bad body never l
     assert.deepEqual(b.sent[0][3], { display_name: blank });
   }
   for (const [body, status] of [['{', 400], [[], 400], [{ display_name: 7 }, 422], [{ display_name: 'x'.repeat(257) }, 422]] as const) {
-    const { sent, d } = deps(() => Response.json({}));
+    let spent = 0;
+    const { sent, d } = deps(() => Response.json({}), { limited: async () => (spent++, null) });
     assert.equal((await profilePost(post(body), d)).status, status, JSON.stringify(body));
     assert.equal(sent.length, 0);
+    assert.equal(spent, 0); // a bad body never spends the budget
   }
 });
 
@@ -79,6 +82,9 @@ test("profile and delete: sdv-db's refusals become our own text", async () => {
     [profilePost, detail(500, 'boom'), 503, 'Try again later'],
     [deletePost, detail(422, { error: 'confirm_mismatch' }), 422, 'exactly'],
     [deletePost, detail(403, 'only an email account can be deleted here'), 503, 'Try again later'],
+    // "no account" is success only on a retry after a lost answer (below): first time, never
+    [deletePost, detail(403, { error: 'no_self_serve_account' }), 403, "can't be deleted here"],
+    [profilePost, detail(403, { error: 'no_self_serve_account' }), 503, 'Try again later'],
     [deletePost, detail(503, 'payment provider unreachable'), 503, 'Try again later'],
   ] as const) {
     const { d } = deps(answer);
@@ -105,10 +111,22 @@ test('export: a JSON download, never cached; a refusal is our own text', async (
   const big = '{"usage":[{"calls":12345678901234567890}]}';
   assert.equal(await (await exportGet(deps(() => new Response(big)).d)).text(), big);
   assert.deepEqual(ok.sent, [['email:a@x.org', 'GET', '/v1/me/export']]);
-  for (const answer of [detail(503, 'payment provider unreachable'), () => new Response('not json'), () => Response.json([1]), () => { throw new Error('down'); }]) {
+  for (const [answer, status] of [
+    [detail(503, 'payment provider unreachable'), 503],
+    [detail(403, { error: 'no_self_serve_account' }), 503],
+    [detail(429, 'slow down', { 'Retry-After': '30' }), 429],
+    [detail(403, { error: 'address_not_proved' }), 401],
+    [() => new Response('not json'), 503],
+    [() => Response.json([1]), 503],
+    [() => { throw new Error('down'); }, 503],
+  ] as const) {
     const r = await exportGet(deps(answer).d);
-    assert.equal(r.status, 503);
+    assert.equal(r.status, status);
     assert.equal(r.headers.get('content-disposition'), null);
+    const out = (await r.json()) as { ok: boolean; message: string };
+    assert.equal(out.ok, false);
+    if (status !== 401) assert.ok(OURS.includes(out.message), out.message); // never sdv-db's words
+    if (status === 429) assert.equal(r.headers.get('retry-after'), '30');
   }
 });
 
@@ -127,10 +145,15 @@ test('delete: only the account\'s own address, checked before sdv-db is asked', 
   // no answer: it may have gone through, so the page must not say "try again"
   const down = await deletePost(post({ confirm_email: 'a@x.org' }), deps(() => { throw new Error('down'); }).d);
   assert.equal(down.status, 503);
-  assert.match(((await down.json()) as { message: string }).message, /may already be deleted/);
+  const lost = (await down.json()) as { lost: boolean; message: string };
+  assert.ok(lost.lost);
+  assert.match(lost.message, /may already be deleted/);
   // the retry after that: sdv-db has no account any more, which is what was asked
-  const gone = await deletePost(post({ confirm_email: 'a@x.org' }), deps(detail(403, { error: 'no_self_serve_account' })).d);
-  assert.deepEqual([gone.status, await gone.json()], [200, { ok: true }]);
+  const retry = post({ confirm_email: 'a@x.org', after_no_answer: true });
+  const gone = deps(detail(403, { error: 'no_self_serve_account' }));
+  const res = await deletePost(retry, gone.d);
+  assert.deepEqual([res.status, await res.json()], [200, { ok: true }]);
+  assert.deepEqual(gone.sent[0][3], { confirm_email: 'a@x.org' }); // the flag stays here
 });
 
 test('loadProfile: the fields /account uses, or null', async () => {
