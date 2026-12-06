@@ -260,10 +260,11 @@ export async function currentSessionVersion(
 }
 
 /** The password provider's user from sdv-db's `/v1/auth/login` answer, or null when it isn't one. */
-export function passwordUser(body: unknown): { id: string; email: string; sessionVersion: number } | null {
+export function passwordUser(body: unknown): { id: string; email: string; sessionVersion?: number } | null {
   const b = body as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
   if (typeof b?.owner !== "string" || !b.owner.startsWith("email:") || typeof b.email !== "string") return null;
-  return { id: b.owner, email: b.email, sessionVersion: versionOf(b.session_version) ?? 0 };
+  // no version: an sdv-db without session versions (the token then counts as 0, and is not "versioned")
+  return { id: b.owner, email: b.email, sessionVersion: versionOf(b.session_version) ?? undefined };
 }
 
 /**

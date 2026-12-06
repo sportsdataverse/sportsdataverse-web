@@ -195,7 +195,7 @@ test('passwordUser: an email owner with its session version; anything else is no
     email: 'a@x.org',
     sessionVersion: 3,
   });
-  assert.equal(passwordUser({ owner: 'email:a@x.org', email: 'a@x.org' })?.sessionVersion, 0);
+  assert.equal(passwordUser({ owner: 'email:a@x.org', email: 'a@x.org' })?.sessionVersion, undefined); // an sdv-db without versions
   for (const bad of [null, {}, { owner: 'gh:x', email: 'x' }, { owner: 'email:a@x.org' }]) assert.equal(passwordUser(bad), null);
 });
 

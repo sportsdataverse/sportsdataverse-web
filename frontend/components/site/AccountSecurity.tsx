@@ -29,7 +29,7 @@ export default function AccountSecurity({ email }: { email: string }) {
       await signOut({ callbackUrl: "/signin" });
     } catch {
       setBusy(false);
-      setError({ on, message: "Signing out failed here. This session ends within a minute; then sign in again." });
+      setError({ on, message: "Signing out failed here. This session ends the next time it reaches the site; then sign in again." });
     }
   }
 
@@ -81,7 +81,6 @@ export default function AccountSecurity({ email }: { email: string }) {
             type="password"
             autoComplete="new-password"
             required
-            minLength={12}
             value={next}
             onChange={(e) => setNext(e.target.value)}
           />
@@ -98,7 +97,7 @@ export default function AccountSecurity({ email }: { email: string }) {
 
       <div className="space-y-2 border-t border-border pt-4">
         <p className="text-sm text-muted-foreground">
-          Lost a device, or signed in somewhere you shouldn&apos;t have? End every session; other devices are signed out within a minute. API keys are
+          Lost a device, or signed in somewhere you shouldn&apos;t have? End every session; other devices are signed out the next time they reach the site, usually within minutes (longer if our service is having trouble). API keys are
           not affected: revoke those above.
         </p>
         <Button variant="outline" disabled={busy} onClick={revokeAll}>

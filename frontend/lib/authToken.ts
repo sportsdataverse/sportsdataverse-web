@@ -48,15 +48,19 @@ export function stampSignIn(
 ): boolean {
   if (account && account.provider !== "github") {
     token.provider = account.provider;
+    let version: unknown;
     if (account.provider !== "google") {
       token.owner = user?.id;
-      token.sessionVersion = asVersion(user?.sessionVersion);
+      version = user?.sessionVersion;
     } else {
       token.owner = typeof account.sdvOwner === "string" && account.sdvOwner.startsWith("email:") ? account.sdvOwner : undefined;
       // the address as sdv-db stores it, not Google's display form
       if (token.owner && typeof account.sdvEmail === "string") token.email = account.sdvEmail;
-      token.sessionVersion = asVersion(account.sdvSessionVersion);
+      version = account.sdvSessionVersion;
     }
+    token.sessionVersion = asVersion(version);
+    // sdv-db named a version at sign-in: a later 404 from the check is then not an old sdv-db
+    token.sessionVersioned = asVersion(version) === version;
     token.sessionCheckedAt = token.sessionConfirmedAt = now; // sdv-db just answered the version
     return true;
   }
@@ -128,7 +132,8 @@ export async function sessionCurrent(
   now: number = Date.now()
 ): Promise<boolean> {
   const since = now - (token.sessionCheckedAt ?? -Infinity);
-  if (since >= 0 && since < SESSION_CHECK_MS) return true;
+  // asked lately: no need to ask again, but an "unknown" streak still runs out at the grace's end
+  if (since >= 0 && since < SESSION_CHECK_MS) return now - Math.min(token.sessionConfirmedAt ?? -Infinity, now) < SESSION_GRACE_MS;
   let got = await read().catch(() => "unknown" as const);
   token.sessionCheckedAt = now;
   if (got === "gone") return false;

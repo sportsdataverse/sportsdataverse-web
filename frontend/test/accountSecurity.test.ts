@@ -67,7 +67,7 @@ test("sdv-db's refusals become our own text", async () => {
     ['password', detail(404, 'Not Found'), 503, 'Try again later'], // sdv-db not deployed yet
     ['revoke', detail(403, 'forbidden'), 503, 'Try again later'], // a plain 403 means nothing for revoke
     ['revoke', detail(500, 'boom'), 503, 'Try again later'],
-    ['password', () => Promise.reject(new Error('down')), 503, 'Try again later'],
+    ['password', () => Promise.reject(new Error('down')), 503, 'may have gone through'], // no answer: it may have landed
   ] as const) {
     const res = await call(action, GOOD, answer).res;
     assert.equal(res.status, status, `${action} ${status} ${says}`);

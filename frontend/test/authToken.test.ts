@@ -209,3 +209,38 @@ test('the jwt decision: a fresh sign-in is never second-guessed; later requests 
   assert.equal(await customerSessionGood({ sessionVersion: 1 }, undefined, newer, 0), false);
   assert.equal(asked, 1);
 });
+
+test('sign-in marks a token versioned only when sdv-db named a version', () => {
+  const pw: AuthToken = {};
+  stampSignIn(pw, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 7);
+  assert.deepEqual([pw.sessionVersion, pw.sessionVersioned, pw.sessionCheckedAt, pw.sessionConfirmedAt], [3, true, 7, 7]);
+  const google: AuthToken = {};
+  stampSignIn(google, { provider: 'google', sdvOwner: 'email:a@x.org', sdvSessionVersion: 0 }, { id: '1' });
+  assert.equal(google.sessionVersioned, true);
+  for (const v of [undefined, -1, 1.5, '3']) {
+    const old: AuthToken = {};
+    stampSignIn(old, { provider: 'magic-link' }, { id: 'email:a@x.org', sessionVersion: v });
+    assert.deepEqual([old.sessionVersion, old.sessionVersioned], [0, false], String(v));
+  }
+  // versioned at sign-in: a 404 on the very first check is already "unknown", not an old sdv-db
+  const t: AuthToken = {};
+  stampSignIn(t, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 0);
+  assert.equal(t.sessionVersioned, true);
+});
+
+test('sessionCurrent: the grace runs out between checks too', async () => {
+  const unknown = async () => 'unknown' as const;
+  const t: AuthToken = { sessionVersion: 0, sessionCheckedAt: 0, sessionConfirmedAt: 0 };
+  assert.equal(await sessionCurrent(t, unknown, SESSION_GRACE_MS - 1), true); // asked: kept
+  let asked = 0;
+  const counting = async () => {
+    asked += 1;
+    return 'unknown' as const;
+  };
+  // inside the check period, not asked again, but the grace has ended
+  assert.equal(await sessionCurrent(t, counting, SESSION_GRACE_MS), false);
+  assert.equal(asked, 0);
+  // a recent confirmed answer keeps the usual throttle
+  assert.equal(await sessionCurrent({ sessionVersion: 0, sessionCheckedAt: 100, sessionConfirmedAt: 100 }, counting, 101), true);
+  assert.equal(asked, 0);
+});

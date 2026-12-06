@@ -5,6 +5,7 @@ import { SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
 const TRY_LATER = "This can't be changed right now. Try again later.";
 const WRONG = "That isn't your current password.";
+const UNSURE = "No answer came back, so the change may have gone through. Wait a minute, then reload the page.";
 
 /**
  * `POST /api/account/password` (`{current_password, new_password}`) and
@@ -35,8 +36,9 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
       res = await deps.send(owner, "POST", "/v1/me/sessions/revoke");
     }
   } catch (e) {
+    // no answer (lost, or past the timeout): the change may have landed, so don't invite a retry
     console.warn(`account ${action} failed: ${(e as Error).message}`);
-    return json(503, { ok: false, message: TRY_LATER });
+    return json(503, { ok: false, message: UNSURE });
   }
   if (res.ok) return json(200, { ok: true });
   const error = res.status === 403 || res.status === 409 ? await detailError(res) : undefined;
