@@ -9,9 +9,9 @@ const KEY = { key_id: 'sdv_abc', disabled: false, created_at: '2026-12-05T00:00:
 
 const reply = (status: number, body: unknown = {}, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
 
-const SUB = { status: 'active', current_period_end: '2027-01-01T00:00:00+00:00', cancel_at_period_end: false, ends_at: null };
+const SUB = { billing: true, status: 'active', current_period_end: '2027-01-01T00:00:00+00:00', cancel_at_period_end: false, ends_at: null };
 
-test('the account page loads usage, then keys, then the subscription', async () => {
+test('the account page loads usage first, then keys and the subscription together', async () => {
   const calls: string[] = [];
   const send: OwnerSend = async (method, path) => {
     calls.push(`${method} ${path}`);
@@ -33,6 +33,16 @@ test('a missing or failing subscription route still loads the page', async () =>
   }
 });
 
+test('the account page says why it cannot load', async () => {
+  assert.deepEqual(await loadAccount(async () => reply(403, NONE)), { problem: 'no-plan' });
+  // sdv-db#330: an email: owner sdv-db never saw prove its address goes back through sign-in
+  assert.deepEqual(await loadAccount(async () => reply(403, NOT_PROVED)), { problem: 'not-proved' });
+  assert.deepEqual(await loadAccount(async () => reply(403, { detail: 'the site proxy is not enabled' })), { problem: 'unavailable' });
+  assert.deepEqual(await loadAccount(async () => reply(503)), { problem: 'unavailable' });
+  assert.deepEqual(await loadAccount(async (_m, p) => (p === '/v1/me/usage' ? reply(200, USAGE) : reply(500))), { problem: 'unavailable' });
+  assert.deepEqual(await loadAccount(async () => { throw new Error('down'); }), { problem: 'unavailable' });
+});
+
 test('the plan line says when it renews, ends, or needs a card', () => {
   const fmt = (iso: string) => iso.slice(0, 10);
   const END = '2027-01-01T00:00:00+00:00';
@@ -42,19 +52,21 @@ test('the plan line says when it renews, ends, or needs a card', () => {
   // the flag alone (no ends_at) still never says "renews"
   assert.equal(line({ cancel_at_period_end: true }), 'Active; ends on 2027-01-01 (it will not renew).');
   assert.equal(line({ cancel_at_period_end: true, current_period_end: null }), 'Active; it will not renew.');
-  // unknown flag (a row from before sdv-db kept it): the date it last knew
-  assert.equal(line({ cancel_at_period_end: null }), 'Active; renews on 2027-01-01.');
-  // card trouble wins over any date
-  for (const status of ['past_due', 'unpaid']) {
-    assert.match(line({ status, ends_at: END }) ?? '', /; update your card in billing to keep the plan\.$/);
-  }
+  // a cancellation at a fixed date, before the period end, with the flag false
+  assert.equal(line({ ends_at: '2026-12-20T00:00:00+00:00' }), 'Active; ends on 2026-12-20 (it will not renew).');
+  assert.equal(line({ ends_at: 'garbage' }), 'Active; it will not renew.');
+  // unknown flag (a row from before sdv-db kept it): never "renews"
+  assert.equal(line({ cancel_at_period_end: null }), 'Active.');
+  // card trouble wins over any date, and says what to do
+  assert.equal(line({ status: 'past_due', ends_at: END }), 'Payment overdue; update your card in billing to keep the plan.');
+  assert.equal(line({ status: 'unpaid' }), 'Unpaid; pay the open invoice in billing to restore the plan.');
+  assert.equal(line({ status: 'paused' }), 'Paused; add a card in billing to resume the plan.');
   assert.equal(line({ status: 'trialing' }), 'Trial; first charge on 2027-01-01.');
   // statuses that don't renew never get a renewal date
-  assert.equal(line({ status: 'paused' }), 'Paused.');
   assert.equal(line({ status: 'incomplete' }), 'Awaiting payment.');
   assert.equal(line({ current_period_end: null }), 'Active.');
   assert.equal(line({ current_period_end: 'not a date' }), 'Active.');
-  for (const status of [null, 'canceled', 'incomplete_expired', 'some_new_status']) {
+  for (const status of [null, 'canceled', 'incomplete_expired', 'some_new_status', 'constructor', '__proto__']) {
     assert.equal(line({ status }), null);
   }
   assert.equal(subscriptionLine(null, fmt), null);

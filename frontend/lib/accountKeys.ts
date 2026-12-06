@@ -27,6 +27,8 @@ export type Usage = {
 
 /** sdv-db `GET /v1/me/subscription`: the plan as the newest Stripe event left it. */
 export type Subscription = {
+  /** the account has a Stripe customer: the billing portal opens */
+  billing: boolean;
   status: string | null;
   current_period_end: string | null;
   /** null: recorded before sdv-db kept it (unknown) */
@@ -43,23 +45,33 @@ const STATUS_TEXT: Record<string, string> = {
   paused: "Paused",
 };
 
-/** Statuses that keep the plan only once the card is fixed. */
+/** Statuses where the customer must act in billing; the plan line says what to do. */
+const ACT: Record<string, string> = {
+  past_due: "update your card in billing to keep the plan",
+  unpaid: "pay the open invoice in billing to restore the plan",
+  paused: "add a card in billing to resume the plan",
+};
+
+/** Card trouble: the plan line shows in the warning colour. */
 export const URGENT = new Set(["past_due", "unpaid"]);
 
 /**
  * One line for the plan box: the status, then when it renews or ends. Null with
  * no subscription, one that is over (the tier line already says free), or a
- * status this page doesn't know (better silent than wrong).
+ * status this page doesn't know (better silent than wrong). Never says "renews"
+ * unless sdv-db knows the plan is not cancelling (`cancel_at_period_end === false`).
  */
 export function subscriptionLine(sub: Subscription | null, fmt: (iso: string) => string): string | null {
-  const status = sub?.status ? STATUS_TEXT[sub.status] : undefined;
-  if (!sub || !status) return null;
+  if (!sub?.status || !Object.hasOwn(STATUS_TEXT, sub.status)) return null;
+  const status = STATUS_TEXT[sub.status];
   const date = (iso: string | null) => (iso && !Number.isNaN(Date.parse(iso)) ? fmt(iso) : null);
-  if (URGENT.has(sub.status!)) return `${status}; update your card in billing to keep the plan.`;
+  if (Object.hasOwn(ACT, sub.status)) return `${status}; ${ACT[sub.status]}.`;
+  const cancelling = sub.ends_at !== null || sub.cancel_at_period_end === true;
   const ends = date(sub.ends_at ?? (sub.cancel_at_period_end ? sub.current_period_end : null));
   if (ends) return `${status}; ends on ${ends} (it will not renew).`;
-  if (sub.cancel_at_period_end) return `${status}; it will not renew.`;
-  const next = sub.status === "active" || sub.status === "trialing" ? date(sub.current_period_end) : null;
+  if (cancelling) return `${status}; it will not renew.`;
+  const renews = sub.cancel_at_period_end === false && (sub.status === "active" || sub.status === "trialing");
+  const next = renews ? date(sub.current_period_end) : null;
   if (!next) return `${status}.`;
   return sub.status === "trialing" ? `${status}; first charge on ${next}.` : `${status}; renews on ${next}.`;
 }

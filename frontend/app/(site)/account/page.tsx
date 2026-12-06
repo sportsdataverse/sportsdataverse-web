@@ -128,10 +128,19 @@ function Loaded({ usage: u, keys, subscription }: { usage: Usage; keys: KeyMeta[
           <>
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Plus, Pro and Team are billed monthly through Stripe.
+              {subscription?.billing ? " Past invoices and your card stay on Stripe." : null}
             </p>
-            <Button asChild className="mt-4" variant="outline">
-              <Link href="/pricing">See paid plans</Link>
-            </Button>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button asChild variant="outline">
+                <Link href="/pricing">See paid plans</Link>
+              </Button>
+              {/* a lapsed plan (unpaid, paused) is free here but is fixed in billing */}
+              {subscription?.billing ? (
+                <BillingButton from="/account" variant="outline">
+                  Manage billing
+                </BillingButton>
+              ) : null}
+            </div>
           </>
         )}
       </section>
