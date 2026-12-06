@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keysPost, loadAccount, subscriptionLine, type KeysDeps, type Subscription, type OwnerSend } from '../lib/accountKeys.ts';
+import { keysPost, loadAccount, siteManaged, subscriptionLine, type KeysDeps, type Subscription, type OwnerSend } from '../lib/accountKeys.ts';
 
 const NONE = { detail: { error: 'no_self_serve_account' } };
 const NOT_PROVED = { detail: { error: 'address_not_proved' } };
@@ -105,7 +105,9 @@ test('off, signed out, limited, a bad body, a long label or a bad key id never r
     ['rotate', 'null', {}, 400],
   ] as ['issue' | 'revoke' | 'rotate', unknown, Partial<KeysDeps>, number][]) {
     const { sent, res } = run(action, body, over);
-    assert.equal((await res).status, status, `${action} ${status}`);
+    const out = await res;
+    assert.equal(out.status, status, `${action} ${status}`);
+    assert.equal(((await out.json()) as { gone?: boolean }).gone, undefined); // never drops a row
     assert.equal(sent.length, 0);
   }
 });
@@ -141,12 +143,28 @@ test('a rotate goes to that key id only and passes the new token back once', asy
   assert.deepEqual(sent, [['email:a@x.org', 'POST', '/v1/me/keys/sdv_abc/rotate']]); // no body: nothing of ours changes the key
   assert.deepEqual(await out.json(), { ok: true, key_id: 'sdv_new', owner: 'email:a@x.org', token: 'sdv_secret', note: 'laptop', scopes: ['read', 'trigger'] });
   // a key that isn't ours (or is gone) is our 404 text; an answer without a token is a retry
+  // sdv-db without the rotate route (not deployed yet): a retry, never "gone"
+  const early = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(404, { detail: 'Not Found' }));
+  const notYet = await early.res;
+  assert.equal(notYet.status, 503);
+  assert.equal(((await notYet.json()) as { gone?: boolean }).gone, undefined);
   const gone = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(404, { detail: 'no key sdv_abc on this account' }));
   const lost = await gone.res;
   assert.equal(lost.status, 404);
   assert.deepEqual(await lost.json(), { ok: false, gone: true, message: 'No such key on this account.' }); // the page drops the row
   const odd = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(200, { key_id: 'sdv_new' }));
   assert.equal((await odd.res).status, 503);
+  // scopes that are not a list of strings fall back to read
+  const bad = run('rotate', { key_id: 'sdv_abc' }, {}, async () => reply(200, { ...made, scopes: [1] }));
+  assert.deepEqual(((await (await bad.res).json()) as { scopes: string[] }).scopes, ['read']);
+});
+
+test('only read/trigger keys get the buttons; the site never offers to touch a write or admin key', () => {
+  assert.equal(siteManaged(['read']), true);
+  assert.equal(siteManaged(['read', 'trigger']), true);
+  assert.equal(siteManaged(undefined), true); // an older sdv-db without scopes: customers only hold read keys
+  assert.equal(siteManaged(['read', 'write']), false);
+  assert.equal(siteManaged(['admin']), false);
 });
 
 test('sdv-db refusals become our own text', async () => {

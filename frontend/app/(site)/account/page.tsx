@@ -10,7 +10,7 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
-import { URGENT, loadAccount, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
+import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
@@ -124,7 +124,7 @@ function Loaded({
       <AccountKeys
         initial={keys
           .filter((k) => !k.disabled)
-          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0 }))}
+          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes) }))}
         allowed={tier?.keys ?? 1}
       />
 

@@ -6,7 +6,8 @@ import { Button } from "@components/ui/button";
 import { MAX_NOTE } from "@lib/accountKeys";
 import { fmtCalls } from "@lib/tiers";
 
-type Row = { key_id: string; note: string | null; created_at: string; last_used: string | null; calls: number };
+/** `managed`: false for a write/admin key, which only an admin can rotate or revoke */
+type Row = { key_id: string; note: string | null; created_at: string; last_used: string | null; calls: number; managed?: boolean };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC" });
 
@@ -46,7 +47,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
   }
 
   async function rotate(id: string) {
-    const hides = minted ? " The new token shown above will be hidden: copy it first." : "";
+    const hides = minted && minted.key_id !== id ? " The new token shown above will be hidden: copy it first." : "";
     if (!window.confirm(`New token for ${id}? The old token stops working at once; the label and limits stay.${hides}`)) return;
     setBusy("rotate");
     setError(null);
@@ -54,7 +55,10 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     const out = await post("/api/account/keys/rotate", { key_id: id });
     setBusy(null);
     if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
-      if (out.gone === true) setRows((r) => r.filter((k) => k.key_id !== id));
+      if (out.gone === true) {
+        setRows((r) => r.filter((k) => k.key_id !== id));
+        setMinted((m) => (m?.key_id === id ? null : m));
+      }
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
       return;
     }
@@ -75,7 +79,10 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     setBusy(null);
     // sdv-db answers 200 for an already-revoked key; a 404 is a key it won't revoke here
     if (!out.ok) {
-      if (out.gone === true) setRows((r) => r.filter((k) => k.key_id !== id));
+      if (out.gone === true) {
+        setRows((r) => r.filter((k) => k.key_id !== id));
+        setMinted((m) => (m?.key_id === id ? null : m));
+      }
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
       return;
     }
@@ -99,7 +106,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
       <p role="status" className="sr-only">
         {status}
       </p>
-      {minted ? <KeyRevealCard minted={minted} lost="revoke it and make a new one" /> : null}
+      {minted ? <KeyRevealCard minted={minted} lost="get a new token for it" /> : null}
 
       {rows.length ? (
         <ul className="divide-y divide-border text-sm">
@@ -112,14 +119,18 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
                   {k.last_used ? ` · last used ${day(k.last_used)}` : ""}
                 </p>
               </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`New token for ${k.key_id}`} onClick={() => rotate(k.key_id)}>
-                  New token
-                </Button>
-                <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`Revoke ${k.key_id}`} onClick={() => revoke(k.key_id)}>
-                  Revoke
-                </Button>
-              </div>
+              {k.managed === false ? (
+                <p className="text-xs text-muted-foreground">Managed by SportsDataverse</p>
+              ) : (
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`New token for ${k.key_id}`} onClick={() => rotate(k.key_id)}>
+                    New token
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`Revoke ${k.key_id}`} onClick={() => revoke(k.key_id)}>
+                    Revoke
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

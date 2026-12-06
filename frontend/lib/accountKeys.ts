@@ -14,7 +14,12 @@ export const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const MAX_NOTE = 500;
 
 /** `last_used`: the key's latest counted call (UTC ISO); null when none this deploy has seen. */
-export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null; last_used?: string | null };
+export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null; scopes?: string[]; last_used?: string | null };
+
+/** What the site may mint, rotate and revoke; a write/admin key is managed by an admin only (sdv-db answers 404). */
+export function siteManaged(scopes: string[] | undefined): boolean {
+  return (scopes ?? ["read"]).every((s) => s === "read" || s === "trigger");
+}
 export type Usage = {
   tier: string;
   metered: boolean;
@@ -170,8 +175,12 @@ export async function keysPost(req: Request, action: "issue" | "revoke" | "rotat
     return json(200, { ok: true, key_id: out.key_id, owner: out.owner, token: out.token, note: out.note ?? null, scopes });
   }
   if (res.status === 409) return json(409, { ok: false, message: "Your plan's keys are all in use. Revoke one first." });
-  // gone: the page drops the row (another tab revoked or rotated it)
-  if (res.status === 404 && action !== "issue") return json(404, { ok: false, gone: true, message: "No such key on this account." });
+  // gone: the page drops the row (another tab revoked or rotated it). Only sdv-db's
+  // own "no key ..." answer: a bare "Not Found" is a route it doesn't have yet.
+  if (res.status === 404 && action !== "issue") {
+    const detail = ((await res.clone().json().catch(() => null)) as { detail?: unknown } | null)?.detail;
+    if (typeof detail === "string" && detail.startsWith("no key ")) return json(404, { ok: false, gone: true, message: "No such key on this account." });
+  }
   if (res.status === 403) {
     const error = await detailError(res);
     if (error === "no_self_serve_account") return json(403, { ok: false, message: "This account has no self-serve plan." });
