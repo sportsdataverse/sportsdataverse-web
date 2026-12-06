@@ -205,7 +205,7 @@ export async function provedAccount(
   proof: AccountProof,
   env: Env = process.env,
   fetchImpl: typeof fetch = fetch
-): Promise<{ owner: string; email: string } | "refused" | "rate_limited" | "unavailable"> {
+): Promise<{ owner: string; email: string; sessionVersion: number } | "refused" | "rate_limited" | "unavailable"> {
   let res: Response;
   try {
     res = await authApi({ path: "/v1/auth/account", body: proof }, env, fetchImpl);
@@ -215,9 +215,29 @@ export async function provedAccount(
   if (res.status === 400 || res.status === 403 || res.status === 422) return "refused";
   if (res.status === 429) return "rate_limited";
   if (res.status !== 200) return "unavailable";
-  const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown } | null;
+  const out = (await res.json().catch(() => null)) as { owner?: unknown; email?: unknown; session_version?: unknown } | null;
   if (typeof out?.owner !== "string" || !out.owner.startsWith("email:") || typeof out.email !== "string") return "unavailable";
-  return { owner: out.owner, email: out.email };
+  return { owner: out.owner, email: out.email, sessionVersion: versionOf(out.session_version) ?? 0 };
+}
+
+/** A session version as sdv-db sends it (a non-negative integer), else null. */
+export function versionOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * The account's session version now (`GET /v1/me/session`), or null when sdv-db
+ * could not say (down, not deployed yet, signup off): the jwt callback ends a
+ * session only on a known newer version, never because the API is unreachable.
+ */
+export async function currentSessionVersion(owner: string, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<number | null> {
+  try {
+    const res = await ownerApi({ method: "GET", path: "/v1/me/session", owner }, env, fetchImpl);
+    if (!res.ok) return null;
+    return versionOf(((await res.json().catch(() => null)) as { session_version?: unknown } | null)?.session_version);
+  } catch {
+    return null;
+  }
 }
 
 /**

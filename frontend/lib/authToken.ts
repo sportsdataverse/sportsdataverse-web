@@ -15,7 +15,16 @@ export type AuthToken = {
   isOrgMember?: boolean;
   isContributor?: boolean;
   role?: "admin" | "member" | null;
+  /** sdv-db's session version for the account at sign-in (customers only) */
+  sessionVersion?: number;
+  /** when the jwt callback last compared it with sdv-db's (epoch ms) */
+  sessionCheckedAt?: number;
 };
+
+/** How often a customer's session is checked against sdv-db's session version. */
+export const SESSION_CHECK_MS = 60_000;
+
+const asVersion = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
 
 /**
  * Stamp the token on a fresh sign-in (`account` set) and say whether it is a
@@ -27,25 +36,29 @@ export type AuthToken = {
  */
 export function stampSignIn(
   token: AuthToken,
-  account: { provider: string; sdvOwner?: unknown; sdvEmail?: unknown } | null | undefined,
-  user: { id?: string; email?: string | null } | null | undefined
+  account: { provider: string; sdvOwner?: unknown; sdvEmail?: unknown; sdvSessionVersion?: unknown } | null | undefined,
+  user: { id?: string; email?: string | null; sessionVersion?: unknown } | null | undefined,
+  now: number = Date.now()
 ): boolean {
   if (account && account.provider !== "github") {
     token.provider = account.provider;
     if (account.provider !== "google") {
       token.owner = user?.id;
+      token.sessionVersion = asVersion(user?.sessionVersion);
     } else {
       token.owner = typeof account.sdvOwner === "string" && account.sdvOwner.startsWith("email:") ? account.sdvOwner : undefined;
       // the address as sdv-db stores it, not Google's display form
       if (token.owner && typeof account.sdvEmail === "string") token.email = account.sdvEmail;
+      token.sessionVersion = asVersion(account.sdvSessionVersion);
     }
+    token.sessionCheckedAt = now; // sdv-db just answered the version
     return true;
   }
   if (account) token.provider = "github";
   return Boolean(token.provider && token.provider !== "github");
 }
 
-type Proved = { owner: string; email: string } | "refused" | "rate_limited" | "unavailable";
+type Proved = { owner: string; email: string; sessionVersion?: number } | "refused" | "rate_limited" | "unavailable";
 
 /**
  * The signIn callback for Google (lib/auth.ts): sdv-db checks the ID token
@@ -56,7 +69,7 @@ type Proved = { owner: string; email: string } | "refused" | "rate_limited" | "u
  * true, false (AccessDenied), or a page to send the visitor to.
  */
 export async function googleSignIn(
-  account: { id_token?: unknown; sdvOwner?: string; sdvEmail?: string },
+  account: { id_token?: unknown; sdvOwner?: string; sdvEmail?: string; sdvSessionVersion?: number },
   prove: (proof: { google_id_token: string }) => Promise<Proved>
 ): Promise<boolean | string> {
   if (typeof account.id_token !== "string") return false;
@@ -65,6 +78,7 @@ export async function googleSignIn(
   if (typeof got === "string") return `/signin?error=${got}`;
   account.sdvOwner = got.owner;
   account.sdvEmail = got.email;
+  account.sdvSessionVersion = got.sessionVersion;
   return true;
 }
 
@@ -77,12 +91,30 @@ export async function googleSignIn(
 export async function magicSignIn(
   token: unknown,
   prove: (proof: { magic_token: string }) => Promise<Proved>
-): Promise<{ id: string; email: string } | null | "rate_limited" | "unavailable"> {
+): Promise<{ id: string; email: string; sessionVersion?: number } | null | "rate_limited" | "unavailable"> {
   if (typeof token !== "string" || token.length < 10 || token.length > 200) return null;
   const got = await prove({ magic_token: token });
   if (got === "refused") return null;
   if (typeof got === "string") return got;
-  return { id: got.owner, email: got.email };
+  return { id: got.owner, email: got.email, sessionVersion: got.sessionVersion };
+}
+
+/**
+ * Whether a customer's session is still good: false once sdv-db's session
+ * version for the account is past the one stamped at sign-in (sign out
+ * everywhere, a password change or reset). Asks sdv-db at most once per
+ * SESSION_CHECK_MS (`read`: lib/accountApi.ts `currentSessionVersion`); an
+ * unknown answer keeps the session and is asked again next period. A token from
+ * before versions existed counts as version 0, so any later bump ends it.
+ * ponytail: a server component's auth() can't rewrite the cookie, so its check time
+ * is kept only when /api/auth/session or a route handler runs; until then each
+ * auth() past the period asks again (one indexed read). Persist it in proxy.ts if that load shows.
+ */
+export async function sessionCurrent(token: AuthToken, read: () => Promise<number | null>, now: number = Date.now()): Promise<boolean> {
+  if (typeof token.sessionCheckedAt === "number" && now - token.sessionCheckedAt >= 0 && now - token.sessionCheckedAt < SESSION_CHECK_MS) return true;
+  const current = await read().catch(() => null);
+  token.sessionCheckedAt = now;
+  return current === null || current <= asVersion(token.sessionVersion);
 }
 
 /**

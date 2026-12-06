@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
+import { SESSION_CHECK_MS, googleSignIn, keepCustomer, magicSignIn, sessionCurrent, sessionFields, stampSignIn, type AuthToken } from '../lib/authToken.ts';
 
 test('a customer sign-in stops before the GitHub path and its session has no member fields', () => {
   for (const provider of ['google', 'password', 'magic-link']) {
@@ -104,7 +104,7 @@ test('magicSignIn: sdv-db names the user; refused is null; trouble is a code to 
       sent.push(p);
       return { owner: 'email:a@x.org', email: 'a@x.org' };
     }),
-    { id: 'email:a@x.org', email: 'a@x.org' }
+    { id: 'email:a@x.org', email: 'a@x.org', sessionVersion: undefined }
   );
   assert.deepEqual(sent, [{ magic_token: t }]);
   assert.equal(await magicSignIn(t, async () => 'refused'), null);
@@ -121,4 +121,44 @@ test('magicSignIn: sdv-db names the user; refused is null; trouble is a code to 
     );
   }
   assert.equal(asked, 0); // a malformed token never reaches sdv-db
+});
+
+test('a sign-in stamps the session version sdv-db answered, from whichever provider', () => {
+  const pw: AuthToken = {};
+  stampSignIn(pw, { provider: 'password' }, { id: 'email:a@x.org', sessionVersion: 3 }, 1000);
+  assert.deepEqual([pw.sessionVersion, pw.sessionCheckedAt], [3, 1000]);
+  const g: AuthToken = {};
+  stampSignIn(g, { provider: 'google', sdvOwner: 'email:a@x.org', sdvSessionVersion: 2 }, { id: '108', sessionVersion: 99 }, 1000);
+  assert.equal(g.sessionVersion, 2); // Google's user object is never trusted for it
+  for (const bad of [undefined, -1, 1.5, '4', NaN]) {
+    const t: AuthToken = {};
+    stampSignIn(t, { provider: 'magic-link' }, { id: 'email:a@x.org', sessionVersion: bad }, 1000);
+    assert.equal(t.sessionVersion, 0);
+  }
+  // later requests keep the stamp
+  stampSignIn(pw, undefined, undefined, 5000);
+  assert.deepEqual([pw.sessionVersion, pw.sessionCheckedAt], [3, 1000]);
+});
+
+test('sessionCurrent ends a session only on a known newer version, and asks at most once a period', async () => {
+  let asked = 0;
+  const reader = (v: number | null) => async () => {
+    asked += 1;
+    return v;
+  };
+  const t: AuthToken = { sessionVersion: 2, sessionCheckedAt: 0 };
+  assert.equal(await sessionCurrent(t, reader(5), SESSION_CHECK_MS - 1), true); // inside the period: not asked
+  assert.equal(asked, 0);
+  assert.equal(await sessionCurrent(t, reader(2), SESSION_CHECK_MS), true);
+  assert.deepEqual([asked, t.sessionCheckedAt], [1, SESSION_CHECK_MS]);
+  assert.equal(await sessionCurrent(t, reader(3), 3 * SESSION_CHECK_MS), false);
+  // sdv-db down, not deployed or erroring: the session stays, asked again next period
+  assert.equal(await sessionCurrent({ sessionVersion: 0 }, reader(null), 0), true);
+  assert.equal(await sessionCurrent({ sessionVersion: 0 }, async () => { throw new Error('down'); }, 0), true);
+  // a token from before versions (no stamp) is version 0: any bump ends it
+  assert.equal(await sessionCurrent({}, reader(1), 0), false);
+  assert.equal(await sessionCurrent({}, reader(0), 0), true);
+  // a check time in the future (clock moved back) is asked again, not trusted
+  const future: AuthToken = { sessionVersion: 0, sessionCheckedAt: 10 * SESSION_CHECK_MS };
+  assert.equal(await sessionCurrent(future, reader(1), 0), false);
 });
