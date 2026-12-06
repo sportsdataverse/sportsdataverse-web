@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
+import AccountDataControls from "@components/site/AccountDataControls";
 import AccountKeys from "@components/site/AccountKeys";
+import AccountProfile from "@components/site/AccountProfile";
 import AccountSecurity from "@components/site/AccountSecurity";
 import BillingButton from "@components/site/BillingButton";
 import BillingHistory from "@components/site/BillingHistory";
@@ -11,6 +13,7 @@ import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
+import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
 import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
@@ -30,7 +33,9 @@ export default async function AccountPage() {
   const owner = session?.owner;
   if (!owner) redirect("/signin?callbackUrl=%2Faccount");
   const who = session.user?.email ?? session.login ?? owner;
-  const got = await loadAccount((method, path, body) => ownerApi({ method, path, owner, body }));
+  const send = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => ownerApi({ method, path, owner, body });
+  const email = owner.startsWith("email:") ? owner.slice("email:".length) : null;
+  const [got, profile] = await Promise.all([loadAccount(send), email ? loadProfile(send) : null]);
   // sdv-db never saw this email: owner prove its address: a fresh sign-in does (no retry)
   if ("problem" in got && got.problem === "not-proved") redirect("/signin?callbackUrl=%2Faccount&error=not_proved");
 
@@ -71,9 +76,12 @@ export default async function AccountPage() {
         <Loaded {...got} owner={owner} />
       )}
       {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
-      {owner.startsWith("email:") && !("problem" in got && got.problem === "no-plan") ? (
-        <div className="mt-6">
-          <AccountSecurity email={owner.slice("email:".length)} />
+      {email && !("problem" in got && got.problem === "no-plan") ? (
+        <div className="mt-6 space-y-6">
+          {profile ? <AccountProfile email={email} displayName={profile.display_name} /> : null}
+          {/* without a profile answer, the form shows: sdv-db says if there is no password */}
+          <AccountSecurity email={email} hasPassword={profile?.has_password ?? true} />
+          <AccountDataControls email={email} />
         </div>
       ) : null}
     </div>

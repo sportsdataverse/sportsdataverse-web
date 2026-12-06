@@ -23,6 +23,11 @@ export const LIMITS = {
   accountPassword: { limit: 10, windowSec: 3600 },
   /** "sign out everywhere": its own budget, so wrong-password guesses can't lock the owner out of it */
   accountSessions: { limit: 20, windowSec: 3600 },
+  /** display-name saves by one signed-in owner */
+  accountProfile: { limit: 30, windowSec: 3600 },
+  /** data exports and deletion tries by one signed-in owner (an export asks Stripe) */
+  accountData: { limit: 10, windowSec: 3600 },
+  accountDelete: { limit: 5, windowSec: 3600 },
   /** telemetry batches (one per 10 events or tab hide) */
   beacon: { limit: 60, windowSec: 60 },
   /** a signed-in account opening a checkout or the billing portal */
