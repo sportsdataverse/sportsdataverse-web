@@ -57,7 +57,7 @@ export default async function ProductPage({ params }: Props) {
         <p className="mt-8">
           {p.price === null ? (
             <>
-              Free to start; paid plans add calls, live data and export.{" "}
+              Paid plans add calls, live data and export.{" "}
               <Link className="underline" href="/pricing">
                 See the plans
               </Link>
