@@ -10,7 +10,8 @@ import { PROSE_MEASURE } from "@lib/prose";
  * Product page stubs (SDV launch L6), behind the `pricing` flag (lib/flags.ts).
  * The Data API's prices live in lib/tiers.ts and show on /pricing; packs and the
  * kit have none yet, so they say TBD. Never put a price here that the owner
- * hasn't set.
+ * hasn't set. The pack and kit ledes follow the draft pack and AI kit
+ * licences; the owner reviews them before the flag goes public.
  */
 const PRODUCTS = {
   api: {
