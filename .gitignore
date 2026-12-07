@@ -86,3 +86,8 @@ venv.bak/
 /frontend/img/visual/
 /frontend/img/lighthouse/
 /frontend/img/walkthrough/
+
+# data fetcher outputs (python/data_fetcher.py, run from python/)
+/python/data/tmp/
+/python/data/output/
+/frontend/data/

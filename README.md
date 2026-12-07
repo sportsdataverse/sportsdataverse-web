@@ -89,7 +89,8 @@ After that server should be running on [localhost:3000](http://localhost:3000)
 ### Backend (data fetcher)
 
 The Python data-fetcher in `python/` uses [uv](https://docs.astral.sh/uv/) for packaging
-and dependency management (requires uv 0.4+):
+and dependency management (requires uv 0.4+). Its `pyproject.toml` and `uv.lock` are at the
+repo root; uv finds them from `python/`:
 
 ```bash
 cd python
@@ -97,10 +98,10 @@ uv sync
 uv run python data_fetcher.py
 ```
 
-Environment variables required at runtime: `SUPABASE_URL`, `SUPABASE_KEY`, and `TOKEN`
-(GitHub personal access token for authenticated API calls).
+Environment variable required at runtime: `TOKEN` (GitHub personal access token for
+authenticated API calls).
 
-The lockfile (`python/uv.lock`) is committed for reproducible installs. To update deps:
+The lockfile (`uv.lock`, repo root) is committed for reproducible installs. To update deps:
 
 ```bash
 cd python
