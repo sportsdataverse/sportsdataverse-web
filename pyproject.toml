@@ -5,7 +5,7 @@ description = "Data-fetcher backend for sportsdataverse.org (scrapes package/pro
 # cron.yml runs 3.12; the patched soupsieve (4.x) needs >=3.11.5, so 3.10 would keep the vulnerable 2.x
 requires-python = ">=3.12"
 dependencies = [
-    "pandas>=2.2,<3",
+    "pandas>=2.2,<4",
     "requests>=2.32",
     "beautifulsoup4>=4.12",
     "lxml>=5.2",
