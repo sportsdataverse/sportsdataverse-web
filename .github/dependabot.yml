@@ -1,0 +1,27 @@
+# Dependency updates: weekly, grouped so a week is one PR per ecosystem, not one per package (same pattern as
+# game-on-paper-app). npm and uv majors come as their own PRs; Actions bumps, majors included, are one group.
+# Per-advisory security-update PRs come from the repository setting "Dependabot security updates", not this file.
+# A uv PR updates uv.lock only: re-export requirements.txt (see its header) on the branch before merging it.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
