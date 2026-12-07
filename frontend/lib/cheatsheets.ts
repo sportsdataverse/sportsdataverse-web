@@ -182,7 +182,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "Team logos, wordmarks, headshots and colours for 28 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates.",
+      "Team logos, wordmarks, headshots and colours for 70 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates.",
     docs: "https://sdvplotR.sportsdataverse.org",
   },
 
