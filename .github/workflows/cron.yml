@@ -1,6 +1,7 @@
-# Manual only. This fetcher has never committed anything: its luigi targets
-# land under python/tmp/, which the repo does not track, and the step stages
-# with `-u` (tracked files only). It ran daily against the `with-data` branch,
+# Manual only. This fetcher has never committed anything: run from python/, it
+# writes python/data/tmp/, python/data/output/ and frontend/data/*.json, none of
+# which the repo tracks, and the commit step stages with `-u` (tracked files
+# only). If frontend/data/*.json is ever committed, a dispatch becomes a push to main. It ran daily against the `with-data` branch,
 # which is no longer synced with main -- see the retirement note in CLAUDE.md.
 # Re-enable the schedule once the fetcher writes to tracked paths.
 on:
@@ -21,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip uv
-          uv sync --frozen
+          uv sync --locked
       - name: Update data
         run: cd python && TOKEN=${{ secrets.GITHUB_TOKEN }} uv run --frozen python data_fetcher.py
       - name: Get current date

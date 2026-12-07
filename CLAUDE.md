@@ -29,7 +29,7 @@ per-package R pkgdown sites) — this repo is the org front door, NOT a docs sit
 - **Population tab privacy:** never add a cross-tab (e.g. role × sport) or a free-text breakdown to `/platform/people`'s Population tab. It shows single-variable counts of closed-list, low-sensitivity answers, and those are not anonymous: the queue shows no answers, but a member comparing totals before and after one new joiner can read off that person's answers — a risk accepted for these counts. A cross-tab or a free-text breakdown would make that far worse.
 - **Data pipeline:** `python/data_fetcher.py` (uv-managed) pulls GitHub/package stats; the
   `cron.yml` is **manual-only** (`workflow_dispatch`); it has never committed anything, because
-  the fetcher's luigi targets land under `python/tmp/`, which the repo does not track.
+  the fetcher writes `python/data/tmp/`, `python/data/output/` and `frontend/data/*.json`, which the repo does not track (`.gitignore`).
 
 ## Commands
 
