@@ -13,8 +13,9 @@
  *
  * <NAME> is the flag's name upper-cased with "-" as "_" (`pricing` reads
  * `SDV_FLAG_PRICING`). Admins see every flag that is not off, so a plan-only
- * flag can still be checked before anyone buys that plan. A token this file
- * doesn't know is ignored: a typo turns a flag off, never on.
+ * flag can still be checked before anyone buys that plan. Plans match exactly,
+ * with no ranking: `pro` is off for Team, so list every plan it is for. A token
+ * this file doesn't know is ignored: a typo turns a flag off, never on.
  *
  * Roles come from the session the site already signs (`isOrgMember`, `role`;
  * types/next-auth.d.ts), and the plan from sdv-db's `GET /v1/me/usage` `tier`,
@@ -22,8 +23,8 @@
  * has neither import, so test/flags.test.ts loads it under node --test;
  * lib/flagGate.ts reads the session and the plan for a request.
  *
- * Pages built at request time see a flip on the next request; a statically
- * rendered page keeps the value it was built with until the next deploy.
+ * A flip reaches a page on its next request: gated pages are dynamic
+ * (lib/flagGate.ts). Vercel applies an env change to the next deploy.
  */
 
 import type { TierName } from "./tiers.ts";
@@ -76,5 +77,47 @@ export function flagOn(name: FlagName, viewer: Viewer, env: Env = process.env): 
   const member = viewer.isOrgMember === true;
   if (a.admin && member && viewer.role === "admin") return true;
   if (a.member && member) return true;
-  return typeof viewer.plan === "string" && (a.plans as string[]).includes(viewer.plan);
+  return typeof viewer.plan === "string" && (a.plans as string[]).includes(viewer.plan.trim().toLowerCase());
+}
+
+/** What `decide` needs from the session: the signed fields, nothing from the request. */
+export type SessionLike = { isOrgMember?: boolean; role?: "admin" | "member" | null; owner?: string } | null;
+
+/**
+ * The whole decision for one request, with the session and sdv-db passed in
+ * (lib/flagGate.ts passes `auth()` and `ownerApi`). Off reads neither; `on`
+ * reads neither; a role that decides it skips the plan read, so admins and
+ * members never wait on sdv-db.
+ */
+export async function decide(
+  name: FlagName,
+  session: () => Promise<SessionLike>,
+  plan: (owner: string) => Promise<string | null>,
+  env: Env = process.env
+): Promise<boolean> {
+  const a = audience(name, env);
+  if (a.everyone) return true;
+  if (!a.admin) return false; // off: member and plan audiences always include admins
+  const s = await session();
+  if (!s) return false;
+  const viewer: Viewer = { isOrgMember: s.isOrgMember, role: s.role };
+  if (flagOn(name, viewer, env)) return true;
+  if (!needsPlan(a) || !s.owner) return false;
+  return flagOn(name, { ...viewer, plan: await plan(s.owner) }, env);
+}
+
+/**
+ * The owner's tier from sdv-db's `GET /v1/me/usage`, as /account reads it.
+ * Null when the account has none, the answer is odd, or the call fails: a
+ * plan flag then stays off.
+ */
+export async function readPlan(get: () => Promise<Response>): Promise<string | null> {
+  try {
+    const res = await get();
+    if (!res.ok) return null;
+    const tier = ((await res.json()) as { tier?: unknown } | null)?.tier;
+    return typeof tier === "string" ? tier : null;
+  } catch {
+    return null;
+  }
 }
