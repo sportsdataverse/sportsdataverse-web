@@ -92,7 +92,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "light + dark",
     blurb:
-      "Men's college basketball, the NBA and the G League — ESPN loaders, the full stats.nba.com wrapper, KenPom, Torvik and CollegeBasketballData, and team and player id crosswalks.",
+      "Men's college basketball, the NBA, the G League and 23 international league families — ESPN loaders, the full stats.nba.com wrapper, KenPom, Torvik and CollegeBasketballData, and team and player id crosswalks.",
     docs: "https://hoopR.sportsdataverse.org",
   },
   {
@@ -125,7 +125,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 2,
     variants: "light + dark",
     blurb:
-      "Hockey play-by-play and box scores — the NHL, the PWHL, the AHL, the CHL junior leagues (OHL, WHL, QMJHL), 13 European leagues, college hockey, the ESPN and Fox families, plus game predictions, team ratings and goalie GSAx loaders.",
+      "Hockey play-by-play and box scores — the NHL, the PWHL, the AHL, the CHL junior leagues (OHL, WHL, QMJHL), 13 European leagues, college hockey, the ESPN and Fox families, plus loaders for game predictions, team ratings and goalie GSAx (empty until published).",
     docs: "https://fastRhockey.sportsdataverse.org",
   },
   {
