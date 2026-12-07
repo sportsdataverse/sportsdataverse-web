@@ -11,7 +11,7 @@ per-package R pkgdown sites) — this repo is the org front door, NOT a docs sit
   React 19, TypeScript 5.7, **Tailwind 4** (CSS-first tokens in `frontend/styles/globals.css`) + shadcn/ui
   (style `new-york`, lucide icons). Auth.js v5. Design system: see root `DESIGN.md` / `PRODUCT.md`.
 - **The app lives in `frontend/`, NOT the repo root.** Run all node commands from `frontend/`.
-  Repo root holds only the Python data-fetcher (`python/`) + workflows + a generated `requirements.txt`.
+  Repo root holds only the Python data-fetcher (code in `python/`, its `pyproject.toml` + `uv.lock` at the root) + workflows + a generated `requirements.txt`.
 - **Content:** MDX rendered via `next-mdx-remote` + `gray-matter` + rehype (slug, autolink,
   pretty-code/shiki). `frontend/posts/*.mdx` = blog, `frontend/snippets/*.mdx` = code snippets,
   `frontend/static_pages/*.mdx` = about/privacy. `frontend/content/*.ts` = typed site data
@@ -46,12 +46,12 @@ npm run tsc            # tsc --noEmit
 npm run test:lib       # node --test over test/*.test.ts (lib/ logic, no DB needed)
 ```
 
-Python data-fetcher (from repo-root `python/`, requires uv 0.4+):
+Python data-fetcher (code in `python/`; `pyproject.toml` and `uv.lock` are at the repo root, and uv finds them from `python/`; requires uv 0.4+):
 
 ```sh
 cd python
 uv sync
-uv run python data_fetcher.py      # needs SUPABASE_URL, SUPABASE_KEY, TOKEN
+uv run python data_fetcher.py      # needs TOKEN (GitHub token)
 uv lock --upgrade && uv sync       # bump deps
 ```
 
@@ -71,7 +71,7 @@ uv lock --upgrade && uv sync       # bump deps
 - **`legacy-peer-deps=true` (`.npmrc`) is load-bearing** — React 19 trips peer-range checks
   on several deps; a plain `npm install` without it can fail. Don't remove it.
 - **Repo-root `requirements.txt` is generated** (`uv export --project python`), used only by
-  `cron.yml`'s `pip install`. Edit deps in `python/pyproject.toml` + re-export; don't hand-edit it.
+  `cron.yml`'s `pip install`. Edit deps in the repo-root `pyproject.toml`, re-lock, and re-export; don't hand-edit it.
 - **The `with-data` round-trip is retired.** `auto-merge.yml` (main → with-data) and
   `merge-to-main.yml` (with-data → main) are gone. The branch still exists but is no longer
   synced and holds no data — don't develop on it, and don't restore the round-trip without
