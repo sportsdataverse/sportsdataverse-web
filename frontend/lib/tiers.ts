@@ -7,6 +7,9 @@
  * are final (owner, 2026-12-05): monthly only, Commercial by contract from
  * $250. When a row changes there, change it here in the same breath;
  * test/tiers.test.ts pins the shape the owner decided.
+ *
+ * TODO(ACC-2026-0158): sdv-db serves no tier config, so this is a copy. Read the
+ * names and limits from sdv-db once L4's role and capability matrix exposes them.
  */
 
 export type TierName = "free" | "academic" | "plus" | "pro" | "team" | "commercial";

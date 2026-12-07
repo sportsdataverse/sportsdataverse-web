@@ -3,11 +3,13 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import PageHeader from "@components/site/PageHeader";
 import BillingButton from "@components/site/BillingButton";
+import PricingTabs from "@components/site/PricingTabs";
 import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
 import { signupEnabled } from "@lib/accountApi";
-import { auth } from "@lib/auth";
 import { billingOwner } from "@lib/billing";
+import { isFlagOn } from "@lib/flagGate";
+import { platformSession } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
@@ -76,13 +78,16 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
 
 export default async function PricingPage() {
   const signup = signupEnabled();
-  const signedIn = signup && billingOwner(await auth()) !== null;
+  const signedIn = signup && billingOwner(await platformSession()) !== null;
+  // off: this page is what it was before the flag, with no tabs
+  const tabs = await isFlagOn("pricing");
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
         The packages and the open data releases stay free. These plans are for the hosted Data API. Plus, Pro and Team
         are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}.
       </PageHeader>
+      {tabs ? <PricingTabs current="/pricing" /> : null}
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {PRICING_CARDS.map((name) => {
