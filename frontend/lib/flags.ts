@@ -11,11 +11,14 @@
  *   SDV_FLAG_<NAME>=member,plus     any mix of the above
  *   SDV_FLAG_<NAME>=on              everyone, signed in or not
  *
- * <NAME> is the flag's name upper-cased with "-" as "_" (`pricing` reads
- * `SDV_FLAG_PRICING`). Admins see every flag that is not off, so a plan-only
+ * <NAME> is the flag's name upper-cased (`pricing` reads `SDV_FLAG_PRICING`).
+ * Separate tokens with commas: `pro team` is one unknown token. Admins see every flag that is not off, so a plan-only
  * flag can still be checked before anyone buys that plan. Plans match exactly,
  * with no ranking: `pro` is off for Team, so list every plan it is for. A token
- * this file doesn't know is ignored: a typo turns a flag off, never on.
+ * this file doesn't know is ignored, with a warning: a typo turns a flag off,
+ * never on. A plan token matches sdv-db's account tier exactly: `free` is not
+ * "signed in" (Academic accounts are `academic`, and a GitHub sign-in with no
+ * Data API account has no plan at all).
  *
  * Roles come from the session the site already signs (`isOrgMember`, `role`;
  * types/next-auth.d.ts), and the plan from sdv-db's `GET /v1/me/usage` `tier`,
@@ -23,8 +26,9 @@
  * has neither import, so test/flags.test.ts loads it under node --test;
  * lib/flagGate.ts reads the session and the plan for a request.
  *
- * A flip reaches a page on its next request: gated pages are dynamic
- * (lib/flagGate.ts). Vercel applies an env change to the next deploy.
+ * A flip takes effect at the next deploy: change the variable in Vercel, then
+ * redeploy. A deployment keeps the value it was built with, so an old preview
+ * URL never changes. Set it for Production only unless previews should show it.
  */
 
 import type { TierName } from "./tiers.ts";
@@ -52,7 +56,9 @@ export type Viewer = {
 
 type Env = Record<string, string | undefined>;
 
-export const flagVar = (name: FlagName) => `SDV_FLAG_${name.toUpperCase().replace(/-/g, "_")}`;
+export const flagVar = (name: FlagName) => `SDV_FLAG_${name.toUpperCase()}`;
+
+const warned = new Set<string>();
 
 export function audience(name: FlagName, env: Env = process.env): Audience {
   const out: Audience = { everyone: false, admin: false, member: false, plans: [] };
@@ -63,6 +69,10 @@ export function audience(name: FlagName, env: Env = process.env): Audience {
     else if (t === "admin") out.admin = true;
     else if (t === "member") out.member = true;
     else if ((PLANS as readonly string[]).includes(t)) out.plans.push(t as TierName);
+    else if (t && t !== "off" && !warned.has(`${name}:${t}`)) {
+      warned.add(`${name}:${t}`);
+      console.warn(`${flagVar(name)}: ignoring unknown token "${t}"`);
+    }
   }
   if (out.member || out.plans.length) out.admin = true; // admins preview every flag that isn't off
   return out;
@@ -86,8 +96,9 @@ export type SessionLike = { isOrgMember?: boolean; role?: "admin" | "member" | n
 /**
  * The whole decision for one request, with the session and sdv-db passed in
  * (lib/flagGate.ts passes `auth()` and `ownerApi`). Off reads neither; `on`
- * reads neither; a role that decides it skips the plan read, so admins and
- * members never wait on sdv-db.
+ * reads neither; a role that decides it skips the plan read, so admins, and
+ * members on a flag that lists `member`, never wait on sdv-db. Each plan read
+ * is one sdv-db account read and one token from the owner's proxy rate bucket.
  */
 export async function decide(
   name: FlagName,
@@ -114,10 +125,14 @@ export async function decide(
 export async function readPlan(get: () => Promise<Response>): Promise<string | null> {
   try {
     const res = await get();
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`flag plan read: HTTP ${res.status}`);
+      return null;
+    }
     const tier = ((await res.json()) as { tier?: unknown } | null)?.tier;
     return typeof tier === "string" ? tier : null;
-  } catch {
+  } catch (e) {
+    console.warn(`flag plan read failed: ${(e as Error).message}`);
     return null;
   }
 }

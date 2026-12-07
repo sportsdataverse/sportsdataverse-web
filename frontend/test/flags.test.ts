@@ -4,7 +4,7 @@ import { audience, decide, flagOn, flagVar, needsPlan, readPlan, type SessionLik
 
 const VIEWERS: Record<string, Viewer> = {
   public: {},
-  customer: { plan: 'free' }, // signed in, no paid plan
+  customer: { plan: 'free' }, // a Data API account on Free
   noPlanRead: { plan: null }, // signed in, sdv-db couldn't say
   plus: { plan: 'plus' },
   pro: { plan: 'pro' },
