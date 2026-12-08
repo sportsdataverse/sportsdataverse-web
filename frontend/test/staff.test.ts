@@ -32,6 +32,11 @@ test('a tier change: owner, tier and reason required; overrides whole numbers or
     { ...ok, quota_per_month: 1.5 },
     { ...ok, rate_per_min: 0 },
     { ...ok, rate_per_min: '60' },
+    { ...ok, quota_per_month: Number.NaN },
+    { ...ok, quota_per_month: Number.POSITIVE_INFINITY },
+    { ...ok, owner: 'gh:a/../b' },
+    { ...ok, owner: 'gh:a?tier=internal' },
+    { ...ok, owner: 'email:a@b.c/x y' },
     null,
   ]) {
     const out = tierChange(bad, 'saiem');
@@ -40,8 +45,10 @@ test('a tier change: owner, tier and reason required; overrides whole numbers or
 });
 
 test('staff never change their own tier, and updated_by is never read from the body', () => {
-  const self = tierChange({ ...ok, owner: 'gh:Saiem' }, 'saiem');
-  assert.ok('error' in self && self.status === 403);
+  for (const owner of ['gh:Saiem', ' GH:SAIEM ']) {
+    const self = tierChange({ ...ok, owner }, 'saiem');
+    assert.ok('error' in self && self.status === 403, owner);
+  }
   const out = tierChange({ ...ok, updated_by: 'gh:someone-else' }, 'saiem');
   assert.ok(!('updated_by' in out));
   const route = readFileSync('app/api/platform/staff/tier/route.ts', 'utf8');
@@ -63,6 +70,9 @@ test('/api-docs and its spec route 404 with the api_docs flag off', () => {
   const route = readFileSync('app/api/openapi/route.ts', 'utf8');
   assert.match(route, /if \(!\(await isFlagOn\("api_docs"\)\)\) \{\n\s+return NextResponse\.json\(\{ message: "not found", success: false \}, \{ status: 404 \}\);/);
   assert.match(route, /\$\{BASE\}\/openapi\.json/);
+  // A gated answer is per viewer: shared caching only once the flag is open to everyone.
+  assert.match(route, /const shared = audience\("api_docs"\)\.everyone;/);
+  assert.match(route, /shared \? "public, max-age=600, s-maxage=3600" : "private, max-age=600"/);
   const internal = readFileSync('app/api/platform/openapi/route.ts', 'utf8');
   assert.match(internal, /await requireMemberApp\(\)/);
   assert.match(internal, /\$\{BASE\}\/openapi\/internal\.json/);

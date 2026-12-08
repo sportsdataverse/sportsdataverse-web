@@ -61,6 +61,8 @@ export function tierChange(
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const owner = typeof b.owner === "string" ? b.owner.trim().toLowerCase() : "";
   if (!OWNER.test(owner)) return { error: "owner must be gh:<login> or email:<address>", status: 422 };
+  // ponytail: the session carries only the GitHub login, so an account keyed
+  // email:<the staff member's address> is not caught here; the audit trail still names them.
   if (owner === `gh:${actor.trim().toLowerCase()}`) {
     return { error: "Staff can't change their own account's tier.", status: 403 };
   }

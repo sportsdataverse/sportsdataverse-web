@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -48,12 +48,19 @@ const SELECT =
  *  /api/platform/staff/*, which holds the admin key and stamps the signed-in login. */
 export default function StaffClient() {
   const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
   const [tier, setTier] = useState("");
   const [historyOwner, setHistoryOwner] = useState<string | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
 
+  // One request per pause in typing, not per keystroke: each goes out with the admin key.
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
   const params = new URLSearchParams({ limit: "200" });
-  if (q.trim()) params.set("q", q.trim());
+  if (search) params.set("q", search);
   if (tier) params.set("tier", tier);
   const accounts = useSWR<{ period: string; total: number; accounts: Account[] }>(
     `/api/platform/staff/accounts?${params}`,
@@ -102,6 +109,7 @@ export default function StaffClient() {
         {accounts.data ? (
           <p className="self-center text-xs text-muted-foreground">
             {accounts.data.total.toLocaleString()} accounts · {accounts.data.period}
+            {accounts.data.total > rows.length ? " · first " + rows.length + " shown, search to narrow" : ""}
           </p>
         ) : null}
       </div>
@@ -228,9 +236,19 @@ function TierDialog({
   const [rate, setRate] = useState(account.rate_override?.toString() ?? "");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  // "" clears an override; anything else must be a whole number, or "1,000" would
+  // become NaN, then null in JSON, and silently clear the override.
+  const num = (v: string): number | null | undefined => {
+    if (v.trim() === "") return null;
+    const n = Number(v.trim());
+    return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  };
+  const quotaN = num(quota);
+  const rateN = num(rate);
+  const badNumber = quotaN === undefined || rateN === undefined || rateN === 0;
 
   async function save() {
+    if (busy || badNumber) return;
     setBusy(true);
     try {
       const res = await fetch("/api/platform/staff/tier", {
@@ -240,8 +258,8 @@ function TierDialog({
           owner: account.owner,
           tier,
           reason,
-          quota_per_month: num(quota),
-          rate_per_min: num(rate),
+          quota_per_month: quotaN,
+          rate_per_min: rateN,
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -261,7 +279,7 @@ function TierDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+    <Dialog open onOpenChange={(open) => (open || busy ? null : onClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Change tier</DialogTitle>
@@ -283,11 +301,13 @@ function TierDialog({
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Monthly quota override
-            <Input inputMode="numeric" value={quota} onChange={(e) => setQuota(e.target.value)} placeholder="tier default" />
+            <Input inputMode="numeric" value={quota} onChange={(e) => setQuota(e.target.value)} placeholder="tier default" aria-invalid={quotaN === undefined} />
+            {quotaN === undefined ? <span className="text-xs text-destructive">A whole number, no commas.</span> : null}
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Rate per minute override
-            <Input inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="tier default" />
+            <Input inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="tier default" aria-invalid={rateN === undefined || rateN === 0} />
+            {rateN === undefined || rateN === 0 ? <span className="text-xs text-destructive">A whole number above 0.</span> : null}
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Reason (kept in the audit trail)
@@ -298,7 +318,7 @@ function TierDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy || reason.trim().length < 3}>
+          <Button onClick={save} disabled={busy || badNumber || reason.trim().length < 3}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null} Save
           </Button>
         </DialogFooter>

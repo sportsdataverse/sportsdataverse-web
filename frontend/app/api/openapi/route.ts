@@ -8,7 +8,9 @@ import { isHttpsBase } from "@lib/platform/auth";
  *
  * sdv-db's `/openapi.json` is already the public cut: customer routes only, without
  * admin, key-management, ingest or site-only routes. It still needs a key, which stays
- * here. Read scope is enough, so the read key is preferred.
+ * here. Read scope is enough, so the read key is preferred. The admin-key fallback
+ * gets the same document: sdv-db serves the public cut to every scope and keeps the
+ * full spec on the admin-only /openapi/internal.json.
  */
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
