@@ -5,6 +5,7 @@ import type { GetServerSidePropsContext } from "next";
 import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 import { auth } from "@lib/auth";
+import { isStaff } from "@lib/staff";
 
 /**
  * Auth helpers for the members-only /platform area.
@@ -93,6 +94,32 @@ export const requireOrgAdmin = cache(async (): Promise<Session | null> => {
   const session = await requireOrgMember();
   return session?.role === "admin" ? session : null;
 });
+
+/**
+ * `requireOrgMember` plus the staff role (lib/staff.ts: org admins and SDV_STAFF_LOGINS).
+ * Every async server function under /platform/staff starts with
+ * `if (!(await requireStaff())) return null;`.
+ */
+export const requireStaff = cache(async (): Promise<Session | null> => {
+  const session = await requireOrgMember();
+  return isStaff(session) ? session : null;
+});
+
+/** Route-handler gate for the staff API: `{ session, deny }`, like `requireAdminApp`. */
+export async function requireStaffApp(): Promise<
+  | { session: Session & { login: string }; deny: null }
+  | { session: null; deny: NextResponse }
+> {
+  const { session, deny } = await requireMemberApp();
+  if (deny) return { session: null, deny };
+  if (!isStaff(session) || !session.login) {
+    return {
+      session: null,
+      deny: NextResponse.json({ message: "Staff role required.", success: false }, { status: 403 }),
+    };
+  }
+  return { session: session as Session & { login: string }, deny: null };
+}
 
 /**
  * Route-handler gate: `const { session, deny } = await requireMemberApp();
