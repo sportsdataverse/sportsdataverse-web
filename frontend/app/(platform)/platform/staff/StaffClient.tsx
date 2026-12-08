@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import fetcher from "@lib/fetcher";
 import { STAFF_TIERS, parseOverride } from "@lib/staff";
 import { timeAgo } from "@components/platform/widgets";
 import { Button } from "@components/ui/button";
@@ -45,6 +44,13 @@ type Change = {
   reason: string | null;
   changed_at: string;
 };
+
+/** Throws on a non-2xx answer, so SWR shows the error state instead of rendering an error body. */
+async function fetcher(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 
 const SELECT =
   "h-9 rounded-md border border-input bg-background px-2 font-inter text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";

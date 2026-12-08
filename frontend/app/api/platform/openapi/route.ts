@@ -18,7 +18,7 @@ const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 export async function GET() {
   const { deny } = await requireMemberApp();
   if (deny) return deny;
-  const key = process.env.SDV_DATA_ADMIN_KEY ?? process.env.SDV_KEYS_ADMIN_KEY;
+  const key = process.env.SDV_DATA_ADMIN_KEY || process.env.SDV_KEYS_ADMIN_KEY; // "" is unset too
   if (!key) {
     return NextResponse.json(
       { message: "data api key not configured", success: false },

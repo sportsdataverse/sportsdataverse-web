@@ -98,4 +98,10 @@ test('/api-docs forwards to the members page and its spec route 404s with the ap
   const internal = readFileSync('app/api/platform/openapi/route.ts', 'utf8');
   assert.match(internal, /await requireMemberApp\(\)/);
   assert.match(internal, /\$\{BASE\}\/openapi\/internal\.json/);
+  // An empty env entry (as .env.example ships them) must fall through to the next key.
+  assert.match(route, /SDV_DATA_READ_KEY \|\| process\.env\.SDV_DATA_ADMIN_KEY/);
+  assert.match(internal, /SDV_DATA_ADMIN_KEY \|\| process\.env\.SDV_KEYS_ADMIN_KEY/);
+  // SWR shows its error state only when the fetcher throws.
+  const client = readFileSync('app/(platform)/platform/staff/StaffClient.tsx', 'utf8');
+  assert.match(client, /if \(!res\.ok\) throw new Error/);
 });

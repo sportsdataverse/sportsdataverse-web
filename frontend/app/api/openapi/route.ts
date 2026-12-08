@@ -19,7 +19,7 @@ export async function GET() {
   if (!(await isFlagOn("api_docs"))) {
     return NextResponse.json({ message: "not found", success: false }, { status: 404 });
   }
-  const key = process.env.SDV_DATA_READ_KEY ?? process.env.SDV_DATA_ADMIN_KEY;
+  const key = process.env.SDV_DATA_READ_KEY || process.env.SDV_DATA_ADMIN_KEY; // "" is unset too
   if (!key || !isHttpsBase(BASE)) {
     return NextResponse.json({ message: "data api key not configured", success: false }, { status: 503 });
   }
