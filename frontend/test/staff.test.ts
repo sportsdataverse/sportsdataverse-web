@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isStaff, staffLogins, tierChange } from '../lib/staff.ts';
+import { OVERRIDE_MAX, isStaff, parseOverride, staffLogins, tierChange } from '../lib/staff.ts';
 
 const env = { SDV_STAFF_LOGINS: ' Alice , @bob,,' };
 
@@ -37,11 +37,33 @@ test('a tier change: owner, tier and reason required; overrides whole numbers or
     { ...ok, owner: 'gh:a/../b' },
     { ...ok, owner: 'gh:a?tier=internal' },
     { ...ok, owner: 'email:a@b.c/x y' },
+    { ...ok, owner: 'email:a@b.c/x' },
+    { ...ok, owner: 'email:a@b/../keys/k1' },
+    { ...ok, owner: 'email:a@b?tier=x' },
+    { ...ok, owner: 'email:a@b#frag' },
+    { ...ok, owner: 'email:a%2f@b.c' },
+    { ...ok, quota_per_month: OVERRIDE_MAX + 1 },
     null,
   ]) {
     const out = tierChange(bad, 'saiem');
     assert.ok('error' in out && out.status === 422, JSON.stringify(bad));
   }
+});
+
+test('the dialog reads an override as digits only, so a typo never clears it', () => {
+  assert.equal(parseOverride('', 0), null);
+  assert.equal(parseOverride('  ', 1), null);
+  assert.equal(parseOverride(' 5000 ', 0), 5000);
+  assert.equal(parseOverride('0', 0), 0);
+  assert.equal(parseOverride(String(OVERRIDE_MAX), 0), OVERRIDE_MAX);
+  for (const bad of ['1,000', '5k', 'abc', '1e3', '0x10', '0b11', '-1', '1.5', '1 000', String(OVERRIDE_MAX + 1)]) {
+    assert.equal(parseOverride(bad, 0), undefined, bad);
+  }
+  assert.equal(parseOverride('0', 1), undefined); // a rate of 0 would block every call
+  const dialog = readFileSync('app/(platform)/platform/staff/StaffClient.tsx', 'utf8');
+  assert.match(dialog, /const quotaN = parseOverride\(quota, 0\);/);
+  assert.match(dialog, /const rateN = parseOverride\(rate, 1\);/);
+  assert.match(dialog, /disabled=\{busy \|\| badNumber \|\|/);
 });
 
 test('staff never change their own tier, and updated_by is never read from the body', () => {
@@ -63,9 +85,9 @@ test('every staff API route opens with the staff gate', () => {
   }
 });
 
-test('/api-docs and its spec route 404 with the api_docs flag off', () => {
+test('/api-docs forwards to the members page and its spec route 404s with the api_docs flag off', () => {
   const page = readFileSync('app/(site)/api-docs/page.tsx', 'utf8');
-  assert.match(page, /if \(!\(await isFlagOn\("api_docs"\)\)\) notFound\(\);/);
+  assert.match(page, /if \(!\(await isFlagOn\("api_docs"\)\)\) redirect\("\/platform\/api-docs"\);/);
   assert.match(page, /robots:\s*\{[^}]*index:\s*false/);
   const route = readFileSync('app/api/openapi/route.ts', 'utf8');
   assert.match(route, /if \(!\(await isFlagOn\("api_docs"\)\)\) \{\n\s+return NextResponse\.json\(\{ message: "not found", success: false \}, \{ status: 404 \}\);/);

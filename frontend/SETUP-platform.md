@@ -41,8 +41,8 @@ Design doc: `docs/superpowers/specs/2026-07-11-platform-design.md` (repo root).
 
 | page | who | spec |
 |---|---|---|
-| `/api-docs` | the `api_docs` flag's audience (`SDV_FLAG_API_DOCS`; off until set, `on` at paid launch) | sdv-db `/openapi.json`: the public cut, customer routes only, through `/api/openapi` with `SDV_DATA_READ_KEY` |
-| `/platform/api-docs` | org members | sdv-db `/openapi/internal.json`: every route, through `/api/platform/openapi` with `SDV_DATA_ADMIN_KEY` |
+| `/api-docs` | the `api_docs` flag's audience (`SDV_FLAG_API_DOCS`; off until set, `on` at paid launch; while off the page forwards to `/platform/api-docs`) | sdv-db `/openapi.json`: the public cut, customer routes only, through `/api/openapi` with `SDV_DATA_READ_KEY` (else `SDV_DATA_ADMIN_KEY`: sdv-db serves the same cut to every scope) |
+| `/platform/api-docs` | org members | sdv-db `/openapi/internal.json`: every route, through `/api/platform/openapi` with `SDV_DATA_ADMIN_KEY` (else `SDV_KEYS_ADMIN_KEY`) |
 
 ### Data API keys
 
@@ -80,9 +80,9 @@ SDV_KEYS_ADMIN_KEY=     # admin-scoped Data API key — mints/rotates user API k
 SDV_DATA_ADMIN_KEY=     # admin-scoped Data API key — /v1/admin observability reads, the full API spec
 SDV_DATA_READ_KEY=      # read-scoped Data API key — the public API spec on /api-docs
 SDV_STAFF_LOGINS=       # comma-separated GitHub logins holding the staff role (org owners always do)
-SDV_FLAG_API_DOCS=      # who sees /api-docs: off (default), member, plan names, or on (lib/flags.ts)
+SDV_FLAG_API_DOCS=      # who sees /api-docs: off (default), admin, member, plan names, or on (lib/flags.ts)
 SDV_TRIGGER_KEY=        # trigger-scoped Data API key — sdv-orch pipeline runs
-SDV_DATA_API_URL=       # defaults to https://data.sportsdataverse.org
+SDV_DATA_API_URL=       # defaults to https://data.sportsdataverse.org; must be https (the key proxies refuse http)
 ```
 
 Both are optional-but-recommended: without `GH_PLATFORM_TOKEN` the GitHub tabs

@@ -43,11 +43,28 @@ export type TierChange = {
   rate_per_min: number | null;
 };
 
-const OWNER = /^(gh:[a-z0-9][a-z0-9-]{0,38}|email:[^\s@]+@[^\s@]+)$/;
+// No path, query, fragment or escape characters in an email owner: it becomes a URL segment.
+const OWNER = /^(gh:[a-z0-9][a-z0-9-]{0,38}|email:[^\s@/?#%\\]+@[^\s@/?#%\\]+)$/;
+
+/** The overrides land in Postgres `integer` columns: above this sdv-db answers 500. */
+export const OVERRIDE_MAX = 2_147_483_647;
 
 function override(v: unknown, min: number): number | null | undefined {
   if (v === null || v === undefined || v === "") return null;
-  return Number.isSafeInteger(v) && (v as number) >= min ? (v as number) : undefined;
+  const n = v as number;
+  return Number.isSafeInteger(n) && n >= min && n <= OVERRIDE_MAX ? n : undefined;
+}
+
+/**
+ * An override typed in the staff dialog: "" clears it (null), digits are the number,
+ * anything else is `undefined` (invalid). "1,000", "1e3" and "0x10" are invalid rather
+ * than NaN, which JSON would send as null and so silently clear the override.
+ */
+export function parseOverride(text: string, min: number): number | null | undefined {
+  const t = text.trim();
+  if (t === "") return null;
+  if (!/^\d+$/.test(t)) return undefined;
+  return override(Number(t), min);
 }
 
 /**

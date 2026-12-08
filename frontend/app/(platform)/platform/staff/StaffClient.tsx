@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import fetcher from "@lib/fetcher";
-import { STAFF_TIERS } from "@lib/staff";
+import { STAFF_TIERS, parseOverride } from "@lib/staff";
 import { timeAgo } from "@components/platform/widgets";
 import { Button } from "@components/ui/button";
 import {
@@ -30,7 +30,12 @@ type Account = {
   active_keys: number;
   updated_at: string;
   updated_by: string | null;
+  stripe_subscription_id: string | null;
 };
+
+/** sdv-db's STRIPE_TIERS (usage.py): a move to any other tier unlinks the subscription. */
+const STRIPE_TIERS = new Set(["free", "academic", "plus", "pro", "team"]);
+
 type Change = {
   id: number;
   owner: string;
@@ -143,6 +148,9 @@ export default function StaffClient() {
                     {a.quota_override !== null || a.rate_override !== null ? (
                       <div className="text-xs text-muted-foreground">contract overrides</div>
                     ) : null}
+                    {a.stripe_subscription_id ? (
+                      <div className="text-xs text-muted-foreground">billed through Stripe</div>
+                    ) : null}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {a.used.toLocaleString()} / {a.quota === null ? "∞" : a.quota.toLocaleString()}
@@ -236,16 +244,10 @@ function TierDialog({
   const [rate, setRate] = useState(account.rate_override?.toString() ?? "");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  // "" clears an override; anything else must be a whole number, or "1,000" would
-  // become NaN, then null in JSON, and silently clear the override.
-  const num = (v: string): number | null | undefined => {
-    if (v.trim() === "") return null;
-    const n = Number(v.trim());
-    return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
-  };
-  const quotaN = num(quota);
-  const rateN = num(rate);
-  const badNumber = quotaN === undefined || rateN === undefined || rateN === 0;
+  const quotaN = parseOverride(quota, 0);
+  const rateN = parseOverride(rate, 1);
+  const badNumber = quotaN === undefined || rateN === undefined;
+  const billed = Boolean(account.stripe_subscription_id);
 
   async function save() {
     if (busy || badNumber) return;
@@ -264,7 +266,8 @@ function TierDialog({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const detail = typeof body?.detail === "string" ? body.detail : body?.detail?.message;
+        const d = body?.detail;
+        const detail = typeof d === "string" ? d : Array.isArray(d) ? d[0]?.msg : d?.message;
         throw new Error(detail ?? body?.message ?? `HTTP ${res.status}`);
       }
       toast.success(`${account.owner} is now on ${tier}`);
@@ -287,6 +290,17 @@ function TierDialog({
             {account.owner} is on {account.tier}. Every key of the owner follows. Leave an
             override empty to clear it.
           </DialogDescription>
+          {billed && !STRIPE_TIERS.has(tier) ? (
+            <p className="text-sm text-destructive">
+              This account pays through Stripe. Moving it to {tier} unlinks the subscription
+              but does not cancel it: cancel it in the Stripe dashboard too.
+            </p>
+          ) : billed && tier !== account.tier ? (
+            <p className="text-sm text-muted-foreground">
+              This account pays through Stripe: a later subscription event can set the tier back
+              to the plan it pays for.
+            </p>
+          ) : null}
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
@@ -302,12 +316,12 @@ function TierDialog({
           <label className="flex flex-col gap-1 text-sm">
             Monthly quota override
             <Input inputMode="numeric" value={quota} onChange={(e) => setQuota(e.target.value)} placeholder="tier default" aria-invalid={quotaN === undefined} />
-            {quotaN === undefined ? <span className="text-xs text-destructive">A whole number, no commas.</span> : null}
+            {quotaN === undefined ? <span className="text-xs text-destructive">A whole number, no commas or spaces.</span> : null}
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Rate per minute override
-            <Input inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="tier default" aria-invalid={rateN === undefined || rateN === 0} />
-            {rateN === undefined || rateN === 0 ? <span className="text-xs text-destructive">A whole number above 0.</span> : null}
+            <Input inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="tier default" aria-invalid={rateN === undefined} />
+            {rateN === undefined ? <span className="text-xs text-destructive">A whole number above 0.</span> : null}
           </label>
           <label className="flex flex-col gap-1 text-sm">
             Reason (kept in the audit trail)
