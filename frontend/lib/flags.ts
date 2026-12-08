@@ -5,7 +5,7 @@
  * in Vercel's environment (owner-only flips, 2026-12-05), one variable a flag:
  *
  *   SDV_FLAG_<NAME>=off             nobody (the default when unset)
- *   SDV_FLAG_<NAME>=admin           org admins (the staff role)
+ *   SDV_FLAG_<NAME>=admin           org admins
  *   SDV_FLAG_<NAME>=member          org members, admins included
  *   SDV_FLAG_<NAME>=pro,team        accounts on those Data API plans, and admins
  *   SDV_FLAG_<NAME>=member,plus     any mix of the above
@@ -37,6 +37,8 @@ import type { TierName } from "./tiers.ts";
 export const FLAGS = {
   /** L6: /products/*, the plan comparison on /pricing. */
   pricing: "Product pages and the plan comparison",
+  /** S7 (ACC-2026-0161): /api-docs, the public Data API reference. `on` at paid launch. */
+  api_docs: "The public API reference (/api-docs)",
 } as const;
 
 export type FlagName = keyof typeof FLAGS;

@@ -22,6 +22,7 @@ import {
   ChartScatter,
   ListOrdered,
   Hexagon,
+  UserCog,
 } from "lucide-react";
 
 export type PlatformNavItem = {
@@ -30,6 +31,8 @@ export type PlatformNavItem = {
   icon: React.ComponentType<{ className?: string }>;
   external?: boolean;
   adminOnly?: boolean;
+  /** Shown to the staff role only (lib/staff.ts). */
+  staffOnly?: boolean;
 };
 
 /** THE platform nav — single source for the sidebar, the mobile drawer, the
@@ -80,6 +83,7 @@ export const PLATFORM_NAV: { title: string | null; items: PlatformNavItem[] }[] 
       { href: "/platform/database", label: "Database", icon: HardDrive },
       { href: "/platform/api-key", label: "API Key", icon: KeyRound },
       { href: "/platform/admin", label: "Admin", icon: Gauge, adminOnly: true },
+      { href: "/platform/staff", label: "Staff", icon: UserCog, staffOnly: true },
       { href: "/platform/api-docs", label: "API Docs", icon: FileCode2 },
     ],
   },
@@ -89,7 +93,7 @@ export const PLATFORM_NAV: { title: string | null; items: PlatformNavItem[] }[] 
  *  Keeps `adminOnly` so consumers (the ⌘K palette) can filter it out for
  *  non-admins instead of routing them into the denial card. */
 export const PLATFORM_TABS = PLATFORM_NAV.flatMap((g) =>
-  g.items.map(({ href, label, adminOnly }) => ({ href, label, adminOnly }))
+  g.items.map(({ href, label, adminOnly, staffOnly }) => ({ href, label, adminOnly, staffOnly }))
 );
 
 /** Colored chip for workflow conclusions / run statuses / booleans, on the

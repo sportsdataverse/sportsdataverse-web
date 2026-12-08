@@ -2,16 +2,15 @@ import { NextResponse } from "next/server";
 import { isHttpsBase, requireMemberApp } from "@lib/platform/auth";
 
 /**
- * Member-gated pass-through for the Data API's OpenAPI schema.
+ * Member-gated pass-through for the Data API's full OpenAPI schema: every route,
+ * admin, key-management and ingest ones included (sdv-db `/openapi/internal.json`,
+ * ACC-2026-0161). The key stays server-side and the spec only reaches signed-in org
+ * members; customers read the public cut through /api/openapi on /api-docs. The
+ * upstream body (~6 MB) is streamed rather than parsed: this route never inspects
+ * it, so there's no reason to buffer it into the function.
  *
- * The API stopped serving /openapi.json anonymously, so the docs page reads it
- * through here: the key stays server-side and the spec only reaches signed-in
- * org members. The upstream body (~6 MB) is streamed rather than parsed — this
- * route never inspects it, so there's no reason to buffer it into the function.
- *
- * Fetching a spec needs nothing beyond `read`, so it prefers SDV_DATA_READ_KEY
- * and falls back to the admin key only where no read key has been provisioned.
- * Set the read key wherever this runs to keep admin scope out of this path.
+ * The full spec needs an admin-scope key: SDV_DATA_ADMIN_KEY (the admin views' key),
+ * else SDV_KEYS_ADMIN_KEY.
  */
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
@@ -19,7 +18,7 @@ const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 export async function GET() {
   const { deny } = await requireMemberApp();
   if (deny) return deny;
-  const key = process.env.SDV_DATA_READ_KEY ?? process.env.SDV_DATA_ADMIN_KEY;
+  const key = process.env.SDV_DATA_ADMIN_KEY ?? process.env.SDV_KEYS_ADMIN_KEY;
   if (!key) {
     return NextResponse.json(
       { message: "data api key not configured", success: false },
@@ -33,7 +32,7 @@ export async function GET() {
     );
   }
   try {
-    const upstream = await fetch(`${BASE}/openapi.json`, {
+    const upstream = await fetch(`${BASE}/openapi/internal.json`, {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(20_000),
       cache: "no-store",

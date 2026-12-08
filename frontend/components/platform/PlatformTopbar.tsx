@@ -35,9 +35,11 @@ function crumbFor(pathname: string): string {
 export default function PlatformTopbar({
   login,
   isAdmin = false,
+  isStaff = false,
 }: {
   login: string | null;
   isAdmin?: boolean;
+  isStaff?: boolean;
 }) {
   const pathname = usePathname() ?? "/platform";
   const { resolvedTheme, setTheme } = useTheme();
@@ -58,7 +60,7 @@ export default function PlatformTopbar({
           <SheetTitle className="px-4 font-display text-sm font-bold uppercase tracking-wide">
             SDV Platform
           </SheetTitle>
-          <PlatformNavList onNavigate={() => setMenuOpen(false)} isAdmin={isAdmin} />
+          <PlatformNavList onNavigate={() => setMenuOpen(false)} isAdmin={isAdmin} isStaff={isStaff} />
         </SheetContent>
       </Sheet>
 
