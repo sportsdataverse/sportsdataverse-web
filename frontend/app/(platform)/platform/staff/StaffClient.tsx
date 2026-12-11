@@ -89,6 +89,8 @@ export default function StaffClient() {
     fetcher
   );
   const rows = accounts.data?.accounts ?? [];
+  // while a page, search or tier loads, the rows on screen are the ones before it: no range, no turning
+  const settled = !accounts.isLoading;
 
   return (
     <div className="space-y-6">
@@ -129,7 +131,9 @@ export default function StaffClient() {
         {accounts.data ? (
           <p className="self-center text-xs text-muted-foreground">
             {accounts.data.total.toLocaleString()} accounts · {accounts.data.period}
-            {rows.length && accounts.data.total > rows.length ? ` · ${offset + 1} to ${offset + rows.length}` : ""}
+            {settled && rows.length && accounts.data.total > rows.length
+              ? ` · ${offset + 1} to ${offset + rows.length}`
+              : ""}
           </p>
         ) : null}
       </div>
@@ -143,8 +147,12 @@ export default function StaffClient() {
 
       <Pager
         labels={["Previous", "Next"]}
-        back={offset ? () => setOffset(Math.max(0, offset - PAGE)) : undefined}
-        on={accounts.data && accounts.data.total > offset + rows.length ? () => setOffset(offset + PAGE) : undefined}
+        back={settled && offset ? () => setOffset(Math.max(0, offset - PAGE)) : undefined}
+        on={
+          settled && accounts.data && accounts.data.total > offset + rows.length
+            ? () => setOffset(offset + PAGE)
+            : undefined
+        }
       />
 
       {accounts.error ? (

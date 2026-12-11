@@ -146,7 +146,7 @@ export default function TrafficClient() {
     return `?${p.toString()}`;
   }, [hours, status, keyId, owner, tier, pathPrefix, service]);
 
-  const { data, error } = useAdmin<{ rows: RequestRow[] }>("requests", qs);
+  const { data, error, isLoading } = useAdmin<{ rows: RequestRow[] }>("requests", qs);
   const rows = data?.rows ?? [];
 
   const table = useReactTable({
@@ -229,6 +229,12 @@ export default function TrafficClient() {
         </label>
       </div>
 
+      {/* a changed filter keeps the last rows on screen until its own arrive: say so */}
+      {isLoading && data ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          Updating: these rows are from the filters before.
+        </p>
+      ) : null}
       {error ? (
         <p className="text-sm text-muted-foreground">Couldn&apos;t load requests.</p>
       ) : !data ? (

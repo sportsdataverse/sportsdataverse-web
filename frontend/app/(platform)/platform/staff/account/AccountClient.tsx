@@ -116,6 +116,15 @@ export default function AccountClient() {
 
   return (
     <div className="space-y-6">
+      {error ? (
+        // the page below is the last one that loaded: a change just made may not show yet
+        <div className="flex flex-wrap items-center gap-3">
+          <LoadError error={error} what="this account again (what is below may be out of date)" />
+          <button type="button" className="text-sm underline underline-offset-2" onClick={() => mutate()}>
+            Retry
+          </button>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <Link href="/platform/staff" className="text-xs text-muted-foreground underline-offset-2 hover:underline">
           All accounts

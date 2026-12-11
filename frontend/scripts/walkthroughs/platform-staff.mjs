@@ -38,7 +38,12 @@ export default async (page, base) => {
   // the list first: typing before the page hydrates is lost
   await page.locator('tbody tr').filter({ hasText: OWNER }).first().waitFor({ timeout: 30_000 });
   await page.getByLabel('Search owner, email or key ID').fill(keyId);
-  await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1, null, { timeout: 15_000 }).catch(() => {
+  // one row, and it is the holder: "No accounts match." is one row too
+  const narrowed = (owner) => {
+    const rows = document.querySelectorAll('tbody tr');
+    return rows.length === 1 && Boolean(rows[0].textContent?.includes(owner));
+  };
+  await page.waitForFunction(narrowed, OWNER, { timeout: 15_000 }).catch(() => {
     throw new Error('the key ID search did not narrow to its holder');
   });
   await page.waitForTimeout(800);

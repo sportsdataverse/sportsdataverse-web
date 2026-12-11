@@ -134,10 +134,18 @@ test('the staff lists page: a cursor for customers, slices for the mirror, and a
   const list = readFileSync(`${dir}/StaffClient.tsx`, 'utf8');
   assert.equal(list.match(/setOffset\(0\);/g)?.length, 2); // a new search and a new tier
   assert.match(list, /offset: String\(offset\)/);
+  // rows kept from the page or filter before are never paged from, or labeled as the new range
+  assert.match(list, /const settled = !accounts\.isLoading;/);
+  assert.match(list, /back=\{settled && offset \?/);
+  assert.match(list, /settled && accounts\.data && accounts\.data\.total > offset \+ rows\.length/);
+  assert.match(signins, /on=\{!isLoading && rows\.length === 100 \?/);
+  assert.match(readFileSync('app/(platform)/platform/admin/traffic/TrafficClient.tsx', 'utf8'), /\{isLoading && data \? \(\n\s+<p role="status"/);
 
   // one account: a failed refresh keeps the page, and no suspending before its table exists
   const account = readFileSync(`${dir}/account/AccountClient.tsx`, 'utf8');
   assert.match(account, /if \(error && !data\) return <LoadError/);
+  assert.match(account, /\{error \? \(\n[^\n]+\n\s+<div[^\n]+\n\s+<LoadError error=\{error\} what="this account again/); // and says so, with a retry
+  assert.match(account, /onClick=\{\(\) => mutate\(\)\}/);
   assert.match(account, /disabled=\{data\.suspensions === null\}/);
   // an error says what the API said, never a guess at the cause
   const shared = readFileSync(`${dir}/shared.tsx`, 'utf8');

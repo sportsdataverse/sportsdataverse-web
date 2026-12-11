@@ -70,7 +70,7 @@ export default function SigninsClient() {
   if (method) params.set("method", method);
   if (ok) params.set("ok", ok);
   if (before.length) params.set("before_id", String(before[before.length - 1]));
-  const { data, error } = useSWR<{ set_up: boolean; rows: Signin[] }>(
+  const { data, error, isLoading } = useSWR<{ set_up: boolean; rows: Signin[] }>(
     `/api/platform/staff/signins?${params}`,
     fetcher,
     { keepPreviousData: true }
@@ -117,12 +117,8 @@ export default function SigninsClient() {
           <SigninRows rows={rows} />
           <Pager
             back={before.length ? () => setBefore(before.slice(0, -1)) : undefined}
-            // not while the last turn is still loading (the old page's rows are kept on screen)
-            on={
-              rows.length === 100 && rows[rows.length - 1].id !== before[before.length - 1]
-                ? () => setBefore([...before, rows[rows.length - 1].id])
-                : undefined
-            }
+            // not while a page or a filter is loading: the rows on screen are the ones before it
+            on={!isLoading && rows.length === 100 ? () => setBefore([...before, rows[rows.length - 1].id]) : undefined}
           />
         </>
       )}
