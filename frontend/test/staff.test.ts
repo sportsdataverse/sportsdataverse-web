@@ -135,7 +135,7 @@ test('the staff lists page: a cursor for customers, slices for the mirror, and a
   assert.equal(list.match(/setOffset\(0\);/g)?.length, 2); // a new search and a new tier
   assert.match(list, /offset: String\(offset\)/);
   // rows kept from the page or filter before are never paged from, or labeled as the new range
-  assert.match(list, /const settled = !accounts\.isLoading;/);
+  assert.match(list, /const settled = !accounts\.isLoading && !accounts\.error;/);
   assert.match(list, /back=\{settled && offset \?/);
   assert.match(list, /settled && accounts\.data && accounts\.data\.total > offset \+ rows\.length/);
   assert.match(signins, /on=\{!isLoading && rows\.length === 100 \?/);

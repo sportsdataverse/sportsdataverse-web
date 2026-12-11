@@ -37,7 +37,16 @@ export default async (page, base) => {
   await page.goto(base + '/platform/staff', { waitUntil: 'domcontentloaded' });
   // the list first: typing before the page hydrates is lost
   await page.locator('tbody tr').filter({ hasText: OWNER }).first().waitFor({ timeout: 30_000 });
+  // the search's own answer, not the list before it (the box waits 300 ms before asking)
+  const searched = page.waitForResponse(
+    (r) => r.url().includes('/api/platform/staff/accounts?') && new URL(r.url()).searchParams.get('q') === keyId,
+    { timeout: 15_000 },
+  );
   await page.getByLabel('Search owner, email or key ID').fill(keyId);
+  const found = await (await searched).json();
+  if (found.accounts?.length !== 1 || found.accounts[0].owner !== OWNER) {
+    throw new Error('the key ID search did not answer with its holder');
+  }
   // one row, and it is the holder: "No accounts match." is one row too
   const narrowed = (owner) => {
     const rows = document.querySelectorAll('tbody tr');

@@ -89,8 +89,9 @@ export default function StaffClient() {
     fetcher
   );
   const rows = accounts.data?.accounts ?? [];
-  // while a page, search or tier loads, the rows on screen are the ones before it: no range, no turning
-  const settled = !accounts.isLoading;
+  // while a page, search or tier loads, or after it failed, the rows kept are the ones before it:
+  // no range, no turning
+  const settled = !accounts.isLoading && !accounts.error;
 
   return (
     <div className="space-y-6">
