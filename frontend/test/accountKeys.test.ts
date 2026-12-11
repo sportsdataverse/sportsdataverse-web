@@ -37,6 +37,7 @@ test('the account page says why it cannot load', async () => {
   assert.deepEqual(await loadAccount(async () => reply(403, NONE)), { problem: 'no-plan' });
   // sdv-db#330: an email: owner sdv-db never saw prove its address goes back through sign-in
   assert.deepEqual(await loadAccount(async () => reply(403, NOT_PROVED)), { problem: 'not-proved' });
+  assert.deepEqual(await loadAccount(async () => reply(403, { detail: { error: 'account_suspended' } })), { problem: 'suspended' });
   assert.deepEqual(await loadAccount(async () => reply(403, { detail: 'the site proxy is not enabled' })), { problem: 'unavailable' });
   assert.deepEqual(await loadAccount(async () => reply(503)), { problem: 'unavailable' });
   assert.deepEqual(await loadAccount(async (_m, p) => (p === '/v1/me/usage' ? reply(200, USAGE) : reply(500))), { problem: 'unavailable' });
@@ -176,6 +177,7 @@ test('sdv-db refusals become our own text', async () => {
     ['revoke', reply(404, { detail: 'no key sdv_abc on this account' }), 404, /No such key/, null],
     ['issue', reply(404, { detail: 'Not Found' }), 503, /try again later/i, null], // only a revoke has a key to miss
     ['issue', reply(403, NONE), 403, /no self-serve plan/, null],
+    ['issue', reply(403, { detail: { error: 'account_suspended' } }), 403, /suspended/, null],
     ['revoke', reply(403, NOT_PROVED), 401, /Sign in again/, null], // sdv-db#330: sign in, no retry
     ['issue', reply(403, { detail: 'the site proxy is not enabled' }), 503, /try again later/i, null],
     ['issue', reply(429, {}, { 'Retry-After': '30' }), 429, /try again later/i, '30'],

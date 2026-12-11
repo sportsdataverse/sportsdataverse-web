@@ -293,7 +293,7 @@ test('the scan reaches the pages that leaked and both layouts, and sees each gua
     assert.ok(scans.has(rel), `${rel} is missing from the scan`);
     assert.ok(scans.get(rel)!.guarded.includes('default export'), `${rel}: the scan does not see a guarded async default export`);
   }
-  for (const rel of ['app/(platform)/platform/layout.tsx', 'app/(platform)/platform/admin/layout.tsx', 'app/(platform)/platform/admin/community/[id]/page.tsx', 'app/(platform)/platform/staff/page.tsx']) {
+  for (const rel of ['app/(platform)/platform/layout.tsx', 'app/(platform)/platform/admin/layout.tsx', 'app/(platform)/platform/admin/community/[id]/page.tsx', 'app/(platform)/platform/staff/page.tsx', 'app/(platform)/platform/staff/layout.tsx']) {
     assert.ok(scans.get(rel)?.guarded.includes('default export'), `${rel}: not seen as guarded`);
   }
 });

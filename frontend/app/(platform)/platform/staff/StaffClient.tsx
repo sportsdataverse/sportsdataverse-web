@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { STAFF_TIERS, parseOverride } from "@lib/staff";
-import { TIERS } from "@lib/tiers";
-import { timeAgo } from "@components/platform/widgets";
+import { StatusBadge, timeAgo } from "@components/platform/widgets";
 import { Button } from "@components/ui/button";
 import {
   Dialog,
@@ -17,8 +17,9 @@ import {
   DialogTitle,
 } from "@components/ui/dialog";
 import { Input } from "@components/ui/input";
+import { CELL, LoadError, Note, Pager, SELECT, TABLE, THEAD, accountHref, fetcher, send, tierText } from "./shared";
 
-type Account = {
+export type Account = {
   owner: string;
   tier: string;
   email: string | null;
@@ -31,18 +32,20 @@ type Account = {
   updated_at: string;
   updated_by: string | null;
   stripe_subscription_id: string | null;
+  stripe_customer_id: string | null;
+  stripe_status: string | null;
+  billing_hold: string | null;
+  created_at: string;
+  last_request: string | null;
+  last_sign_in: string | null;
+  suspended: boolean;
+  has_account: boolean;
 };
 
 /** sdv-db's STRIPE_TIERS (usage.py): a move to any other tier unlinks the subscription. */
 const STRIPE_TIERS = new Set(["free", "academic", "plus", "pro", "team"]);
 
-/** A tier key with the label people see on /pricing: `team (Live)`. Unknown and internal keys stay bare. */
-const tierText = (t: string) => {
-  const label = (TIERS as Record<string, { label: string } | undefined>)[t]?.label;
-  return label && label.toLowerCase() !== t ? `${t} (${label})` : t;
-};
-
-type Change = {
+export type Change = {
   id: number;
   owner: string;
   old_tier: string | null;
@@ -52,15 +55,7 @@ type Change = {
   changed_at: string;
 };
 
-/** Throws on a non-2xx answer, so SWR shows the error state instead of rendering an error body. */
-async function fetcher(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-const SELECT =
-  "h-9 rounded-md border border-input bg-background px-2 font-inter text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const PAGE = 200;
 
 /** Staff: Data API accounts and tier changes (ACC-2026-0162). Every call goes through
  *  /api/platform/staff/*, which holds the admin key and stamps the signed-in login. */
@@ -68,19 +63,23 @@ export default function StaffClient() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [tier, setTier] = useState("");
+  const [offset, setOffset] = useState(0);
   const [historyOwner, setHistoryOwner] = useState<string | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
 
   // One request per pause in typing, not per keystroke: each goes out with the admin key.
   useEffect(() => {
-    const t = setTimeout(() => setSearch(q.trim()), 300);
+    const t = setTimeout(() => {
+      setSearch(q.trim());
+      setOffset(0);
+    }, 300);
     return () => clearTimeout(t);
   }, [q]);
 
-  const params = new URLSearchParams({ limit: "200" });
+  const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
   if (search) params.set("q", search);
   if (tier) params.set("tier", tier);
-  const accounts = useSWR<{ period: string; total: number; accounts: Account[] }>(
+  const accounts = useSWR<{ period: string; total: number; accounts: Account[]; not_set_up?: string[] }>(
     `/api/platform/staff/accounts?${params}`,
     fetcher,
     { keepPreviousData: true }
@@ -97,7 +96,7 @@ export default function StaffClient() {
         <h1 className="font-display text-2xl font-bold tracking-tight">Accounts</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Data API accounts, this month&apos;s usage, and tier changes. A change is recorded
-          under your GitHub login.
+          under your GitHub login. An owner&apos;s name opens its page.
         </p>
       </div>
 
@@ -105,15 +104,18 @@ export default function StaffClient() {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search owner or email"
-          aria-label="Search owner or email"
+          placeholder="Search owner, email or key ID"
+          aria-label="Search owner, email or key ID"
           className="max-w-xs"
           autoComplete="off"
           spellCheck={false}
         />
         <select
           value={tier}
-          onChange={(e) => setTier(e.target.value)}
+          onChange={(e) => {
+            setTier(e.target.value);
+            setOffset(0);
+          }}
           aria-label="Filter by tier"
           className={SELECT}
         >
@@ -127,34 +129,58 @@ export default function StaffClient() {
         {accounts.data ? (
           <p className="self-center text-xs text-muted-foreground">
             {accounts.data.total.toLocaleString()} accounts · {accounts.data.period}
-            {accounts.data.total > rows.length ? " · first " + rows.length + " shown, search to narrow" : ""}
+            {rows.length && accounts.data.total > rows.length ? ` · ${offset + 1} to ${offset + rows.length}` : ""}
           </p>
         ) : null}
       </div>
 
+      {accounts.data?.not_set_up?.length ? (
+        <Note>
+          Sign-ins and suspensions are not set up on the Data API yet (missing:{" "}
+          {accounts.data.not_set_up.join(", ")}), so those columns are empty.
+        </Note>
+      ) : null}
+
+      <Pager
+        labels={["Previous", "Next"]}
+        back={offset ? () => setOffset(Math.max(0, offset - PAGE)) : undefined}
+        on={accounts.data && accounts.data.total > offset + rows.length ? () => setOffset(offset + PAGE) : undefined}
+      />
+
       {accounts.error ? (
-        <p className="text-sm text-muted-foreground">Couldn&apos;t load accounts.</p>
+        <LoadError error={accounts.error} what="the account list" />
       ) : !accounts.data ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Note>Loading…</Note>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left font-inter text-sm">
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <table className={TABLE}>
+            <thead className={THEAD}>
               <tr>
-                <th className="px-3 py-2">Owner</th>
-                <th className="px-3 py-2">Tier</th>
-                <th className="px-3 py-2">Used / quota</th>
-                <th className="px-3 py-2">Keys</th>
-                <th className="px-3 py-2">Updated</th>
-                <th className="px-3 py-2" />
+                <th className={CELL}>Owner</th>
+                <th className={CELL}>Tier</th>
+                <th className={CELL}>Used / quota</th>
+                <th className={CELL}>Keys</th>
+                <th className={CELL}>Created</th>
+                <th className={CELL}>Last sign-in</th>
+                <th className={CELL}>Last request</th>
+                <th className={CELL}>Updated</th>
+                <th className={CELL}>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {rows.map((a) => (
                 <tr key={a.owner} className="border-t border-border align-top">
                   <td className="min-w-48 px-3 py-2">
-                    <div className="break-all font-mono text-xs">{a.owner}</div>
+                    <Link href={accountHref(a.owner)} className="break-all font-mono text-xs underline-offset-2 hover:underline">
+                      {a.owner}
+                    </Link>
                     {a.email ? <div className="text-xs text-muted-foreground">{a.email}</div> : null}
+                    {a.suspended ? <StatusBadge status="suspended" /> : null}
+                    {a.has_account ? null : (
+                      <div className="text-xs text-muted-foreground">keys only, no account row</div>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     {tierText(a.tier)}
@@ -162,13 +188,21 @@ export default function StaffClient() {
                       <div className="text-xs text-muted-foreground">contract overrides</div>
                     ) : null}
                     {a.stripe_subscription_id ? (
-                      <div className="text-xs text-muted-foreground">billed through Stripe</div>
+                      <div className="text-xs text-muted-foreground">
+                        billed through Stripe{a.stripe_status ? `: ${a.stripe_status}` : ""}
+                      </div>
+                    ) : null}
+                    {a.billing_hold ? (
+                      <div className="text-xs text-destructive">held: {a.billing_hold}</div>
                     ) : null}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {a.used.toLocaleString()} / {a.quota === null ? "∞" : a.quota.toLocaleString()}
                   </td>
                   <td className="px-3 py-2">{a.active_keys}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{a.created_at.slice(0, 10)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{timeAgo(a.last_sign_in)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{timeAgo(a.last_request)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
                     {timeAgo(a.updated_at)}
                     {a.updated_by ? <div>by {a.updated_by}</div> : null}
@@ -185,7 +219,7 @@ export default function StaffClient() {
               ))}
               {rows.length === 0 ? (
                 <tr>
-                  <td className="px-3 py-2 text-muted-foreground" colSpan={6}>
+                  <td className="px-3 py-2 text-muted-foreground" colSpan={9}>
                     No accounts match.
                   </td>
                 </tr>
@@ -207,7 +241,7 @@ export default function StaffClient() {
           ) : null}
         </div>
         {history.error ? (
-          <p className="text-sm text-muted-foreground">Couldn&apos;t load the history.</p>
+          <LoadError error={history.error} what="the history" />
         ) : !history.data ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : history.data.changes.length === 0 ? (
@@ -243,12 +277,12 @@ export default function StaffClient() {
   );
 }
 
-function TierDialog({
+export function TierDialog({
   account,
   onClose,
   onDone,
 }: {
-  account: Account;
+  account: Pick<Account, "owner" | "tier" | "quota_override" | "rate_override" | "stripe_subscription_id">;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -266,23 +300,13 @@ function TierDialog({
     if (busy || badNumber) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/platform/staff/tier", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          owner: account.owner,
-          tier,
-          reason,
-          quota_per_month: quotaN,
-          rate_per_min: rateN,
-        }),
+      await send("/api/platform/staff/tier", "PUT", {
+        owner: account.owner,
+        tier,
+        reason,
+        quota_per_month: quotaN,
+        rate_per_min: rateN,
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const d = body?.detail;
-        const detail = typeof d === "string" ? d : Array.isArray(d) ? d[0]?.msg : d?.message;
-        throw new Error(detail ?? body?.message ?? `HTTP ${res.status}`);
-      }
       toast.success(`${account.owner} is now on ${tierText(tier)}`);
       onDone();
     } catch (err) {

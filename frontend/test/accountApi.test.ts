@@ -1,5 +1,6 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { accountPost, authApi, currentSessionVersion, passwordProblem, passwordUser, peekMagicLink, provedAccount, refreshSignupFlag, safeCallback, signupEnabled } from '../lib/accountApi.ts';
 
 const ON = { SDV_API_AUTH_PROXY_KEY: 'proxy-secret', SDV_DATA_API_URL: 'https://api.test' };
@@ -97,14 +98,15 @@ test('a magic link is minted by sdv-db, with the visitor named, like register (s
 
 test('provedAccount: sdv-db checks the proof and names the owner; the site never supplies one', async () => {
   const ok = recorder(200, { owner: 'email:a@gmail.com', email: 'a@gmail.com', tier: 'free' });
-  assert.deepEqual(await provedAccount({ google_id_token: 'eyJ.x.y' }, ON, ok.fetchImpl), { owner: 'email:a@gmail.com', email: 'a@gmail.com', sessionVersion: 0 });
+  assert.deepEqual(await provedAccount({ google_id_token: 'eyJ.x.y' }, '203.0.113.9', ON, ok.fetchImpl), { owner: 'email:a@gmail.com', email: 'a@gmail.com', sessionVersion: 0 });
   const v = recorder(200, { owner: 'email:a@gmail.com', email: 'a@gmail.com', session_version: 4 });
-  assert.equal((await provedAccount({ magic_token: 't'.repeat(43) }, ON, v.fetchImpl) as { sessionVersion: number }).sessionVersion, 4);
+  assert.equal((await provedAccount({ magic_token: 't'.repeat(43) }, undefined, ON, v.fetchImpl) as { sessionVersion: number }).sessionVersion, 4);
   assert.equal(ok.calls[0].url, 'https://api.test/v1/auth/account');
   assert.deepEqual(JSON.parse(String(ok.calls[0].init.body)), { google_id_token: 'eyJ.x.y' });
   const h = ok.calls[0].init.headers as Record<string, string>;
   assert.equal(h['X-SDV-Proxy-Key'], 'proxy-secret');
-  assert.equal(h['X-SDV-Client-IP'], undefined);
+  assert.equal(h['X-SDV-Client-IP'], '203.0.113.9'); // the visitor, for the sign-in log
+  assert.equal((v.calls[0].init.headers as Record<string, string>)['X-SDV-Client-IP'], undefined);
 
   const cases: [Response | Error, string][] = [
     [new Response('{}', { status: 400 }), 'refused'], // a used or invalid link, a bad token
@@ -120,7 +122,7 @@ test('provedAccount: sdv-db checks the proof and names the owner; the site never
       if (answer instanceof Error) throw answer;
       return answer;
     }) as unknown as typeof fetch;
-    assert.equal(await provedAccount({ magic_token: 't'.repeat(43) }, ON, fetchImpl), want);
+    assert.equal(await provedAccount({ magic_token: 't'.repeat(43) }, undefined, ON, fetchImpl), want);
   }
 });
 
@@ -206,4 +208,30 @@ test('ownerApi passes the browser address only when given one', async () => {
   await ownerApi({ method: 'GET', path: '/v1/me/usage', owner: 'email:a@x.org' }, ON, r.fetchImpl);
   assert.equal((r.calls[0].init.headers as Record<string, string>)['X-SDV-Client-IP'], '1.2.3.4');
   assert.equal((r.calls[1].init.headers as Record<string, string>)['X-SDV-Client-IP'], undefined);
+});
+
+test('reportSignIn: one best-effort row for sdv-db, the browser named; never throws', async () => {
+  const { reportSignIn } = await import('../lib/accountApi.ts');
+  const r = recorder(200, { recorded: true });
+  await reportSignIn({ owner: 'gh:octo', method: 'github', ok: true }, '1.2.3.4', ON, r.fetchImpl);
+  assert.equal(r.calls[0].url, 'https://api.test/v1/auth/signin-event');
+  const headers = r.calls[0].init.headers as Record<string, string>;
+  assert.equal(headers['X-SDV-Proxy-Key'], 'proxy-secret');
+  assert.equal(headers['X-SDV-Client-IP'], '1.2.3.4');
+  assert.deepEqual(JSON.parse(String(r.calls[0].init.body)), { owner: 'gh:octo', method: 'github', ok: true });
+  const down = (async () => {
+    throw new Error('down');
+  }) as unknown as typeof fetch;
+  await reportSignIn({ owner: 'gh:octo', method: 'github', ok: true }, undefined, ON, r.fetchImpl);
+  assert.equal((r.calls[1].init.headers as Record<string, string>)['X-SDV-Client-IP'], undefined); // no browser, no network
+  // lib/auth.ts wires it: a GitHub sign-in is reported after the response, and the customer
+  // sign-ins carry the visitor's address for the same log
+  const auth = readFileSync('lib/auth.ts', 'utf8');
+  assert.match(auth, /after\(\(\) => reportSignIn\(\{ owner: `gh:\$\{login\.toLowerCase\(\)\}`, method: "github", ok: true \}, ip\)\);/);
+  assert.match(auth, /await logGitHubSignIn\(login\);/);
+  assert.match(auth, /provedAccount\(proof, clientIp\(request\)\)/);
+  assert.match(auth, /provedAccount\(proof, ip\)/);
+  await reportSignIn({ owner: 'gh:octo', method: 'github', ok: true }, undefined, ON, down); // the API down
+  await reportSignIn({ owner: 'gh:octo', method: 'github', ok: true }, undefined, {}, r.fetchImpl); // not configured
+  assert.equal(r.calls.length, 2);
 });

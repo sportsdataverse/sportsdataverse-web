@@ -68,6 +68,14 @@ export default async function AccountPage() {
                 </>
               )}
             </>
+          ) : got.problem === "suspended" ? (
+            <>
+              This account is suspended: its keys and the pages here are switched off. Write to{" "}
+              <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+                {CONTACT_EMAIL}
+              </a>
+              . If it has a paid plan, that can still be changed or canceled below.
+            </>
           ) : (
             "Your account can't be loaded right now. Try again later."
           )}
@@ -76,7 +84,14 @@ export default async function AccountPage() {
         <Loaded {...got} owner={owner} />
       )}
       {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
-      {email && !("problem" in got && got.problem === "no-plan") ? (
+      {"problem" in got && got.problem === "suspended" ? (
+        <div className="mt-4">
+          <BillingButton from="/account" variant="outline">
+            Manage billing
+          </BillingButton>
+        </div>
+      ) : null}
+      {email && !("problem" in got && (got.problem === "no-plan" || got.problem === "suspended")) ? (
         <div className="mt-6 space-y-6">
           {profile ? <AccountProfile email={email} displayName={profile.display_name} /> : null}
           {/* without a profile answer, the form shows: sdv-db says if there is no password */}

@@ -26,7 +26,7 @@ export async function PUT(req: Request) {
   return forward(
     await keysApi(`/v1/admin/accounts/${encodeURIComponent(owner)}/tier`, {
       method: "PUT",
-      body: JSON.stringify({ ...rest, updated_by: `gh:${session.login}` }),
+      body: JSON.stringify({ ...rest, updated_by: `gh:${session.login.toLowerCase()}` }),
     })
   );
 }

@@ -129,6 +129,8 @@ export default function TrafficClient() {
   const [hours, setHours] = useState("24");
   const [status, setStatus] = useState("");
   const [keyId, setKeyId] = useState("");
+  const [owner, setOwner] = useState("");
+  const [tier, setTier] = useState("");
   const [pathPrefix, setPathPrefix] = useState("");
   const [service, setService] = useState("");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -137,10 +139,12 @@ export default function TrafficClient() {
     const p = new URLSearchParams({ hours, limit: "200" });
     if (status) p.set("status", status);
     if (keyId) p.set("key_id", keyId);
+    if (owner.trim()) p.set("owner", owner.trim());
+    if (tier.trim()) p.set("tier", tier.trim());
     if (pathPrefix) p.set("path_prefix", pathPrefix);
     if (service) p.set("service", service);
     return `?${p.toString()}`;
-  }, [hours, status, keyId, pathPrefix, service]);
+  }, [hours, status, keyId, owner, tier, pathPrefix, service]);
 
   const { data, error } = useAdmin<{ rows: RequestRow[] }>("requests", qs);
   const rows = data?.rows ?? [];
@@ -192,6 +196,26 @@ export default function TrafficClient() {
             value={keyId}
             onChange={(e) => setKeyId(e.target.value)}
             className="w-32 rounded-md border border-input bg-card px-2 py-1 font-inter text-sm"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          Owner
+          <input
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+            placeholder="gh:login or email:…"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-44 rounded-md border border-input bg-card px-2 py-1 font-inter text-sm"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          Tier
+          <input
+            value={tier}
+            onChange={(e) => setTier(e.target.value)}
+            placeholder="e.g. free"
+            className="w-24 rounded-md border border-input bg-card px-2 py-1 font-inter text-sm"
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">

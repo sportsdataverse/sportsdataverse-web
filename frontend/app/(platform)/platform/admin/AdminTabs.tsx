@@ -15,12 +15,16 @@ const TABS = [
   { href: "/platform/admin/community", label: "Community" },
 ];
 
-export default function AdminTabs() {
-  const pathname = usePathname() ?? "/platform/admin";
+/** The pill row over a section's pages. The first tab is the section's root: it is
+ *  active wherever no other tab is (the staff account page hangs off it). */
+export default function AdminTabs({ tabs = TABS }: { tabs?: { href: string; label: string }[] }) {
+  const root = tabs[0].href;
+  const pathname = usePathname() ?? root;
+  const elsewhere = tabs.slice(1).some((t) => pathname.startsWith(t.href));
   return (
     <div className="mb-4 flex flex-wrap gap-2">
-      {TABS.map((t) => {
-        const active = t.href === "/platform/admin" ? pathname === t.href : pathname.startsWith(t.href);
+      {tabs.map((t) => {
+        const active = t.href === root ? !elsewhere : pathname.startsWith(t.href);
         return (
           <Link
             key={t.href}
