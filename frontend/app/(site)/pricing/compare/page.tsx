@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import PricingTabs from "@components/site/PricingTabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@components/ui/table";
+import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
 import { TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
@@ -66,9 +67,13 @@ export default async function ComparePage() {
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
         floor; the contract sets them. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
-        <Link className="underline" href="/api-terms">
-          API terms
-        </Link>
+        {signupEnabled() ? (
+          <Link className="underline" href="/api-terms">
+            API terms
+          </Link>
+        ) : (
+          "API terms"
+        )}
         ), and none includes sportsbook odds tables:{" "}
         <Link className="underline" href="/pricing">
           see Pricing

@@ -20,6 +20,17 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; message
 }
 
 /** The signed-in owner's active keys: a new one (its token shown once), a new token for one, or a revoke. */
+/** The note for an account holding more keys than its plan allows (keys from before the one-key limit). */
+function overLimit(rows: Row[], allowed: number): string {
+  if (rows.length <= allowed) return "";
+  const need = rows.length - allowed + 1;
+  const here = rows.filter((k) => k.managed !== false).length; // write/admin keys only an admin can revoke
+  const kept = " The keys you held before the limit keep working; get a new token to replace one";
+  return need <= here
+    ? `${kept}, or revoke ${need} to make room for a new key.`
+    : `${kept}. Some of them only SportsDataverse can revoke: write to us to make room for a new key.`;
+}
+
 export default function AccountKeys({ initial, allowed }: { initial: Row[]; allowed: number }) {
   const [rows, setRows] = useState(initial);
   const [note, setNote] = useState("");
@@ -100,9 +111,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Your plan allows {allowed} active key{allowed > 1 ? "s" : ""}. Every key draws on the same monthly calls.
-          {rows.length > allowed
-            ? ` The keys you held before the limit keep working; get a new token to replace one, or revoke ${rows.length - allowed + 1} to make room for a new key.`
-            : ""}
+          {overLimit(rows, allowed)}
         </p>
       </div>
 
