@@ -10,7 +10,8 @@ type Result = { set_up: boolean; columns: string[]; rows: unknown[][] };
 
 const PAGE = 100;
 const CSV_ROWS = 1000; // the most sdv-db gives in one answer
-const DAYS = [1, 7, 30, 90, 365];
+// the API takes 1 to 90: the logs most queries read keep 90 days
+const DAYS = [1, 7, 30, 90];
 
 /** A cell as text: a JSON value (a query's filters) as JSON, not "[object Object]". */
 const cell = (v: unknown) => (typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? ""));

@@ -172,6 +172,7 @@ test('the Queries page sends a name from the list, never SQL, and only a good CS
   const client = readFileSync('app/(platform)/platform/staff/queries/QueriesClient.tsx', 'utf8');
   assert.equal(client.match(/setOffset\(0\);/g)?.length, 2); // a new query and a new window start at the top
   assert.match(client, /shouldRetryOnError: false/); // a timed-out query is not run again on its own
+  assert.match(client, /const DAYS = \[1, 7, 30, 90\];/); // sdv-db refuses more than 90
   assert.match(client, /typeof v === "object" && v !== null \? JSON\.stringify\(v\)/);
   assert.match(client, /on=\{data\?\.set_up && rows\.length === PAGE \?/);
   assert.match(client, /!data\.set_up \? \(\n\s+<Note>Not set up on the Data API yet/);
