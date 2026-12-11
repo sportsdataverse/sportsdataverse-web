@@ -14,7 +14,7 @@
  * <NAME> is the flag's name upper-cased (`pricing` reads `SDV_FLAG_PRICING`).
  * Separate tokens with commas: `pro team` is one unknown token. Admins see every flag that is not off, so a plan-only
  * flag can still be checked before anyone buys that plan. Plans match exactly,
- * with no ranking: `pro` is off for Team, so list every plan it is for. A token
+ * with no ranking: `pro` is off for `team` (Live), so list every plan it is for. A token
  * this file doesn't know is ignored, with a warning: a typo turns a flag off,
  * never on. A plan token matches sdv-db's account tier exactly: `free` is not
  * "signed in" (Academic accounts are `academic`, and a GitHub sign-in with no

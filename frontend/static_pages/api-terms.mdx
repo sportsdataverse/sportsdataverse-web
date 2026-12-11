@@ -1,7 +1,7 @@
 ---
 slug: api-terms
 title: API and Commercial Terms
-excerpt: Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.
+excerpt: Plans, API keys, quotas, billing, data rights, the Enterprise plan and data licenses for the SportsDataverse API.
 date: 2026-12-05
 published: true
 author:
@@ -15,7 +15,7 @@ image: https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-web/mai
 
 **Effective date: not yet set.** {/* LEGAL-REVIEW: effective date. */}
 
-These terms add to the [Terms of Use](/terms) for anyone using the SportsDataverse API, on any plan. Where the two differ about the API, these terms win. A signed commercial agreement (Section 6) wins over both. Words with capital letters, such as API Data, Model Outputs and Redistribution, mean what the Terms of Use define them to mean.
+These terms add to the [Terms of Use](/terms) for anyone using the SportsDataverse API, on any plan. Where the two differ about the API, these terms win. A signed Enterprise order form or data license (Section 6) wins over both. Words with capital letters, such as API Data, Model Outputs and Redistribution, mean what the Terms of Use define them to mean.
 
 ## 1. Plans
 
@@ -23,17 +23,17 @@ These terms add to the [Terms of Use](/terms) for anyone using the SportsDataver
 |---|---|---|---|---|
 | Free | $0 | 1,000 | 30 | 1 |
 | Academic | $0 | 3,000 | 30 | 1 |
-| Plus | $5 a month | 30,000 | 120 | 1 |
-| Pro | $15 a month | 150,000 | 300 | 1 |
-| Team | $50 a month | 500,000, shared | 600 | up to 3, under one owner |
-| Commercial | from $250 a month | by agreement | by agreement | up to 3 |
+| Hobby | $5 a month | 30,000 | 120 | 1 |
+| Developer | $15 a month | 150,000 | 300 | 1 |
+| Live | $50 a month | 500,000 | 600 | 1 |
+| Enterprise | from $250 a month | by agreement | by agreement | 1 |
 
-Plans also differ in how many rows one request can return, and in features: live data starts at Plus, bulk export at Pro, and Redistribution comes only with Commercial. Apart from that, every plan has the same rights under these terms. {/* LEGAL-REVIEW: whether the plan limits belong in the terms; link the pricing page here once it exists. */} {/* LEGAL-REVIEW: who qualifies for the Academic plan, and how we check it. */}
+Plans also differ in how many rows one request can return, and in features: NBA game reports and the transfer portal start at Hobby, bulk export at Developer, and live play-by-play comes only with Live and Enterprise. No plan includes Redistribution (Section 6). Apart from that, every plan has the same rights under these terms. {/* LEGAL-REVIEW: whether the plan limits belong in the terms; link the pricing page here once it exists. */} {/* LEGAL-REVIEW: who qualifies for the Academic plan, and how we check it. */}
 
 ## 2. API keys
 
 1. **You see a key once.** A key you create on the site is shown to you once; a key from email sign-up is emailed to you once, through our email provider, Resend. We store only a one-way hash of it, so we can't show it again. If you lose it, write to us (Section 9) for a new one.
-2. **A key belongs to the account that made it.** On Free, Academic, Plus and Pro, the key is for you alone. On Team, the owner may hold up to three keys for the owner's own team; all three share one monthly quota, and the owner is responsible for every one of them. We issue a Team's extra keys on request. On Commercial, the order form says who may use the keys. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use a Team plan's keys (employees only, or contractors too). */}
+2. **One key per plan, and it belongs to the account that made it.** Every plan holds one active API key, for you alone (on Enterprise, for the people the order form names); to replace it, rotate it. Keys you held before this limit keep working, but you can't add one until you're under it. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use an Enterprise key (employees only, or contractors too). */}
 3. **Keep keys secret and server-side.** Never put a key in a public repository, a web page, a mobile app, or anything someone else can read. If a key leaks, tell us at once and we'll revoke it and issue a new one. We may revoke a key we find exposed in public, and we'll tell you when we do. {/* LEGAL-REVIEW: our right to revoke exposed keys. */}
 4. **One account per person.** Don't open extra accounts to get more keys or quota.
 
@@ -46,7 +46,7 @@ Plans also differ in how many rows one request can return, and in features: live
 
 ## 4. Data you can't get on any plan
 
-Some datasets aren't licensed for resale, so the API doesn't serve them on any plan, free, paid or commercial, and they're never in a bulk export:
+Some datasets aren't licensed for resale, so the API doesn't serve them on any plan, Enterprise included, and they're never in a bulk export:
 
 - betting odds and anything derived from odds, such as lines, props and market prices.
 
@@ -62,16 +62,22 @@ We may add to this list when a source's terms require it. If that removes data f
 6. **Price changes.** We email you at least 30 days before a new price applies to your subscription. {/* LEGAL-REVIEW: the notice period for price changes. */}
 7. **Taxes** are added where the law requires. {/* LEGAL-REVIEW: sales-tax collection, and whether Stripe Tax is on. */}
 
-## 6. Commercial license
+## 6. Redistribution, Enterprise and data licenses
 
-The Commercial plan is for products that need more than the other plans allow: higher quotas and rate limits, or Redistribution (for example a dataset you sell, a feed you pass on, or an API of your own built on ours).
+**No plan includes Redistribution.** Every plan, Enterprise included, is for use in your own work: your projects, research, models, apps and decisions. You may show values in your apps, articles and charts and publish the Derived Works you build, as the Terms of Use allow, but you may not Redistribute API Data.
 
-- It starts at $250 a month, billed monthly, under a written order form we both accept. The order form sets the quota, rate limit, what you may redistribute, to whom, and any attribution you must show.
-- Redistribution is allowed only as the order form describes. Everything not described stays under the Terms of Use.
-- The data in Section 4 is excluded from every commercial license too.
-- Write to us (Section 9) to start one.
+**What this covers.** The free data releases on GitHub stay under CC BY 4.0 (Terms of Use, Section 6): data you take from a release file you may redistribute with credit, even where the API serves the same records. This limit covers data you get through the API, and so everything the API adds to those releases, which exists only here: live play-by-play, NBA game reports, the transfer portal and other API-only data and Model Outputs. A mirror, proxy or API of your own built on ours is always Redistribution; to pass on CC BY data, take it from the release files. {/* LEGAL-REVIEW: the list of API-only datasets, and how the limit sits next to CC BY releases of overlapping data. */}
 
-{/* LEGAL-REVIEW: the commercial order-form terms (license scope, confidentiality, term and termination, liability cap). */}
+**Enterprise** is for internal business use under a written order form we both accept: your organization's own analysis, models, products and decisions, with higher quotas and rate limits, a service level, invoicing and a named contact.
+
+- It starts at $250 a month, billed monthly. The order form sets the quota, rate limit, service level and who may use the key.
+- Enterprise carries no Redistribution right either.
+
+**Data licenses.** To resell or pass on API Data, for example a dataset you sell, a feed you pass on or an API of your own, ask for a separate data license, quoted case by case. Redistribution is allowed only as that license describes, to the people it names, with any attribution it requires. Everything not described stays under the Terms of Use, and the data in Section 4 is excluded from every license.
+
+Write to us (Section 9) to start either one.
+
+{/* LEGAL-REVIEW: the Enterprise order-form and data-license terms (license scope, confidentiality, term and termination, liability cap). */}
 
 ## 7. Caching and keeping data
 
@@ -81,8 +87,8 @@ You may cache API responses on your own servers, and keep data you downloaded wh
 
 - We add, change and retire endpoints and fields over time. We post breaking changes at least 30 days ahead when we can. {/* LEGAL-REVIEW: the notice period for breaking changes. */}
 - Sources change what they publish, sometimes without warning. If that removes data, we'll say so, but it isn't a breach of these terms. {/* LEGAL-REVIEW: whether a material loss of data needs a pro-rata credit. */}
-- No service level or uptime promise applies unless a commercial order form gives one.
+- No service level or uptime promise applies unless an Enterprise order form gives one.
 
 ## 9. Contact
 
-API questions, commercial licenses and leaked-key reports: [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com). {/* LEGAL-REVIEW: whether these go to a dedicated support or sales mailbox. */}
+API questions, Enterprise plans, data licenses and leaked-key reports: [sportsdataverse@gmail.com](mailto:sportsdataverse@gmail.com). {/* LEGAL-REVIEW: whether these go to a dedicated support or sales mailbox. */}

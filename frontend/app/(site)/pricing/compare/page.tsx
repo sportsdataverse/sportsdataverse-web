@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import PricingTabs from "@components/site/PricingTabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@components/ui/table";
+import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
 import { TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 const yes = (b: boolean) => (b ? "Yes" : "No");
-// Commercial's calls and rate a minute are a floor the contract sets (sdv-db overrides only those)
+// Enterprise's calls and rate a minute are a floor the contract sets (sdv-db overrides only those)
 const from = (t: Tier) => (t.priceFrom ? "from " : "");
 
 const ROWS: { label: string; cell: (t: Tier) => string }[] = [
@@ -26,9 +27,9 @@ const ROWS: { label: string; cell: (t: Tier) => string }[] = [
   { label: "Requests a minute", cell: (t) => `${from(t)}${fmtCalls(t.perMinute)}` },
   { label: "Rows a request", cell: (t) => (t.maxRows ? fmtCalls(t.maxRows) : "No plan cap") },
   { label: "API keys", cell: (t) => String(t.keys) },
+  { label: "Game reports and transfer portal", cell: (t) => yes(t.paidTables) },
   { label: "Live play-by-play", cell: (t) => (t.live ? "Yes (college football, NFL)" : "No") },
   { label: "Whole-season export", cell: (t) => yes(t.bulkExport) },
-  { label: "Redistribution licence", cell: (t) => yes(t.redistribution) },
 ];
 
 export default async function ComparePage() {
@@ -64,8 +65,16 @@ export default async function ComparePage() {
         </TableBody>
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
-        Academic costs nothing: sign up with a .edu or .ac.uk email. Commercial&apos;s calls and requests a minute are a
-        floor; the contract sets them. No plan includes sportsbook odds tables:{" "}
+        Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
+        floor; the contract sets them. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
+        {signupEnabled() ? (
+          <Link className="underline" href="/api-terms">
+            API terms
+          </Link>
+        ) : (
+          "API terms"
+        )}
+        ), and none includes sportsbook odds tables:{" "}
         <Link className="underline" href="/pricing">
           see Pricing
         </Link>

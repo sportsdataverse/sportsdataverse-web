@@ -10,7 +10,7 @@ export function generateMetadata(): Metadata {
   if (!signupEnabled()) return {};
   return {
     title: "API and Commercial Terms",
-    description: "Plans, API keys, quotas, billing, data rights and the commercial license for the SportsDataverse API.",
+    description: "Plans, API keys, quotas, billing, data rights, the Enterprise plan and data licenses for the SportsDataverse API.",
     // Draft until counsel signs off: drop this line when the draft notice comes out.
     robots: { index: false },
   };
