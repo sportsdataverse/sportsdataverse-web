@@ -12,7 +12,6 @@ import {
   SiSpotify,
   SiObsstudio,
   SiGrammarly,
-  SiCanva,
   SiGooglekeep,
   SiNotepadplusplus,
   SiPostman,
