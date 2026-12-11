@@ -15,8 +15,8 @@ jobs:
     name: Update data
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
             python-version: '3.12'
       # Installs straight from uv.lock, so a Dependabot uv PR is all it takes to update what runs here.
@@ -29,7 +29,7 @@ jobs:
       - name: Get current date
         id: date
         run: echo "date=$(date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
-      - uses: stefanzweifel/git-auto-commit-action@v7.2.0 # v6
+      - uses: stefanzweifel/git-auto-commit-action@v7.2.1 # v6
         with:
           commit_message: Update ${{ steps.date.outputs.date }}
           commit_author: Auto fetch <actions@github.com> # defaults to author of the commit that triggered the run
