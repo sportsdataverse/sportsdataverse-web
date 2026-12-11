@@ -13,7 +13,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { requireAdminApp } from "@lib/platform/auth";
+import { isHttpsBase, requireAdminApp } from "@lib/platform/auth";
 
 const BASE = process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org";
 
@@ -81,6 +81,9 @@ export async function keysApi(path: string, init?: RequestInit): Promise<Respons
       { detail: "SDV_KEYS_ADMIN_KEY is not configured on this deployment" },
       { status: 503 }
     );
+  }
+  if (!isHttpsBase(BASE)) {
+    return Response.json({ detail: "SDV_DATA_API_URL must be https" }, { status: 503 });
   }
   return fetch(new URL(path, BASE), {
     ...init,

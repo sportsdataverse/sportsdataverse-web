@@ -92,7 +92,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "light + dark",
     blurb:
-      "Men's college basketball and the NBA — ESPN loaders, the stats.nba.com surface, and KenPom.",
+      "Men's basketball at 3.2.0 (main; CRAN has 3.1.0) — the college game, the NBA, the G League and 23 international league families, with ESPN loaders, the full stats.nba.com wrapper, KenPom, Torvik and CollegeBasketballData, and team and player id crosswalks.",
     docs: "https://hoopR.sportsdataverse.org",
   },
   {
@@ -103,7 +103,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 2,
     variants: "light + dark",
     blurb:
-      "Women's basketball — the WNBA and women's college game, ESPN and stats.wnba.com in one place.",
+      "Women's basketball at 3.1.0 (main; CRAN has 3.0.0) — the WNBA and women's college game from ESPN and stats.wnba.com, eight international league families, the WNBA stats release loaders and id crosswalks.",
     docs: "https://wehoop.sportsdataverse.org",
   },
   {
@@ -125,7 +125,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 2,
     variants: "light + dark",
     blurb:
-      "Hockey play-by-play and box scores — the NHL, the PWHL, the AHL, the CHL junior leagues (OHL, WHL, QMJHL), 13 European leagues, college hockey, and the ESPN and Fox families.",
+      "Hockey play-by-play and box scores at 1.1.0 (main; CRAN has 1.0.0) — the NHL, the PWHL, the AHL, the CHL junior leagues (OHL, WHL, QMJHL), 13 European leagues, college hockey, the ESPN and Fox families, plus loaders for game predictions, team ratings and goalie GSAx (empty until published).",
     docs: "https://fastRhockey.sportsdataverse.org",
   },
   {
@@ -182,7 +182,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "Team logos, wordmarks, headshots and colours for 28 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates.",
+      "Team logos, wordmarks, headshots and colours for 70 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates.",
     docs: "https://sdvplotR.sportsdataverse.org",
   },
 
@@ -205,7 +205,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "Team logos, wordmarks, headshots and colours on nine Python plotting libraries, plus the great_tables toolkit, surfaces and coordinates.",
+      "Team logos, wordmarks, headshots and colours for 70 leagues on nine Python plotting libraries, plus the great_tables toolkit, surfaces and coordinates (0.3.0 on main; PyPI has 0.1.1).",
     docs: "https://sdvplot.sportsdataverse.org",
   },
 
@@ -218,7 +218,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "@sportsdataverse/sdvplot, sporty and sdvtables — team marks on seven chart libraries and React, playing surfaces, shot charts, linked interactivity and themed tables.",
+      "@sportsdataverse/sdvplot, sporty and sdvtables — team marks and colours for 70 leagues on 24 libraries, playing surfaces, shot charts, linked interactivity and themed tables (0.3.0 on main; npm has 0.2.0).",
     docs: "https://plot.sportsdataverse.org",
   },
 ];

@@ -35,10 +35,10 @@ jobs:
     # the verdict rules are the part of the evidence that can be wrong silently
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node --test scripts/lighthouse-verdicts.test.mjs
@@ -63,7 +63,7 @@ jobs:
       LIVE_SITE: https://sportsdataverse.org
       REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -71,7 +71,7 @@ jobs:
       - name: Evidence directory (outside the checkout)
         run: echo "EVIDENCE_DIR=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -189,7 +189,7 @@ jobs:
 
       - name: Keep raw reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pr-evidence-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
           path: ${{ env.EVIDENCE_DIR }}

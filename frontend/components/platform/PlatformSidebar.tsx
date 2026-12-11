@@ -14,15 +14,17 @@ export function isPlatformActive(pathname: string, href: string): boolean {
 export function PlatformNavList({
   onNavigate,
   isAdmin = false,
+  isStaff = false,
 }: {
   onNavigate?: () => void;
   isAdmin?: boolean;
+  isStaff?: boolean;
 }) {
   const pathname = usePathname() ?? "";
   return (
     <nav className="flex-1 overflow-y-auto px-2 py-3">
       {PLATFORM_NAV.map((g, gi) => {
-        const items = g.items.filter((i) => !i.adminOnly || isAdmin);
+        const items = g.items.filter((i) => (!i.adminOnly || isAdmin) && (!i.staffOnly || isStaff));
         if (items.length === 0) return null;
         return (
         <div key={gi} className={cn(gi > 0 && "mt-5")}>
@@ -77,7 +79,13 @@ export function PlatformNavList({
   );
 }
 
-export default function PlatformSidebar({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function PlatformSidebar({
+  isAdmin = false,
+  isStaff = false,
+}: {
+  isAdmin?: boolean;
+  isStaff?: boolean;
+}) {
   return (
     <aside className="sticky top-0 z-30 hidden h-dvh w-56 shrink-0 flex-col border-r border-border bg-card md:flex">
       <div className="flex h-12 items-center gap-2 border-b border-border px-4">
@@ -86,7 +94,7 @@ export default function PlatformSidebar({ isAdmin = false }: { isAdmin?: boolean
           Platform
         </span>
       </div>
-      <PlatformNavList isAdmin={isAdmin} />
+      <PlatformNavList isAdmin={isAdmin} isStaff={isStaff} />
       <div className="border-t border-border p-2">
         <Link
           href="/"

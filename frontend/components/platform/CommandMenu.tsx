@@ -33,7 +33,13 @@ export function openCommandMenu() {
  * the query as a substring. Picking a hit opens its view with URL state
  * (`platformPathFor`); a hit with no view is not listed.
  */
-export default function CommandMenu({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function CommandMenu({
+  isAdmin = false,
+  isStaff = false,
+}: {
+  isAdmin?: boolean;
+  isStaff?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // The newest search that landed, with the query it answered: a query it
@@ -132,7 +138,9 @@ export default function CommandMenu({ isAdmin = false }: { isAdmin?: boolean }) 
     .slice(0, MAX_ENTITIES);
   const datasets = q.length < MIN_CHARS ? [] : (tags ?? []).filter((t) => t.toLowerCase().includes(needle)).slice(0, MAX_DATASETS);
   const matches = (label: string) => !needle || label.toLowerCase().includes(needle);
-  const platformTabs = PLATFORM_TABS.filter((tab) => (!tab.adminOnly || isAdmin) && matches(tab.label));
+  const platformTabs = PLATFORM_TABS.filter(
+    (tab) => (!tab.adminOnly || isAdmin) && (!tab.staffOnly || isStaff) && matches(tab.label)
+  );
   const siteLinks = [
     { href: "/", label: "Home" },
     { href: "/blog", label: "Blog" },

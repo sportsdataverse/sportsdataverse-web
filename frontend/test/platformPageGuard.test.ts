@@ -16,7 +16,7 @@ import ts from 'typescript';
 // - every async function starts with `if (!(await requireOrgMember())) return
 //   null;` or `const s = await requireOrgMember(); if (!s) return null;`, the
 //   callee being the import from @lib/platform/auth; under /platform/admin the
-//   guard is requireOrgAdmin. The non-member branch may return a constant
+//   guard is requireOrgAdmin, under /platform/staff requireStaff. The non-member branch may return a constant
 //   (null, a literal title, JSX with literal props) instead of null. An async
 //   function nested in a guarded one is covered by it, unless it is a
 //   "use server" action (callable on its own). No parameter defaults: they run
@@ -48,6 +48,8 @@ function codeFiles(dir: string, out: string[] = []): string[] {
 }
 
 const relOf = (file: string): string => path.relative(frontendRoot, file).split(path.sep).join('/');
+// TypeScript keys source files by forward-slash path; Windows path.join gives backslashes.
+const posix = (p: string): string => p.split(path.sep).join('/');
 
 type Scan = { problems: string[]; guarded: string[] };
 type Fn = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction | ts.MethodDeclaration;
@@ -93,7 +95,8 @@ function scanFile(sf: ts.SourceFile, checker: ts.TypeChecker, rel: string): Scan
   const guarded: string[] = [];
   if (directives(sf.statements).includes('use client')) return { problems, guarded };
   const admin = /\/platform\/admin\//.test(rel);
-  const guards = admin ? ['requireOrgAdmin'] : ['requireOrgMember', 'requireOrgAdmin'];
+  const staff = /\/platform\/staff\//.test(rel);
+  const guards = admin ? ['requireOrgAdmin'] : staff ? ['requireStaff'] : ['requireOrgMember', 'requireOrgAdmin'];
   const GUARD = `\`if (!(await ${guards[0]}())) return null;\``;
   const line = (n: ts.Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
   const fail = (n: ts.Node, what: string, why: string): void => {
@@ -193,7 +196,7 @@ function scanFile(sf: ts.SourceFile, checker: ts.TypeChecker, rel: string): Scan
     if (!callee) return `its first statement must be ${GUARD} (or \`const s = await ${guards[0]}(); if (!s) return null;\`)`;
     const imp = importOf(callee);
     if (!imp || imp.module !== AUTH_MODULE) return `\`${callee.text}\` there is not the import from ${AUTH_MODULE}`;
-    if (!guards.includes(imp.name)) return `under /platform/admin the guard is ${guards[0]}(), not ${imp.name}()`;
+    if (!guards.includes(imp.name)) return `here the guard is ${guards[0]}(), not ${imp.name}()`;
     return null;
   }
   /** generateMetadata that awaits only its own params/searchParams and chains no promise. */
@@ -267,13 +270,13 @@ function scanFile(sf: ts.SourceFile, checker: ts.TypeChecker, rel: string): Scan
 
 /** Scan one source as if it lived at `rel` (default: an ordinary platform page). */
 export function scanSource(source: string, rel = 'app/(platform)/platform/x/page.tsx'): Scan {
-  const file = path.join(frontendRoot, rel);
+  const file = posix(path.join(frontendRoot, rel));
   const { program, checker } = checkerOf(new Map([[file, source]]));
   return scanFile(program.getSourceFile(file)!, checker, rel);
 }
 
 function scanTree(): Map<string, Scan> {
-  const sources = new Map(codeFiles(PLATFORM_DIR).map((f) => [f, fs.readFileSync(f, 'utf8')] as const));
+  const sources = new Map(codeFiles(PLATFORM_DIR).map((f) => [posix(f), fs.readFileSync(f, 'utf8')] as const));
   const { program, checker } = checkerOf(sources);
   return new Map([...sources.keys()].map((f) => [relOf(f), scanFile(program.getSourceFile(f)!, checker, relOf(f))]));
 }
@@ -290,7 +293,7 @@ test('the scan reaches the pages that leaked and both layouts, and sees each gua
     assert.ok(scans.has(rel), `${rel} is missing from the scan`);
     assert.ok(scans.get(rel)!.guarded.includes('default export'), `${rel}: the scan does not see a guarded async default export`);
   }
-  for (const rel of ['app/(platform)/platform/layout.tsx', 'app/(platform)/platform/admin/layout.tsx', 'app/(platform)/platform/admin/community/[id]/page.tsx']) {
+  for (const rel of ['app/(platform)/platform/layout.tsx', 'app/(platform)/platform/admin/layout.tsx', 'app/(platform)/platform/admin/community/[id]/page.tsx', 'app/(platform)/platform/staff/page.tsx']) {
     assert.ok(scans.get(rel)?.guarded.includes('default export'), `${rel}: not seen as guarded`);
   }
 });
@@ -305,6 +308,7 @@ test('the scan walks every Next route file kind, including .js/.jsx and @slot fo
 
 const IMP = 'import { requireOrgMember } from "@lib/platform/auth";\n';
 const ADMIN_IMP = 'import { requireOrgAdmin } from "@lib/platform/auth";\n';
+const STAFF_IMP = 'import { requireStaff } from "@lib/platform/auth";\n';
 const page = (body: string, head = IMP) => `${head}export default async function P({ params, searchParams }) {\n${body}\n}`;
 const problemsOf = (src: string, rel?: string) => scanSource(src, rel).problems;
 const DEF = '\nexport default function P() {\n  return <div />;\n}';
@@ -323,6 +327,7 @@ test('guarded forms, static sync pages and params-only generateMetadata pass', (
     assert.deepEqual(problemsOf(src), [], src);
   }
   assert.deepEqual(problemsOf(page('  if (!(await requireOrgAdmin())) return null;\n  return 1;', ADMIN_IMP), 'app/(platform)/platform/admin/x/page.tsx'), []);
+  assert.deepEqual(problemsOf(page('  if (!(await requireStaff())) return null;\n  return 1;', STAFF_IMP), 'app/(platform)/platform/staff/x/page.tsx'), []);
 });
 
 // The 2026-09-29 review's probes against the regex scan (all but #7 passed it).
@@ -366,6 +371,9 @@ test('the gaps the review listed fail too', () => {
     arrowDefault: ['const P = async () => null;\nexport default P;'],
     unguardedLayout: ['export default async function L({ children }) {\n  const s = await auth();\n  return children;\n}', 'app/(platform)/platform/x/layout.tsx'],
     loadingJsx: ['export default async function Loading() {\n  return await listRuns();\n}', 'app/(platform)/platform/x/loading.jsx'],
+    memberGuardInStaff: [page('  if (!(await requireOrgMember())) return null;\n  return 1;'), 'app/(platform)/platform/staff/x/page.tsx'],
+    adminGuardInStaff: [page('  if (!(await requireOrgAdmin())) return null;\n  return 1;', ADMIN_IMP), 'app/(platform)/platform/staff/x/page.tsx'],
+    staffGuardOutsideStaff: [page('  if (!(await requireStaff())) return null;\n  return 1;', STAFF_IMP)],
     memberGuardInAdmin: [page('  if (!(await requireOrgMember())) return null;\n  return 1;'), 'app/(platform)/platform/admin/x/page.tsx'],
     memberGuardInAdminMetadata: [`${IMP}export async function generateMetadata() {\n  if (!(await requireOrgMember())) return { title: "x" };\n  return { title: (await listRuns())[0].id };\n}${DEF}`, 'app/(platform)/platform/admin/x/page.tsx'],
   };

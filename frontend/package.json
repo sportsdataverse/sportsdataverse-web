@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
-    "@emailjs/browser": "^4.4.1",
+    "@emailjs/browser": "^5.0.3",
     "@radix-ui/react-slot": "^1.1.2",
     "@sentry/nextjs": "^11.23.0",
     "@supabase/supabase-js": "^2.49.4",
@@ -75,13 +75,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.13.0",
+    "@types/node": "^26.6.11",
     "@types/nprogress": "^0.2.3",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@types/rss": "^0.0.32",
     "autoprefixer": "^10.4.21",
-    "eslint": "^9.21.0",
+    "eslint": "^10.16.0",
     "eslint-config-next": "^16.5.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.3",
