@@ -1,6 +1,6 @@
 // /platform/staff: the account list with its customer columns, a key ID search that
 // finds the key's holder, one account's page, a suspend and unsuspend with a reason,
-// then the Sign-ins, Billing and Feedback tabs and the Traffic tab's owner filter.
+// then the Sign-ins, Billing, Feedback and Queries tabs and the Traffic tab's owner filter.
 // /platform is behind org sign-in, so this is recorded locally against a throwaway
 // Data API + Postgres seeded with invented people (see the PR's Walkthrough clip) and
 // is NOT listed on the PR's `Walkthrough steps:` line.
@@ -79,6 +79,7 @@ export default async (page, base) => {
     ['Sign-ins', 'Sign-ins', 'staff-signins', 'tbody tr'],
     ['Billing', 'Holds', 'staff-billing', 'tbody tr'],
     ['Feedback', 'Feedback', 'staff-feedback', 'main li'],
+    ['Queries', 'Queries', 'staff-queries', 'tbody tr'],
   ]) {
     await page.getByRole('link', { name: tab, exact: true }).click();
     await page.getByRole('heading', { name: heading, exact: true }).waitFor({ timeout: 30_000 });

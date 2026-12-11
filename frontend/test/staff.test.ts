@@ -156,6 +156,29 @@ test('the staff lists page: a cursor for customers, slices for the mirror, and a
   assert.match(readFileSync('app/api/platform/staff/feedback/route.ts', 'utf8'), /!Number\.isSafeInteger\(body\?\.id\) \|\| body\.id < 1 \|\| !STATUSES\.includes\(body\?\.status\)/);
 });
 
+test('the Queries page sends a name from the list, never SQL, and only a good CSV answer is a file', () => {
+  const route = readFileSync('app/api/platform/staff/queries/route.ts', 'utf8');
+  const name = new RegExp(route.match(/const NAME = \/(.+)\/;/)![1]);
+  for (const ok of ['near_quota', 'top_customers', 'a1']) assert.ok(name.test(ok), ok);
+  for (const bad of ['', '..', 'a/b', 'a%2fb', 'Near_Quota', 'a b', 'a;select 1', 'a?x=1', 'x'.repeat(65)]) {
+    assert.ok(!name.test(bad), bad);
+  }
+  assert.match(route, /if \(!NAME\.test\(name\)\) \{\n    return NextResponse\.json\(\{ message: "no such query", success: false \}, \{ status: 422 \}\);/);
+  assert.match(route, /const PARAMS = \["days", "limit", "offset", "format"\];/); // nothing else is passed on
+  assert.match(route, /for \(const p of PARAMS\) \{\n    const v = src\.get\(p\);\n    if \(v\) qs\.set\(p, v\);/);
+  assert.match(route, /keysApi\(`\/v1\/admin\/queries\/\$\{name\}\?\$\{qs\}`\)/); // the checked name, the copied params
+  assert.match(route, /"Cache-Control": "private, no-store"/);
+  assert.match(route, /if \(!res\.ok \|\| qs\.get\("format"\) !== "csv"\) return forward\(res\);/);
+  const client = readFileSync('app/(platform)/platform/staff/queries/QueriesClient.tsx', 'utf8');
+  assert.equal(client.match(/setOffset\(0\);/g)?.length, 2); // a new query and a new window start at the top
+  assert.match(client, /shouldRetryOnError: false/); // a timed-out query is not run again on its own
+  assert.match(client, /const DAYS = \[1, 7, 30, 90\];/); // sdv-db refuses more than 90
+  assert.match(client, /typeof v === "object" && v !== null \? JSON\.stringify\(v\)/);
+  assert.match(client, /on=\{data\?\.set_up && rows\.length === PAGE \?/);
+  assert.match(client, /!data\.set_up \? \(\n\s+<Note>Not set up on the Data API yet/);
+  assert.match(readFileSync('app/(platform)/platform/staff/layout.tsx', 'utf8'), /href: "\/platform\/staff\/queries", label: "Queries"/);
+});
+
 test('every staff API route opens with the staff gate', () => {
   for (const name of readdirSync('app/api/platform/staff')) {
     const src = readFileSync(`app/api/platform/staff/${name}/route.ts`, 'utf8');
