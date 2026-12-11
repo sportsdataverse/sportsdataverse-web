@@ -1,0 +1,29 @@
+name: node24-jsdiff
+on: push
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm i -g lighthouse@12
+      - name: per-script JS transfer
+        run: |
+          for side in base:https://sportsdataverse-qis15frj6-sportsdataverse.vercel.app pr:https://sportsdataverse-9mx5dr1rn-sportsdataverse.vercel.app; do
+            k=${side%%:*}; u=${side#*:}
+            for route in / /packages; do
+              for preset in mobile desktop; do
+                extra=""; [ $preset = desktop ] && extra="--preset=desktop"
+                lighthouse "$u$route" $extra --only-audits=network-requests --output=json --output-path=/tmp/$k-$preset-$(echo $route|tr / _).json --chrome-flags="--headless=new --no-sandbox" --quiet || true
+              done
+            done
+          done
+          node -e '
+          const fs=require("fs");
+          for (const r of ["_","_packages"]) for (const p of ["mobile","desktop"]) {
+            const get=k=>{const j=JSON.parse(fs.readFileSync(`/tmp/${k}-${p}-${r}.json`));const m={};for(const it of j.audits["network-requests"].details.items){if(it.resourceType!=="Script")continue;const u=new URL(it.url);const key=u.host.includes("vercel.app")?u.pathname:u.host+u.pathname;m[key]=(m[key]||0)+it.transferSize}return m};
+            const a=get("base"),b=get("pr");const keys=new Set([...Object.keys(a),...Object.keys(b)]);
+            let ta=0,tb=0;const rows=[];for(const k of keys){ta+=a[k]||0;tb+=b[k]||0;if((a[k]||0)!==(b[k]||0))rows.push([k,a[k]||0,b[k]||0])}
+            console.log(`== ${r} ${p} base ${Math.round(ta/1024)}KB pr ${Math.round(tb/1024)}KB`);
+            for(const x of rows.sort((x,y)=>Math.abs(y[2]-y[1])-Math.abs(x[2]-x[1]))) console.log(x[1],x[2],x[0]);
+          }'
