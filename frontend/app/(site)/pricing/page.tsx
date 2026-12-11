@@ -11,28 +11,28 @@ import { billingOwner } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
 import { platformSession } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
-import { CHECKOUT_TIERS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, ENTERPRISE_TERMS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and commercial licences. The packages and open data stay free.`,
+  description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and Enterprise by contract. The packages and open data stay free.`,
 };
 
 // reads the signup switch and the session at request time, not at build
 export const dynamic = "force-dynamic";
 
 function features(t: Tier): string[] {
-  // Commercial's limits are a floor; the contract sets the real ones
+  // Enterprise's limits are a floor; the contract sets the real ones
   const from = t.priceFrom ? "From " : "";
   return [
     `${from}${fmtCalls(t.monthlyCalls)} calls a month`,
     `${from}${fmtCalls(t.perMinute)} requests a minute`,
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
     "Historical play-by-play, box scores and models",
-    ...(t.live ? ["Live play-by-play (college football and NFL)"] : []),
+    ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
     ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
-    ...(t.keys > 1 ? [`${t.keys} API keys on one account`] : []),
-    ...(t.redistribution ? ["Licence to redistribute the data in your product"] : []),
+    ...(t.live ? ["Live play-by-play (college football and NFL)"] : []),
+    ...(t.name === "commercial" ? ENTERPRISE_TERMS : []),
   ];
 }
 
@@ -40,7 +40,7 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
   if (t.name === "commercial") {
     return (
       <Button asChild variant="outline" className="w-full">
-        <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("SportsDataverse commercial licence")}`}>Contact us</a>
+        <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("SportsDataverse Enterprise plan")}`}>Contact us</a>
       </Button>
     );
   }
@@ -84,8 +84,9 @@ export default async function PricingPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
-        The packages and the open data releases stay free. These plans are for the hosted Data API. Plus, Pro and Team
-        are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}.
+        The packages and the open data releases stay free. These plans are for the hosted Data API.{" "}
+        {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
+        includes one API key.
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
 
@@ -95,6 +96,7 @@ export default async function PricingPage() {
           return (
             <section key={t.name} className="flex flex-col rounded-lg border border-border bg-card p-5">
               <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{t.label}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{t.audience}</p>
               <p className="mt-3">
                 {t.priceFrom ? <span className="text-sm text-muted-foreground">from </span> : null}
                 <span className="font-display text-4xl font-bold">${t.priceUsd}</span>
@@ -125,7 +127,16 @@ export default async function PricingPage() {
         <h2 className="font-display text-2xl font-semibold uppercase tracking-wide">Not in any plan</h2>
         <div className={PROSE_MEASURE}>
           <p className="mt-3 text-muted-foreground">
-            We can&apos;t resell some data we use, so no plan includes it, commercial or not. The API returns 403 for:
+            No plan includes a right to redistribute what the API adds to the open data releases, such as live
+            play-by-play, NBA game reports and the transfer portal: use it in your own projects, models and analysis,
+            and publish the charts and findings you build on it, but not the raw data. The{" "}
+            <Link className="underline" href="/api-terms">
+              API terms
+            </Link>{" "}
+            say what that covers; a license to redistribute is quoted case by case.
+          </p>
+          <p className="mt-3 text-muted-foreground">
+            We can&apos;t resell some data we use, so no plan includes it, Enterprise included. The API returns 403 for:
           </p>
           <ul className="mt-3 list-disc space-y-1 pl-5">
             {NOT_SOLD.map((d) => (

@@ -16,7 +16,7 @@ import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
 import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
-import { CHECKOUT_TIERS, TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -166,7 +166,7 @@ function Loaded({
         ) : (
           <>
             <p className="mt-2 text-sm text-muted-foreground">
-              You&apos;re on {tier?.label ?? u.tier}. Plus, Pro and Team are billed monthly through Stripe.
+              You&apos;re on {tier?.label ?? u.tier}. {labelList(CHECKOUT_TIERS)} are billed monthly through Stripe.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button asChild variant="outline">
