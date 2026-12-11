@@ -71,7 +71,6 @@ export default function DagCanvas({
         panOnScroll
         zoomOnScroll={false}
         proOptions={{ hideAttribution: true }}
-        colorMode="system"
       >
         <Background gap={18} size={1} />
         <Controls showInteractive={false} />
