@@ -57,7 +57,8 @@ export default async function ProductPage({ params }: Props) {
         <p className="mt-8">
           {p.price === null ? (
             <>
-              Paid plans add calls, live data and export.{" "}
+              Paid plans add calls, NBA game reports and the transfer portal; Developer adds season export and Live adds live
+              play-by-play.{" "}
               <Link className="underline" href="/pricing">
                 See the plans
               </Link>

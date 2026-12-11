@@ -61,7 +61,7 @@ export const CHECKOUT_TIERS: TierName[] = ["plus", "pro", "team"];
 
 /** What Enterprise adds beyond Live's features, on its /pricing card. */
 export const ENTERPRISE_TERMS = [
-  "Internal business use: publish charts and findings, not the raw data",
+  "Business use: show values in your own products, no bulk redistribution",
   "SLA, invoicing and custom limits",
 ];
 

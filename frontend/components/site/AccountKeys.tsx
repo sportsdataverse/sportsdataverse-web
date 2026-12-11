@@ -101,7 +101,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
         <p className="mt-1 text-sm text-muted-foreground">
           Your plan allows {allowed} active key{allowed > 1 ? "s" : ""}. Every key draws on the same monthly calls.
           {rows.length > allowed
-            ? " The keys you held before the limit keep working; get a new token to replace one, or revoke one to make room for a new key."
+            ? ` The keys you held before the limit keep working; get a new token to replace one, or revoke ${rows.length - allowed + 1} to make room for a new key.`
             : ""}
         </p>
       </div>

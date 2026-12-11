@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { STAFF_TIERS, parseOverride } from "@lib/staff";
+import { TIERS } from "@lib/tiers";
 import { timeAgo } from "@components/platform/widgets";
 import { Button } from "@components/ui/button";
 import {
@@ -34,6 +35,12 @@ type Account = {
 
 /** sdv-db's STRIPE_TIERS (usage.py): a move to any other tier unlinks the subscription. */
 const STRIPE_TIERS = new Set(["free", "academic", "plus", "pro", "team"]);
+
+/** A tier key with the label people see on /pricing: `team (Live)`. Unknown and internal keys stay bare. */
+const tierText = (t: string) => {
+  const label = (TIERS as Record<string, { label: string } | undefined>)[t]?.label;
+  return label && label.toLowerCase() !== t ? `${t} (${label})` : t;
+};
 
 type Change = {
   id: number;
@@ -113,7 +120,7 @@ export default function StaffClient() {
           <option value="">All tiers</option>
           {STAFF_TIERS.map((t) => (
             <option key={t} value={t}>
-              {t}
+              {tierText(t)}
             </option>
           ))}
         </select>
@@ -150,7 +157,7 @@ export default function StaffClient() {
                     {a.email ? <div className="text-xs text-muted-foreground">{a.email}</div> : null}
                   </td>
                   <td className="px-3 py-2">
-                    {a.tier}
+                    {tierText(a.tier)}
                     {a.quota_override !== null || a.rate_override !== null ? (
                       <div className="text-xs text-muted-foreground">contract overrides</div>
                     ) : null}
@@ -276,7 +283,7 @@ function TierDialog({
         const detail = typeof d === "string" ? d : Array.isArray(d) ? d[0]?.msg : d?.message;
         throw new Error(detail ?? body?.message ?? `HTTP ${res.status}`);
       }
-      toast.success(`${account.owner} is now on ${tier}`);
+      toast.success(`${account.owner} is now on ${tierText(tier)}`);
       onDone();
     } catch (err) {
       toast.error("Tier change failed", {
@@ -293,12 +300,12 @@ function TierDialog({
         <DialogHeader>
           <DialogTitle>Change tier</DialogTitle>
           <DialogDescription className="break-all">
-            {account.owner} is on {account.tier}. Every key of the owner follows. Leave an
+            {account.owner} is on {tierText(account.tier)}. Every key of the owner follows. Leave an
             override empty to clear it.
           </DialogDescription>
           {billed && !STRIPE_TIERS.has(tier) ? (
             <p className="text-sm text-destructive">
-              This account pays through Stripe. Moving it to {tier} unlinks the subscription
+              This account pays through Stripe. Moving it to {tierText(tier)} unlinks the subscription
               but does not cancel it: cancel it in the Stripe dashboard too.
             </p>
           ) : billed && tier !== account.tier ? (
@@ -314,7 +321,7 @@ function TierDialog({
             <select value={tier} onChange={(e) => setTier(e.target.value)} className={SELECT}>
               {STAFF_TIERS.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {tierText(t)}
                 </option>
               ))}
             </select>

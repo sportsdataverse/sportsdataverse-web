@@ -33,7 +33,7 @@ Plans also differ in how many rows one request can return, and in features: NBA 
 ## 2. API keys
 
 1. **You see a key once.** A key you create on the site is shown to you once; a key from email sign-up is emailed to you once, through our email provider, Resend. We store only a one-way hash of it, so we can't show it again. If you lose it, write to us (Section 9) for a new one.
-2. **One key per plan, and it belongs to the account that made it.** Every plan holds one active API key, for you alone; to replace it, rotate it. Keys you held before this limit keep working, but you can't add one until you're under it. On Enterprise, the order form says who in your organization may use the key. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use an Enterprise key (employees only, or contractors too). */}
+2. **One key per plan, and it belongs to the account that made it.** Every plan holds one active API key, for you alone (on Enterprise, for the people the order form names); to replace it, rotate it. Keys you held before this limit keep working, but you can't add one until you're under it. Don't share a key beyond what your plan allows, and don't sell or lend access to it. {/* LEGAL-REVIEW: who may use an Enterprise key (employees only, or contractors too). */}
 3. **Keep keys secret and server-side.** Never put a key in a public repository, a web page, a mobile app, or anything someone else can read. If a key leaks, tell us at once and we'll revoke it and issue a new one. We may revoke a key we find exposed in public, and we'll tell you when we do. {/* LEGAL-REVIEW: our right to revoke exposed keys. */}
 4. **One account per person.** Don't open extra accounts to get more keys or quota.
 
@@ -64,9 +64,9 @@ We may add to this list when a source's terms require it. If that removes data f
 
 ## 6. Redistribution, Enterprise and data licenses
 
-**No plan includes Redistribution.** Every plan, Enterprise included, is for use in your own work: your projects, research, models, apps and decisions. You may publish the charts, findings and Derived Works you build, as the Terms of Use allow, but not the API Data itself.
+**No plan includes Redistribution.** Every plan, Enterprise included, is for use in your own work: your projects, research, models, apps and decisions. You may show values in your apps, articles and charts and publish the Derived Works you build, as the Terms of Use allow, but you may not Redistribute API Data.
 
-**What this covers.** The free data releases on GitHub stay under CC BY 4.0 (Terms of Use, Section 6), which lets you redistribute them with credit, even where the API serves the same records. The limit here covers what the API adds to those releases: data and Model Outputs served only through the API, such as live play-by-play, NBA game reports and the transfer portal, and API access itself. A mirror, proxy or API of your own built on ours is Redistribution, unless all it serves is data that is itself in a CC BY 4.0 release. {/* LEGAL-REVIEW: the list of API-only datasets, and how the limit sits next to CC BY releases of overlapping data. */}
+**What this covers.** The free data releases on GitHub stay under CC BY 4.0 (Terms of Use, Section 6): data you take from a release file you may redistribute with credit, even where the API serves the same records. This limit covers data you get through the API, and so everything the API adds to those releases, which exists only here: live play-by-play, NBA game reports, the transfer portal and other API-only data and Model Outputs. A mirror, proxy or API of your own built on ours is always Redistribution; to pass on CC BY data, take it from the release files. {/* LEGAL-REVIEW: the list of API-only datasets, and how the limit sits next to CC BY releases of overlapping data. */}
 
 **Enterprise** is for internal business use under a written order form we both accept: your organization's own analysis, models, products and decisions, with higher quotas and rate limits, a service level, invoicing and a named contact.
 

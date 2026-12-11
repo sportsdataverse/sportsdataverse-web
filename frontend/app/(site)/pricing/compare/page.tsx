@@ -65,7 +65,7 @@ export default async function ComparePage() {
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
-        floor; the contract sets them. No plan includes a right to redistribute the data (see the{" "}
+        floor; the contract sets them. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
         <Link className="underline" href="/api-terms">
           API terms
         </Link>

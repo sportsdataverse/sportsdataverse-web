@@ -129,7 +129,7 @@ export default async function PricingPage() {
           <p className="mt-3 text-muted-foreground">
             No plan includes a right to redistribute what the API adds to the open data releases, such as live
             play-by-play, NBA game reports and the transfer portal: use it in your own projects, models and analysis,
-            and publish the charts and findings you build on it, but not the raw data. The{" "}
+            and show values in your apps, articles and charts, but don't pass the data on in bulk. The{" "}
             <Link className="underline" href="/api-terms">
               API terms
             </Link>{" "}
