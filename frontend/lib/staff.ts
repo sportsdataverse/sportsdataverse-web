@@ -43,8 +43,9 @@ export type TierChange = {
   rate_per_min: number | null;
 };
 
-// No path, query, fragment or escape characters in an email owner: it becomes a URL segment.
-const OWNER = /^(gh:[a-z0-9][a-z0-9-]{0,38}|email:[^\s@/?#%\\]+@[^\s@/?#%\\]+)$/;
+// An email owner becomes one URL segment, percent-encoded by the routes: sdv-db allows
+// ? # % in the part before the @, and no slash survives as a path segment.
+const OWNER = /^(gh:[a-z0-9][a-z0-9-]{0,38}|email:[^\s@/\\]+@[^\s@/?#%\\]+)$/;
 
 /** The overrides land in Postgres `integer` columns: above this sdv-db answers 500. */
 export const OVERRIDE_MAX = 2_147_483_647;
@@ -67,34 +68,78 @@ export function parseOverride(text: string, min: number): number | null | undefi
   return override(Number(t), min);
 }
 
+type Refusal = { error: string; status: number };
+
 /**
- * A staff tier change read from a request body, or why it is refused. `actor` is the
- * staff login: nobody changes their own account here. `updated_by` is never read.
+ * The account and the reason of a staff change (tier, suspend) read from a request
+ * body, or why it is refused. `actor` is the staff login: nobody changes their own
+ * account here. `updated_by` is never read.
  */
-export function tierChange(
-  body: unknown,
-  actor: string
-): TierChange | { error: string; status: number } {
+export function ownerAction(body: unknown, actor: string): { owner: string; reason: string } | Refusal {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const owner = typeof b.owner === "string" ? b.owner.trim().toLowerCase() : "";
   if (!OWNER.test(owner)) return { error: "owner must be gh:<login> or email:<address>", status: 422 };
   // ponytail: the session carries only the GitHub login, so an account keyed
   // email:<the staff member's address> is not caught here; the audit trail still names them.
   if (owner === `gh:${actor.trim().toLowerCase()}`) {
-    return { error: "Staff can't change their own account's tier.", status: 403 };
-  }
-  const tier = typeof b.tier === "string" ? b.tier : "";
-  if (!(STAFF_TIERS as readonly string[]).includes(tier)) {
-    return { error: `tier must be one of ${STAFF_TIERS.join(", ")}`, status: 422 };
+    return { error: "Staff can't change their own account.", status: 403 };
   }
   const reason = typeof b.reason === "string" ? b.reason.trim() : "";
   if (reason.length < 3 || reason.length > 500) {
     return { error: "Give a reason (3 to 500 characters); it goes in the audit trail.", status: 422 };
+  }
+  return { owner, reason };
+}
+
+/**
+ * Whether the staff member `actor` may release the hold on subscription `id`, given
+ * sdv-db's holds list: a release gives the paid tier back, so it is a change to that
+ * account like any other, and nobody makes one to their own.
+ */
+// ponytail: as ownerAction, a hold on email:<the staff member's address> is not caught
+export function holdRelease(holds: unknown, id: string, actor: string): { ok: true } | Refusal {
+  const list = (holds as { holds?: { subscription_id?: unknown; owner?: unknown }[] } | null)?.holds;
+  const held = Array.isArray(list) ? list.find((h) => h?.subscription_id === id) : undefined;
+  if (!held) return { error: "No such hold.", status: 404 };
+  if (held.owner === `gh:${actor.trim().toLowerCase()}`) {
+    return { error: "Staff can't change their own account.", status: 403 };
+  }
+  return { ok: true };
+}
+
+/**
+ * One page of the staff Feedback list and the cursor of the next older one (`null`: none).
+ * Customer feedback is paged by sdv-db (`nextBeforeId`). The Game on Paper mirror arrives
+ * whole and is cut here, `turned` pages in; its "cursor" is 0, a marker that is never sent.
+ */
+// ponytail: client-side pages for the mirror; give its sdv-db route a cursor if it grows
+export function feedbackPage<T>(
+  all: T[],
+  turned: number,
+  mirror: boolean,
+  nextBeforeId: number | null | undefined,
+  size: number
+): { entries: T[]; older: number | null } {
+  if (!mirror) return { entries: all, older: nextBeforeId ?? null };
+  return {
+    entries: all.slice(turned * size, (turned + 1) * size),
+    older: all.length > (turned + 1) * size ? 0 : null,
+  };
+}
+
+/** A staff tier change read from a request body, or why it is refused. */
+export function tierChange(body: unknown, actor: string): TierChange | Refusal {
+  const act = ownerAction(body, actor);
+  if ("error" in act) return act;
+  const b = body as Record<string, unknown>;
+  const tier = typeof b.tier === "string" ? b.tier : "";
+  if (!(STAFF_TIERS as readonly string[]).includes(tier)) {
+    return { error: `tier must be one of ${STAFF_TIERS.join(", ")}`, status: 422 };
   }
   const quota = override(b.quota_per_month, 0);
   const rate = override(b.rate_per_min, 1);
   if (quota === undefined || rate === undefined) {
     return { error: "Overrides are whole numbers (quota 0 or more, rate 1 or more), or empty.", status: 422 };
   }
-  return { owner, tier, reason, quota_per_month: quota, rate_per_min: rate };
+  return { ...act, tier, quota_per_month: quota, rate_per_min: rate };
 }

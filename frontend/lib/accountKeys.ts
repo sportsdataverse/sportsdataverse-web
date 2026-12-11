@@ -94,13 +94,14 @@ export async function detailError(res: Response): Promise<unknown> {
 /** What `/account` shows: the owner's usage and keys, or why it can't. */
 export async function loadAccount(
   send: OwnerSend
-): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "unavailable" }> {
+): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable" }> {
   try {
     const u = await send("GET", "/v1/me/usage");
     if (!u.ok) {
       const error = u.status === 403 ? await detailError(u) : undefined;
       // an email: owner sdv-db never saw prove its address: sign in again (no retry)
       if (notProved(u.status, error)) return { problem: "not-proved" };
+      if (error === "account_suspended") return { problem: "suspended" };
       return { problem: error === "no_self_serve_account" ? "no-plan" : "unavailable" };
     }
     const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
@@ -184,6 +185,7 @@ export async function keysPost(req: Request, action: "issue" | "revoke" | "rotat
   if (res.status === 403) {
     const error = await detailError(res);
     if (error === "no_self_serve_account") return json(403, { ok: false, message: "This account has no self-serve plan." });
+    if (error === "account_suspended") return json(403, { ok: false, message: "This account is suspended." });
     if (notProved(403, error)) return json(401, { ok: false, message: SIGN_IN_AGAIN });
   }
   if (res.status === 429) {

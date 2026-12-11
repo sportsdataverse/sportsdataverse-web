@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { OVERRIDE_MAX, isStaff, parseOverride, staffLogins, tierChange } from '../lib/staff.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { OVERRIDE_MAX, feedbackPage, holdRelease, isStaff, ownerAction, parseOverride, staffLogins, tierChange } from '../lib/staff.ts';
 
 const env = { SDV_STAFF_LOGINS: ' Alice , @bob,,' };
 
@@ -41,7 +41,7 @@ test('a tier change: owner, tier and reason required; overrides whole numbers or
     { ...ok, owner: 'email:a@b/../keys/k1' },
     { ...ok, owner: 'email:a@b?tier=x' },
     { ...ok, owner: 'email:a@b#frag' },
-    { ...ok, owner: 'email:a%2f@b.c' },
+    { ...ok, owner: 'email:a@b%2f.c' },
     { ...ok, quota_per_month: OVERRIDE_MAX + 1 },
     null,
   ]) {
@@ -74,14 +74,94 @@ test('staff never change their own tier, and updated_by is never read from the b
   const out = tierChange({ ...ok, updated_by: 'gh:someone-else' }, 'saiem');
   assert.ok(!('updated_by' in out));
   const route = readFileSync('app/api/platform/staff/tier/route.ts', 'utf8');
-  assert.match(route, /updated_by: `gh:\$\{session\.login\}`/);
+  assert.match(route, /updated_by: `gh:\$\{session\.login\.toLowerCase\(\)\}`/);
   assert.equal(route.match(/updated_by/g)?.length, 2); // the doc comment and the stamp
 });
 
+test('suspend and hold release: a reason, never your own account, and the staff login is the actor', () => {
+  assert.deepEqual(ownerAction({ owner: ' GH:Jane ', reason: ' fraud ', updated_by: 'gh:x' }, 'saiem'), {
+    owner: 'gh:jane', reason: 'fraud',
+  });
+  const self = ownerAction({ owner: 'gh:Saiem', reason: 'testing' }, 'saiem');
+  assert.ok('error' in self && self.status === 403);
+  for (const bad of [{ owner: 'gh:jane' }, { owner: 'gh:jane', reason: 'x' }, { owner: 'jane', reason: 'fraud' }, null]) {
+    const out = ownerAction(bad, 'saiem');
+    assert.ok('error' in out && out.status === 422, JSON.stringify(bad));
+  }
+  // an address sdv-db accepts must be suspendable: ? # % before the @ go out percent-encoded
+  assert.ok(!('error' in ownerAction({ owner: 'email:a#1?x%2f@b.c', reason: 'fraud' }, 'saiem')));
+  const suspend = readFileSync('app/api/platform/staff/suspend/route.ts', 'utf8');
+  assert.match(suspend, /ownerAction\(body, session\.login\)/);
+  assert.match(suspend, /encodeURIComponent\(/);
+
+  // a hold release gives a tier back: not on your own account, and only a hold that exists
+  const holds = { holds: [{ subscription_id: 'sub_1', owner: 'gh:saiem' }, { subscription_id: 'sub_2', owner: 'email:a@b.c' }] };
+  assert.deepEqual(holdRelease(holds, 'sub_2', 'saiem'), { ok: true });
+  assert.equal((holdRelease(holds, 'sub_1', ' Saiem ') as { status: number }).status, 403);
+  assert.equal((holdRelease(holds, 'sub_9', 'saiem') as { status: number }).status, 404);
+  assert.equal((holdRelease(null, 'sub_1', 'saiem') as { status: number }).status, 404);
+  const billing = readFileSync('app/api/platform/staff/billing/route.ts', 'utf8');
+  assert.match(billing, /holdRelease\(await holds\.json\(\)\.catch\(\(\) => null\), id, session\.login\)/);
+  assert.ok(billing.indexOf('holdRelease(') < billing.lastIndexOf('/release`'), 'checked before the release is sent');
+  assert.match(billing, /if \("error" in may\) return NextResponse\.json\(\{ message: may\.error, success: false \}, \{ status: may\.status \}\);/);
+  assert.match(billing, /if \(!VIEWS\.includes\(view\)\) \{/);
+
+  for (const name of ['suspend', 'billing']) {
+    const route = readFileSync(`app/api/platform/staff/${name}/route.ts`, 'utf8');
+    assert.match(route, /updated_by: `gh:\$\{session\.login\.toLowerCase\(\)\}`/, name);
+    assert.doesNotMatch(route, /body\??\.updated_by/, name);
+    assert.match(route, /await rateLimited\(/, name);
+  }
+});
+
+test('the staff lists page: a cursor for customers, slices for the mirror, and a filter starts over', () => {
+  const rows = Array.from({ length: 5 }, (_, i) => i);
+  assert.deepEqual(feedbackPage(rows, 0, false, 41, 2), { entries: rows, older: 41 }); // sdv-db paged it
+  assert.deepEqual(feedbackPage(rows, 3, false, null, 2), { entries: rows, older: null });
+  assert.deepEqual(feedbackPage(rows, 0, false, undefined, 2).older, null);
+  assert.deepEqual(feedbackPage(rows, 0, true, 41, 2), { entries: [0, 1], older: 0 }); // 0: a marker, not an id
+  assert.deepEqual(feedbackPage(rows, 1, true, null, 2), { entries: [2, 3], older: 0 });
+  assert.deepEqual(feedbackPage(rows, 2, true, null, 2), { entries: [4], older: null });
+  assert.deepEqual(feedbackPage([0, 1], 0, true, null, 2), { entries: [0, 1], older: null }); // exactly one page
+
+  const dir = 'app/(platform)/platform/staff';
+  const feedback = readFileSync(`${dir}/feedback/FeedbackClient.tsx`, 'utf8');
+  assert.equal(feedback.match(/setBefore\(\[\]\);/g)?.length, 2); // the source and the status filter
+  assert.match(feedback, /if \(!gop && before\.length\) params\.set\("before_id"/); // the mirror's marker is never sent
+  assert.match(feedback, /on=\{older === null \? undefined :/); // 0 still turns the page
+  const signins = readFileSync(`${dir}/signins/SigninsClient.tsx`, 'utf8');
+  assert.match(signins, /set\(e\.target\.value\);\n    setBefore\(\[\]\);/);
+  const list = readFileSync(`${dir}/StaffClient.tsx`, 'utf8');
+  assert.equal(list.match(/setOffset\(0\);/g)?.length, 2); // a new search and a new tier
+  assert.match(list, /offset: String\(offset\)/);
+  // rows kept from the page or filter before are never paged from, or labeled as the new range
+  assert.match(list, /const settled = !accounts\.isLoading && !accounts\.error;/);
+  assert.match(list, /back=\{settled && offset \?/);
+  assert.match(list, /settled && accounts\.data && accounts\.data\.total > offset \+ rows\.length/);
+  assert.match(signins, /on=\{!isLoading && rows\.length === 100 \?/);
+  assert.match(readFileSync('app/(platform)/platform/admin/traffic/TrafficClient.tsx', 'utf8'), /\{isLoading && data \? \(\n\s+<p role="status"/);
+
+  // one account: a failed refresh keeps the page, and no suspending before its table exists
+  const account = readFileSync(`${dir}/account/AccountClient.tsx`, 'utf8');
+  assert.match(account, /if \(error && !data\) return <LoadError/);
+  assert.match(account, /\{error \? \(\n[^\n]+\n\s+<div[^\n]+\n\s+<LoadError error=\{error\} what="this account again/); // and says so, with a retry
+  assert.match(account, /onClick=\{\(\) => mutate\(\)\}/);
+  assert.match(account, /disabled=\{data\.suspensions === null\}/);
+  // an error says what the API said, never a guess at the cause
+  const shared = readFileSync(`${dir}/shared.tsx`, 'utf8');
+  assert.match(shared, /throw Object\.assign\(new Error\(`HTTP \$\{res\.status\}`\), \{ said: said\(out\) \}\);/);
+  assert.match(shared, /Couldn&apos;t load \{what\}\{why \? `: \$\{why\}` : "\."\}/);
+  // route guards: a dot segment would send the admin key to another path; a status is from the list
+  assert.match(readFileSync('app/api/platform/staff/account/route.ts', 'utf8'), /owner === "\." \|\| owner === "\.\."/);
+  assert.match(readFileSync('app/api/platform/staff/feedback/route.ts', 'utf8'), /!Number\.isSafeInteger\(body\?\.id\) \|\| body\.id < 1 \|\| !STATUSES\.includes\(body\?\.status\)/);
+});
+
 test('every staff API route opens with the staff gate', () => {
-  for (const name of ['accounts', 'tier-changes', 'tier']) {
+  for (const name of readdirSync('app/api/platform/staff')) {
     const src = readFileSync(`app/api/platform/staff/${name}/route.ts`, 'utf8');
-    assert.match(src, /const \{ (session, )?deny \} = await requireStaffApp\(\);\n  if \(deny\) return deny;/, name);
+    const handlers = src.match(/export async function [A-Z]+\(/g) ?? [];
+    const gates = src.match(/\) \{\n  const \{ (session, )?deny \} = await requireStaffApp\(\);\n  if \(deny\) return deny;/g) ?? [];
+    assert.ok(handlers.length > 0 && gates.length === handlers.length, name);
   }
 });
 
@@ -102,6 +182,6 @@ test('/api-docs forwards to the members page and its spec route 404s with the ap
   assert.match(route, /SDV_DATA_READ_KEY \|\| process\.env\.SDV_DATA_ADMIN_KEY/);
   assert.match(internal, /SDV_DATA_ADMIN_KEY \|\| process\.env\.SDV_KEYS_ADMIN_KEY/);
   // SWR shows its error state only when the fetcher throws.
-  const client = readFileSync('app/(platform)/platform/staff/StaffClient.tsx', 'utf8');
-  assert.match(client, /if \(!res\.ok\) throw new Error/);
+  const client = readFileSync('app/(platform)/platform/staff/shared.tsx', 'utf8');
+  assert.match(client, /if \(!res\.ok\) \{\n    const out = await res\.json\(\)\.catch\(\(\) => null\);\n    throw Object\.assign\(new Error/);
 });

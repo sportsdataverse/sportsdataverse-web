@@ -142,7 +142,7 @@ export type AuthCall =
       clientIp: string;
     }
   /** Sign in (making the account on first use) with a proof sdv-db checks itself (sdv-db#330). */
-  | { path: "/v1/auth/account"; body: AccountProof }
+  | { path: "/v1/auth/account"; body: AccountProof; /** The visitor, for sdv-db's sign-in log. */ clientIp?: string }
   /** Whose address a sign-in link opens, without spending it. */
   | { path: "/v1/auth/magic-link/peek"; body: { token: string } };
 
@@ -170,12 +170,41 @@ export async function authApi(call: AuthCall, env: Env = process.env, fetchImpl:
     headers: {
       "Content-Type": "application/json",
       "X-SDV-Proxy-Key": proxyKey,
-      ...("clientIp" in call ? { "X-SDV-Client-IP": call.clientIp } : {}),
+      ...("clientIp" in call && call.clientIp ? { "X-SDV-Client-IP": call.clientIp } : {}),
     },
     body: JSON.stringify(call.body),
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
+}
+
+/**
+ * Tell sdv-db about a sign-in the site handled itself (GitHub): one row in its sign-in
+ * log (`POST /v1/auth/signin-event`). Best-effort and silent: without the proxy key, or
+ * with the Data API down, the sign-in goes on unrecorded.
+ */
+export async function reportSignIn(
+  event: { owner: string | null; method: "github"; ok: boolean; reason?: string },
+  clientIp: string | undefined,
+  env: Env = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<void> {
+  try {
+    const { url, proxyKey } = proxied("/v1/auth/signin-event", env);
+    await fetchImpl(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-SDV-Proxy-Key": proxyKey,
+        ...(clientIp ? { "X-SDV-Client-IP": clientIp } : {}),
+      },
+      body: JSON.stringify(event),
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // the log is best-effort
+  }
 }
 
 export type OwnerCall = {
@@ -223,12 +252,13 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
  */
 export async function provedAccount(
   proof: AccountProof,
+  clientIp?: string,
   env: Env = process.env,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ owner: string; email: string; sessionVersion: number } | "refused" | "rate_limited" | "unavailable"> {
   let res: Response;
   try {
-    res = await authApi({ path: "/v1/auth/account", body: proof }, env, fetchImpl);
+    res = await authApi({ path: "/v1/auth/account", body: proof, clientIp }, env, fetchImpl);
   } catch {
     return "unavailable";
   }

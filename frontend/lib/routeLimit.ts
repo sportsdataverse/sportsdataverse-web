@@ -11,7 +11,7 @@ export const LIMITS = {
   keysFor: { limit: 30, windowSec: 3600 },
   /** member query passthrough (run, tables, meta) */
   query: { limit: 300, windowSec: 300 },
-  /** tier changes by one staff login (/platform/staff) */
+  /** tier changes, suspends and hold releases by one staff login (/platform/staff) */
   staffTier: { limit: 60, windowSec: 3600 },
   /** feedback from one signed-in owner (sdv-db caps it again: 10 an hour, 30 a day) */
   feedback: { limit: 10, windowSec: 3600 },

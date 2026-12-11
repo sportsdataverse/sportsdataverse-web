@@ -1,9 +1,11 @@
+import { headers } from "next/headers";
+import { after } from "next/server";
 import NextAuth, { CredentialsSignin } from "next-auth";
 import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { authApi, currentSessionVersion, googleOffered, passwordUser, provedAccount, signupEnabled, signupKnownOff } from "./accountApi.ts";
+import { authApi, currentSessionVersion, googleOffered, passwordUser, provedAccount, reportSignIn, signupEnabled, signupKnownOff } from "./accountApi.ts";
 import { normalizeEmail } from "./accountEmail.ts";
 import { customerSessionGood, googleSignIn, keepCustomer, magicSignIn, sessionFields, stampSignIn } from "./authToken.ts";
 import { fetchIsContributor } from "./contributor.ts";
@@ -123,8 +125,8 @@ function customerProviders(): Provider[] {
       id: "magic-link",
       name: "Email link",
       credentials: { token: {} },
-      async authorize(c) {
-        const got = await magicSignIn(c?.token, provedAccount);
+      async authorize(c, request) {
+        const got = await magicSignIn(c?.token, (proof) => provedAccount(proof, clientIp(request)));
         if (typeof got === "string") throw new SignInProblem(got);
         return got;
       },
@@ -134,6 +136,29 @@ function customerProviders(): Provider[] {
     providers.push(Google({ clientId: process.env.GOOGLE_ID, clientSecret: process.env.GOOGLE_SECRET }));
   }
   return providers;
+}
+
+/**
+ * One row in sdv-db's sign-in log for a GitHub sign-in, sent after the response so the
+ * sign-in never waits on it. A refused or failed GitHub sign-in never reaches a
+ * callback, so only successes are reported.
+ */
+async function logGitHubSignIn(login: string): Promise<void> {
+  try {
+    const ip = await browserIp();
+    after(() => reportSignIn({ owner: `gh:${login.toLowerCase()}`, method: "github", ok: true }, ip));
+  } catch {
+    // outside a request (no after): skip the log, keep the sign-in
+  }
+}
+
+/** The visitor's address in a callback Auth.js hands no request (lib/routeLimit.ts `clientIp`). */
+async function browserIp(): Promise<string | undefined> {
+  try {
+    return (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+  } catch {
+    return undefined; // outside a request
+  }
 }
 
 // A function, not an object: Auth.js calls it on every request, so the customer
@@ -159,7 +184,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
     callbacks: {
       async signIn({ account }) {
         // sdv-db names a Google owner; the profile is not trusted (lib/authToken.ts)
-        return account?.provider === "google" ? googleSignIn(account, provedAccount) : true;
+        if (account?.provider !== "google") return true;
+        const ip = await browserIp();
+        return googleSignIn(account, (proof) => provedAccount(proof, ip));
       },
       async jwt({ token, account, profile, user }) {
         // a customer's token never reaches the GitHub membership path below
@@ -175,7 +202,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         if (account?.access_token) {
           token.accessToken = account.access_token;
           const login = (profile as { login?: string } | null)?.login;
-          if (login) token.login = login;
+          if (login) {
+            token.login = login;
+            await logGitHubSignIn(login);
+          }
         }
         // Resolve membership on sign-in and re-validate periodically thereafter,
         // so revoking a user's org membership revokes their write access within
