@@ -4,14 +4,16 @@ import { notFound } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import PricingTabs from "@components/site/PricingTabs";
 import { isFlagOn } from "@lib/flagGate";
+import { PRODUCT_PRICES } from "@lib/packs";
 import { PROSE_MEASURE } from "@lib/prose";
 
 /**
  * Product page stubs (SDV launch L6), behind the `pricing` flag (lib/flags.ts).
- * The Data API's prices live in lib/tiers.ts and show on /pricing; packs and the
- * kit have none yet, so they say TBD. Never put a price here that the owner
- * hasn't set. The pack and kit ledes follow the draft pack and AI kit
- * licences; the owner reviews them before the flag goes public.
+ * The Data API's prices live in lib/tiers.ts and show on /pricing; the packs'
+ * and the kit's live in lib/packs.ts. Never put a price here that the owner
+ * hasn't set. No store listing exists yet, so they say "Coming soon" with no
+ * buy link. The pack and kit ledes follow the draft pack and AI kit
+ * licenses; the owner reviews them before the flag goes public.
  */
 const PRODUCTS = {
   api: {
@@ -22,12 +24,12 @@ const PRODUCTS = {
   "data-packs": {
     title: "Data packs",
     lede: "Data and model training packs: a season's data with notebooks, guides and scripts, for study, research and your own analysis.",
-    price: "TBD",
+    price: PRODUCT_PRICES["data-packs"],
   },
   "ai-kit": {
     title: "AI kit",
     lede: "Starter code, scaffolds, prompts and context files for building on the Data API with AI tools.",
-    price: "TBD",
+    price: PRODUCT_PRICES["ai-kit"],
   },
 } as const;
 
@@ -54,22 +56,30 @@ export default async function ProductPage({ params }: Props) {
       <PageHeader title={p.title}>{p.lede}</PageHeader>
       <PricingTabs current={`/products/${slug as Slug}`} />
       <div className={PROSE_MEASURE}>
-        <p className="mt-8">
-          {p.price === null ? (
-            <>
-              Paid plans add calls, NBA game reports and the transfer portal; Developer adds season export and Live adds live
-              play-by-play.{" "}
-              <Link className="underline" href="/pricing">
-                See the plans
-              </Link>
-              .
-            </>
-          ) : (
-            <>
-              <strong>Price:</strong> {p.price}. Coming soon.
-            </>
-          )}
-        </p>
+        {p.price === null ? (
+          <p className="mt-8">
+            Paid plans add calls, NBA game reports and the transfer portal; Developer adds season export and Live adds live
+            play-by-play.{" "}
+            <Link className="underline" href="/pricing">
+              See the plans
+            </Link>
+            .
+          </p>
+        ) : (
+          <>
+            <ul aria-label="Prices" className="mt-8 list-disc space-y-2 pl-5">
+              {p.price.lines.map((l) => (
+                <li key={l.name}>
+                  <strong>{l.name}:</strong> {l.price}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4">{p.price.terms}</p>
+            <p className="mt-4">
+              <strong>Coming soon.</strong>
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
