@@ -5,8 +5,8 @@
  * Source of truth: ClaudeCowork `specs/2026-12-05-pack-terms-proposal.md` and
  * `specs/2026-12-05-ai-kit-offer-proposal.md`, where the owner decided them on 2026-12-05. The owner chose
  * to show them on the flagged pages on 2026-12-11 (22:45 ET). The Organization license and the 14-day
- * refund are decided Pack License terms, so they show on the packs only: the AI Kit License already allows
- * commercial use, and its refund fill-in is not yet decided, so the kit shows its decided support terms.
+ * refund are Pack License terms, so they show on the packs only: the AI Kit License already allows
+ * commercial use, and kit sales are final (owner, 2026-12-11 23:25 ET: "No refunds on the kit").
  * They sell on Gumroad, where no listing exists yet, so the page says "Coming soon" and links nowhere.
  * test/packs.test.ts pins them.
  */
@@ -25,10 +25,11 @@ export const PRODUCT_PRICES = {
     terms: "Organization license (commercial use in your organization): list price plus $100. Full refund on request within 14 days.",
   },
   "ai-kit": {
+    // LEGAL-REVIEW: "no refunds" against consumer refund rules (EU, some US states) before the flag goes public.
     lines: [
       { name: "Launchpad", price: "$19" },
       { name: "Builder (Launchpad, the MCP server and the context files)", price: "$49" },
     ],
-    terms: "Email support, answered within 3 business days, and 12 months of updates.",
+    terms: "All kit sales are final: no refunds. Email support, answered within 3 business days, and 12 months of updates.",
   },
 } as const satisfies Record<string, ProductPrices>;

@@ -5,10 +5,12 @@ import PageHeader from "@components/site/PageHeader";
 import PricingTabs from "@components/site/PricingTabs";
 import { isFlagOn } from "@lib/flagGate";
 import { PRODUCT_PRICES } from "@lib/packs";
+import { PRODUCT_FLAG } from "@lib/pricingNav";
 import { PROSE_MEASURE } from "@lib/prose";
 
 /**
- * Product page stubs (SDV launch L6), behind the `pricing` flag (lib/flags.ts).
+ * Product page stubs (SDV launch L6). /products/api is behind the `pricing` flag, the pack and kit
+ * pages behind `packs` (lib/flags.ts, lib/pricingNav.ts `PRODUCT_FLAG`).
  * The Data API's prices live in lib/tiers.ts and show on /pricing; the packs'
  * and the kit's live in lib/packs.ts. Never put a price here that the owner
  * hasn't set. No store listing exists yet, so they say "Coming soon" with no
@@ -39,8 +41,9 @@ type Props = { params: Promise<{ product: string }> };
 const find = (slug: string) => (Object.hasOwn(PRODUCTS, slug) ? PRODUCTS[slug as Slug] : null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = find((await params).product);
-  if (!p || !(await isFlagOn("pricing"))) return {};
+  const slug = (await params).product;
+  const p = find(slug);
+  if (!p || !(await isFlagOn(PRODUCT_FLAG[slug as Slug]))) return {};
   // Preview until launch; dynamic routes stay out of lib/sitemap.ts anyway. Drop it when the flag goes public.
   return { title: p.title, robots: { index: false } };
 }
@@ -50,7 +53,7 @@ export const dynamic = "force-dynamic";
 export default async function ProductPage({ params }: Props) {
   const slug = (await params).product;
   const p = find(slug);
-  if (!p || !(await isFlagOn("pricing"))) notFound();
+  if (!p || !(await isFlagOn(PRODUCT_FLAG[slug as Slug]))) notFound();
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title={p.title}>{p.lede}</PageHeader>

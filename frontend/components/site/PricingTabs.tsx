@@ -1,18 +1,13 @@
 import Link from "next/link";
+import { isFlagOn } from "@lib/flagGate";
+import { visibleTabs, type PricingHref } from "@lib/pricingNav";
 
-/** /pricing's tabs and the product pages, all behind the `pricing` flag (lib/flags.ts). Server-safe. */
-export const PRICING_TABS = [
-  { href: "/pricing", label: "Plans" },
-  { href: "/pricing/compare", label: "Compare plans" },
-  { href: "/products/api", label: "Data API" },
-  { href: "/products/data-packs", label: "Data packs" },
-  { href: "/products/ai-kit", label: "AI kit" },
-] as const;
-
-export default function PricingTabs({ current }: { current: (typeof PRICING_TABS)[number]["href"] }) {
+/** /pricing's tabs and the product pages. Each tab shows only when its own flag is on (lib/pricingNav.ts). Server only. */
+export default async function PricingTabs({ current }: { current: PricingHref }) {
+  const tabs = await visibleTabs(isFlagOn);
   return (
     <nav aria-label="Pricing and products" className="mt-8 flex flex-wrap gap-2 border-b border-border pb-2 text-sm">
-      {PRICING_TABS.map((t) => (
+      {tabs.map((t) => (
         <Link
           key={t.href}
           href={t.href}

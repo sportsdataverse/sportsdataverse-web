@@ -35,8 +35,10 @@ import type { TierName } from "./tiers.ts";
 
 /** Every flag the site checks. Add one here before reading it. */
 export const FLAGS = {
-  /** L6: /products/*, the plan comparison on /pricing. */
-  pricing: "Product pages and the plan comparison",
+  /** L6: the Data API's pages: /pricing's tabs, /pricing/compare and /products/api. */
+  pricing: "The Data API plan comparison and product page",
+  /** The data pack and AI kit pages, /products/data-packs and /products/ai-kit (owner, 2026-12-11). */
+  packs: "The data pack and AI kit pages",
   /** S7 (ACC-2026-0161): /api-docs, the public Data API reference. `on` at paid launch. */
   api_docs: "The public API reference (/api-docs)",
 } as const;
