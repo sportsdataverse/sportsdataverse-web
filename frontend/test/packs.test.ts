@@ -6,7 +6,8 @@ import { PRODUCT_PRICES } from '../lib/packs.ts';
 // The owner's decisions of 2026-12-05 (ClaudeCowork specs/2026-12-05-pack-terms-proposal.md and
 // -ai-kit-offer-proposal.md): March Madness $29 core / $49 full / $20 upgrade, CBB model packs $39 each or
 // $89 with the full Data Pack, football EP/WP $59, Launchpad $19, Builder $49, Organization = list + $100
-// (packs only), 14-day refunds. Shown on the flagged pages since 2026-12-11.
+// (packs only), 14-day refunds on packs. Shown on the flagged pages since 2026-12-11; no refunds on the kit
+// (owner, 2026-12-11 23:25 ET).
 test('the pack and kit prices are the decided ones', () => {
   assert.deepEqual(PRODUCT_PRICES['data-packs'].lines, [
     { name: 'March Madness Data Pack 2027', price: '$29 core (no play-by-play or shots), $49 full; core to full upgrade $20' },
@@ -21,8 +22,10 @@ test('the pack and kit prices are the decided ones', () => {
     PRODUCT_PRICES['data-packs'].terms,
     'Organization license (commercial use in your organization): list price plus $100. Full refund on request within 14 days.'
   );
-  // The kit's refund fill-in is undecided; its decided support terms show instead.
-  assert.equal(PRODUCT_PRICES['ai-kit'].terms, 'Email support, answered within 3 business days, and 12 months of updates.');
+  assert.equal(
+    PRODUCT_PRICES['ai-kit'].terms,
+    'All kit sales are final: no refunds. Email support, answered within 3 business days, and 12 months of updates.'
+  );
 });
 
 // Reads the source, as pricingGate.test.ts does: the repo has no page render harness.

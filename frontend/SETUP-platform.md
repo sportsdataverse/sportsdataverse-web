@@ -81,6 +81,8 @@ SDV_DATA_ADMIN_KEY=     # admin-scoped Data API key — /v1/admin observability 
 SDV_DATA_READ_KEY=      # read-scoped Data API key — the public API spec on /api-docs
 SDV_STAFF_LOGINS=       # comma-separated GitHub logins holding the staff role (org owners always do)
 SDV_FLAG_API_DOCS=      # who sees /api-docs: off (default), admin, member, plan names, or on (lib/flags.ts)
+SDV_FLAG_PRICING=       # who sees the Data API's pricing pages: /pricing tabs, /pricing/compare, /products/api (same values)
+SDV_FLAG_PACKS=         # who sees the pack and AI kit pages: /products/data-packs, /products/ai-kit (same values)
 SDV_TRIGGER_KEY=        # trigger-scoped Data API key — sdv-orch pipeline runs
 SDV_DATA_API_URL=       # defaults to https://data.sportsdataverse.org; must be https (the key proxies refuse http)
 ```

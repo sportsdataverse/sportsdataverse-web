@@ -49,10 +49,13 @@ for (const [state, onFor] of Object.entries(MATRIX)) {
 
 test('the variable name follows the flag name', () => {
   assert.equal(flagVar('pricing'), 'SDV_FLAG_PRICING');
+  assert.equal(flagVar('packs'), 'SDV_FLAG_PACKS');
 });
 
 test('another flag variable does not leak into this one', () => {
   assert.equal(flagOn('pricing', VIEWERS.admin, { SDV_FLAG_OTHER: 'on' }), false);
+  assert.equal(flagOn('packs', VIEWERS.public, { SDV_FLAG_PRICING: 'on' }), false);
+  assert.equal(flagOn('pricing', VIEWERS.public, { SDV_FLAG_PACKS: 'on' }), false);
 });
 
 test('the plan is read only when a plan decides it', () => {
