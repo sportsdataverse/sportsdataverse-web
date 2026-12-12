@@ -21,12 +21,12 @@ const CASES: [pricing: string | undefined, packs: string | undefined, tabs: stri
 ];
 
 for (const [pricing, packs, tabs, products] of CASES) {
-  test(`SDV_FLAG_PRICING=${pricing ?? '<unset>'} SDV_FLAG_PACKS=${packs ?? '<unset>'}`, () => {
+  test(`SDV_FLAG_PRICING=${pricing ?? '<unset>'} SDV_FLAG_PACKS=${packs ?? '<unset>'}`, async () => {
     const env: Record<string, string> = {};
     if (pricing !== undefined) env.SDV_FLAG_PRICING = pricing;
     if (packs !== undefined) env.SDV_FLAG_PACKS = packs;
     const on = (f: Parameters<typeof flagOn>[0]) => flagOn(f, VISITOR, env);
-    assert.deepEqual(visibleTabs(on).map((t) => t.href), tabs);
+    assert.deepEqual((await visibleTabs(async (f) => on(f))).map((t) => t.href), tabs);
     assert.deepEqual(Object.entries(PRODUCT_FLAG).filter(([, f]) => on(f)).map(([s]) => s), products);
   });
 }
@@ -42,10 +42,11 @@ test('each product tab and its page check the same flag', () => {
   );
 });
 
-test('the tabs render only the visible ones', () => {
+// The component has no filtering of its own: it renders exactly what visibleTabs returns for isFlagOn,
+// so the combinations above are what it shows.
+test('the tabs component renders visibleTabs(isFlagOn) and nothing else', () => {
   const src = readFileSync('components/site/PricingTabs.tsx', 'utf8');
-  assert.match(src, /visibleTabs\(/);
-  // The flags it reads come from the tabs, so a tab can't name a flag nobody checks.
-  assert.match(src, /PRICING_TABS\.map\(async \(t\) => \[t\.flag, await isFlagOn\(t\.flag\)\]/);
-  assert.doesNotMatch(src, /href: "|isFlagOn\("/);
+  assert.match(src, /const tabs = await visibleTabs\(isFlagOn\);/);
+  assert.match(src, /\{tabs\.map\(/);
+  assert.doesNotMatch(src, /PRICING_TABS|href: "|isFlagOn\(|\.filter\(/);
 });

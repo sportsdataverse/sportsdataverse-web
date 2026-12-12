@@ -38,9 +38,15 @@ test('the product page gates its metadata on the same per-product flag', () => {
   assert.doesNotMatch(src, /isFlagOn\("pricing"\)/);
 });
 
-test('only the pack and kit product page reads the pack prices', () => {
-  const readers = pages(SITE).filter((f) => /@lib\/packs"/.test(read(f)));
-  assert.deepEqual(readers, [join(SITE, 'products', '[product]', 'page.tsx')]);
+test('only the gated product page reads the pack prices', () => {
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? sources(join(dir, d.name)) : /\.(ts|tsx|mdx)$/.test(d.name) ? [join(dir, d.name)] : []
+    );
+  const readers = ['app', 'components', 'lib', 'layout', 'static_pages', 'posts']
+    .flatMap(sources)
+    .filter((f) => /from ["'][^"']*\/packs(\.ts)?["']|PRODUCT_PRICES/.test(read(f)));
+  assert.deepEqual(readers, [join(SITE, 'products', '[product]', 'page.tsx'), join('lib', 'packs.ts')]);
 });
 
 test('public /pricing shows the tabs only when the flag is on', () => {
