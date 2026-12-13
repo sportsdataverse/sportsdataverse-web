@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge, formatBytes, timeAgo } from "@components/platform/widgets";
+import { timerResultBadge } from "@lib/platform/timerStatus";
 import { useAdmin } from "../AdminOverviewClient";
 
 /** Droplet status from `GET /v1/admin/host`: host gauges, cron / one-off job runs
@@ -390,8 +391,8 @@ export default function OpsClient() {
             <tr key={t.unit} className="border-t border-border">
               <td className="px-3 py-1.5 font-mono text-xs">{t.unit.replace(/\.timer$/, "")}</td>
               <td className="px-3 py-1.5">
-                <StatusBadge status={t.result === "success" ? "ok" : t.result ? "failed" : "unknown"} />
-                {t.result && t.result !== "success" ? (
+                <StatusBadge status={timerResultBadge(t.result)} />
+                {timerResultBadge(t.result) === "failed" ? (
                   <span className="ml-1 font-mono text-xs text-muted-foreground">
                     {t.result} (exit {t.exit_status})
                   </span>
