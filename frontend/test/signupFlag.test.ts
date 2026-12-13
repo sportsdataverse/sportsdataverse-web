@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIGNUP_FLAG_TTL_MS, googleEnabled, refreshSignupFlag, signupEnabled, signupKnownOff } from '../lib/accountApi.ts';
+import { SIGNUP_FLAG_TTL_MS, googleEnabled, refreshSignupFlag, signupEnabled, signupKnownOff, untrackedFetch } from '../lib/accountApi.ts';
 
 // The flag lives on globalThis, so these run in order in their own file (node --test
 // gives each file its own process).
@@ -152,4 +152,30 @@ test('googleEnabled: only while accounts are on and sdv-db says it can check Goo
   await refreshSignupFlag(ENV, api(json(503, {})).fetchImpl, 201);
   assert.equal(googleEnabled(ENV, 202), true);
   assert.equal(googleEnabled({ ...ENV, SDV_SIGNUP_ENABLED: '0' }, 202), false);
+});
+
+test('the flag is fetched with plain fetch, from under Next.js\'s wrapper (Sentry SPORTSDATAVERSE-WEB-3)', async () => {
+  const plain = api(json(200, { signup_enabled: true }));
+  // Next's patched fetch keeps the original here; calling the wrapper with no-store
+  // while a static page renders at runtime throws "static to dynamic".
+  const wrapped = Object.assign(
+    (async () => {
+      throw new Error('called Next.js\'s fetch');
+    }) as unknown as typeof fetch,
+    { _nextOriginalFetch: plain.fetchImpl },
+  );
+  assert.equal(untrackedFetch(wrapped), plain.fetchImpl);
+  assert.equal(untrackedFetch(plain.fetchImpl), plain.fetchImpl); // outside Next: fetch itself
+
+  const real = globalThis.fetch;
+  globalThis.fetch = wrapped;
+  try {
+    assert.equal(await refreshSignupFlag(ENV, undefined, 300), true); // the default skips the wrapper
+    assert.equal(plain.calls.length, 1);
+    signupEnabled(ENV, 300 + SIGNUP_FLAG_TTL_MS); // the background refresh does too
+    await settle();
+    assert.equal(plain.calls.length, 2);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
