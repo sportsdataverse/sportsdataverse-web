@@ -7,48 +7,59 @@ import { fileURLToPath } from 'node:url';
 // Vercel's filesystem is read-only at request time. The home page of #148 wrote
 // public/feed.xml and the sitemap while rendering; every render of that deployment
 // still throws EROFS (Sentry SPORTSDATAVERSE-WEB-2, 4,000+ events). #153 moved both
-// files to static route handlers. This scan keeps file writes out of shipped code:
-// app, lib, components and the root entry files. Build-time scripts/ may write.
+// files to static route handlers. This scan keeps file writes out of every source
+// file under frontend/ except build-time scripts/ and the tests themselves.
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SCAN = ['app', 'lib', 'components', 'instrumentation.ts', 'instrumentation-client.ts', 'proxy.ts', 'next.config.ts'];
+const SKIP = new Set(['node_modules', '.next', 'scripts', 'test', 'public', 'img', 'out', 'coverage']);
 
 // node:fs / fs/promises calls that change the filesystem (the Sync twins too).
 const WRITERS = new Set(['writeFile', 'appendFile', 'mkdir', 'mkdtemp', 'createWriteStream', 'copyFile', 'cp', 'rename', 'rm', 'rmdir', 'unlink', 'truncate', 'ftruncate', 'symlink', 'link', 'writev', 'write', 'utimes', 'chmod', 'chown']);
 const isWriter = (name: string) => WRITERS.has(name.replace(/Sync$/, ''));
 const FS_IMPORT = /import\s+(?:type\s+)?([\w*\s{},]+?)\s+from\s+["'](?:node:)?fs(?:\/promises)?["']/g;
 
-/** The fs writers a source file imports or calls through an fs namespace. */
+/** The fs writers a source file imports or calls through an fs binding. */
 export function fsWrites(src: string): string[] {
   const found: string[] = [];
+  // require("fs") / import("node:fs"): flag it, the binding is too loose to follow
+  for (const [m] of src.matchAll(/\b(?:require|import)\s*\(\s*["'](?:node:)?fs(?:\/promises)?["']\s*\)/g)) found.push(m);
+  const bindings: string[] = [];
   for (const [, clause] of src.matchAll(FS_IMPORT)) {
     const named = clause.match(/\{([^}]*)\}/)?.[1] ?? '';
     for (const spec of named.split(',')) {
-      const name = spec.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0];
-      if (name && isWriter(name)) found.push(name);
+      const [name, alias] = spec.trim().replace(/^type\s+/, '').split(/\s+as\s+/);
+      if (name === 'promises') bindings.push(alias ?? name); // `import { promises as fsp } from "fs"`
+      else if (name && isWriter(name)) found.push(name);
     }
     // default or namespace binding: `import fs from`, `import * as fsp from`, `import fs, { x } from`
     const binding = clause.replace(/\{[^}]*\}/, '').replace(/\*\s*as\s+/, '').replace(/,/g, ' ').trim();
-    if (binding) {
-      for (const [, name] of src.matchAll(new RegExp(`\\b${binding}\\.(?:promises\\.)?(\\w+)\\s*\\(`, 'g'))) {
-        if (isWriter(name)) found.push(name);
+    if (binding) bindings.push(binding);
+  }
+  for (const b of bindings) {
+    for (const [, name] of src.matchAll(new RegExp(`\\b${b}\\.(?:promises\\.)?(\\w+)\\s*\\(`, 'g'))) {
+      if (isWriter(name)) found.push(name);
+    }
+    // `const { writeFileSync } = fs`
+    for (const [, names] of src.matchAll(new RegExp(`\\{([^}]*)\\}\\s*=\\s*${b}\\b`, 'g'))) {
+      for (const n of names.split(',')) {
+        const name = n.trim().split(/\s*:\s*/)[0];
+        if (name && isWriter(name)) found.push(name);
       }
     }
   }
   return found;
 }
 
-function files(rel: string): string[] {
-  const abs = path.join(frontendRoot, rel);
-  if (!fs.existsSync(abs)) return [];
-  if (fs.statSync(abs).isFile()) return [abs];
-  return fs.readdirSync(abs, { recursive: true, encoding: 'utf8' })
-    .filter((f) => /\.(ts|tsx|js|mjs)$/.test(f) && !f.split(path.sep).includes('node_modules'))
-    .map((f) => path.join(abs, f));
+function sources(dir = frontendRoot): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) return SKIP.has(e.name) ? [] : sources(abs);
+    return /\.(ts|tsx|js|mjs|cjs)$/.test(e.name) ? [abs] : [];
+  });
 }
 
 test('no shipped code writes to the filesystem (read-only on Vercel)', () => {
-  const scanned = SCAN.flatMap(files);
-  assert.ok(scanned.length > 50, `scanned only ${scanned.length} files`);
+  const scanned = sources();
+  assert.ok(scanned.some((f) => f.endsWith('sentry.server.config.ts')) && scanned.length > 100, `scanned only ${scanned.length} files`);
   const writers = scanned
     .map((f) => [path.relative(frontendRoot, f), fsWrites(fs.readFileSync(f, 'utf8'))] as const)
     .filter(([, w]) => w.length);
@@ -64,4 +75,9 @@ test('the scan catches the #148 write and its cousins, and lets reads through', 
   assert.deepEqual(fsWrites(`import fs, { readFileSync } from "node:fs";\nfs.appendFileSync(p, x);`), ['appendFileSync']);
   assert.deepEqual(fsWrites(`import { readFile } from "node:fs/promises";\nimport fs from "node:fs";\nfs.readdirSync(d);`), []);
   assert.deepEqual(fsWrites(`// fs.writeFileSync( in a comment, with no fs import`), []);
+  assert.deepEqual(fsWrites(`import { promises as fsp } from "node:fs";\nawait fsp.writeFile(p, x);`), ['writeFile']);
+  assert.deepEqual(fsWrites(`import { promises } from "fs";\nawait promises.rm(p);`), ['rm']);
+  assert.deepEqual(fsWrites(`import fs from "node:fs";\nconst { writeFileSync: w, readFileSync } = fs;`), ['writeFileSync']);
+  assert.equal(fsWrites(`const fs = require("fs");`).length, 1);
+  assert.equal(fsWrites(`const fs = await import("node:fs");`).length, 1);
 });

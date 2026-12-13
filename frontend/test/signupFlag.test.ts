@@ -175,6 +175,9 @@ test('the flag is fetched with plain fetch, from under Next.js\'s wrapper (Sentr
     signupEnabled(ENV, 300 + SIGNUP_FLAG_TTL_MS); // the background refresh does too
     await settle();
     assert.equal(plain.calls.length, 2);
+    googleEnabled(ENV, 300 + 2 * SIGNUP_FLAG_TTL_MS); // and googleEnabled's
+    await settle();
+    assert.equal(plain.calls.length, 3);
   } finally {
     globalThis.fetch = real;
   }
