@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge, formatBytes, timeAgo } from "@components/platform/widgets";
+import { timerResultBadge } from "@lib/platform/timerStatus";
 import { useAdmin } from "../AdminOverviewClient";
 
 /** Droplet status from `GET /v1/admin/host`: host gauges, cron / one-off job runs
@@ -386,23 +387,29 @@ export default function OpsClient() {
       <Card title="Timers">
         <ProbeError error={timers.error} />
         <Table head={["Timer", "Last result", "Last run", "Next run"]}>
-          {(timers.rows ?? []).map((t) => (
-            <tr key={t.unit} className="border-t border-border">
-              <td className="px-3 py-1.5 font-mono text-xs">{t.unit.replace(/\.timer$/, "")}</td>
-              <td className="px-3 py-1.5">
-                <StatusBadge status={t.result === "success" ? "ok" : t.result ? "failed" : "unknown"} />
-                {t.result && t.result !== "success" ? (
-                  <span className="ml-1 font-mono text-xs text-muted-foreground">
-                    {t.result} (exit {t.exit_status})
-                  </span>
-                ) : null}
-              </td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-xs" title={t.last ?? ""}>
-                {timeAgo(t.last)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-xs">{t.next ? new Date(t.next).toLocaleString() : "–"}</td>
-            </tr>
-          ))}
+          {(timers.rows ?? []).map((t) => {
+            const badge = timerResultBadge(t.result);
+            return (
+              <tr key={t.unit} className="border-t border-border">
+                <td className="px-3 py-1.5 font-mono text-xs">{t.unit.replace(/\.timer$/, "")}</td>
+                <td className="px-3 py-1.5">
+                  <StatusBadge status={badge} />
+                  {badge === "failed" ? (
+                    <span className="ml-1 font-mono text-xs text-muted-foreground">
+                      {t.result} (exit {t.exit_status})
+                    </span>
+                  ) : badge === "skipped" ? (
+                    // visible, not only a tooltip: no hover on a phone
+                    <span className="ml-1 text-xs text-muted-foreground">by ExecCondition, not a failure</span>
+                  ) : null}
+                </td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-xs" title={t.last ?? ""}>
+                  {timeAgo(t.last)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-xs">{t.next ? new Date(t.next).toLocaleString() : "–"}</td>
+              </tr>
+            );
+          })}
         </Table>
       </Card>
 
