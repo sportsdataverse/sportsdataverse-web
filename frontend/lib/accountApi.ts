@@ -22,6 +22,20 @@ export const SIGNUP_FLAG_TTL_MS = 60_000;
 // answered at least once (an instance that never heard back is unknown, not off).
 const flag = globalThis as { __sdvSignup?: { on: boolean; known: boolean; google?: boolean; at: number } };
 
+/**
+ * Plain fetch, from under Next's wrapper (Next keeps the original on
+ * `fetch._nextOriginalFetch` for callers like this one). The status call only
+ * refreshes the flag above, which has its own one-minute TTL, so it must not
+ * touch the page being rendered. Through Next's fetch, the `no-store` refresh
+ * that signupEnabled() starts from SiteFooter while a static page such as
+ * /blog/[slug] renders at runtime throws "Page changed from static to dynamic"
+ * (Sentry SPORTSDATAVERSE-WEB-3); a cached fetch instead would set every such
+ * page's revalidate to its own.
+ */
+export function untrackedFetch(f: typeof fetch = globalThis.fetch): typeof fetch {
+  return (f as typeof fetch & { _nextOriginalFetch?: typeof fetch })._nextOriginalFetch ?? f;
+}
+
 /** No answer: keep the last one. 408/429 and 5xx are the API (or a proxy) not answering. */
 class NoAnswer extends Error {}
 
@@ -49,7 +63,7 @@ function statusHeaders(env: Env, url: URL): Record<string, string> | undefined {
  * skips the call. Stores the result for `signupEnabled()`; instrumentation.ts
  * awaits this once per server instance, before the first request.
  */
-export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<boolean> {
+export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeof fetch = untrackedFetch(), now = Date.now()): Promise<boolean> {
   let next: { on: boolean; known: boolean; google?: boolean };
   if (env.SDV_SIGNUP_ENABLED === "0") {
     next = { on: false, known: true };
@@ -91,7 +105,7 @@ export async function refreshSignupFlag(env: Env = process.env, fetchImpl: typeo
  * finishes its refresh on its next request). Statically built pages keep the
  * value they were built with until the next deploy or revalidation.
  */
-export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
+export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = untrackedFetch()): boolean {
   if (env.SDV_SIGNUP_ENABLED === "0") return false;
   const last = flag.__sdvSignup;
   if (!last || now - last.at >= SIGNUP_FLAG_TTL_MS) {
@@ -108,7 +122,7 @@ export function signupEnabled(env: Env = process.env, now = Date.now(), fetchImp
  * `SDV_API_GOOGLE_CLIENT_ID` is set). Without that, sdv-db answers every Google
  * sign-in 503, so the button would only ever fail.
  */
-export function googleEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = fetch): boolean {
+export function googleEnabled(env: Env = process.env, now = Date.now(), fetchImpl: typeof fetch = untrackedFetch()): boolean {
   return signupEnabled(env, now, fetchImpl) && flag.__sdvSignup?.google === true;
 }
 
