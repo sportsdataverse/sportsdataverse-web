@@ -8,7 +8,7 @@ test('a run its ExecCondition skipped reads as skipped, not failed', () => {
 
 test('success is ok, any other result failed, and none unknown', () => {
   assert.equal(timerResultBadge('success'), 'ok');
-  for (const r of ['exit-code', 'timeout', 'signal', 'core-dump', 'start-limit-hit']) {
+  for (const r of ['exit-code', 'timeout', 'signal', 'core-dump', 'watchdog', 'oom-kill', 'resources', 'protocol', 'start-limit-hit']) {
     assert.equal(timerResultBadge(r), 'failed', r);
   }
   for (const r of [null, undefined, '']) assert.equal(timerResultBadge(r), 'unknown');
