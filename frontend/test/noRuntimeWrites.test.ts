@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 // Vercel's filesystem is read-only at request time. The home page of #148 wrote
@@ -54,20 +55,22 @@ export function fsWrites(src: string): string[] {
     for (const [, names] of src.matchAll(new RegExp(`\\{([^}]*)\\}\\s*=\\s*${b}\\b`, 'g'))) {
       for (const n of names.split(',')) {
         const [name, alias] = n.trim().split(/\s*:\s*/);
-        if (name === 'promises' && alias && !bindings.includes(alias)) bindings.push(alias);
-        else if (name && isWriter(name)) found.push(name);
+        if (name === 'promises') {
+          const b2 = alias ?? name; // `{ promises }` or `{ promises: fsp }`
+          if (!bindings.includes(b2)) bindings.push(b2);
+        } else if (name && isWriter(name)) found.push(name);
       }
     }
   }
   return found;
 }
 
-function sources(dir = frontendRoot): string[] {
+function sources(dir = frontendRoot, root = dir): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const abs = path.join(dir, e.name);
     if (e.isDirectory()) {
-      const skip = SKIP_ANYWHERE.has(e.name) || (dir === frontendRoot && SKIP_TOP.has(e.name));
-      return skip ? [] : sources(abs);
+      const skip = SKIP_ANYWHERE.has(e.name) || (dir === root && SKIP_TOP.has(e.name));
+      return skip ? [] : sources(abs, root);
     }
     return /\.(ts|tsx|js|mjs|cjs)$/.test(e.name) ? [abs] : [];
   });
@@ -101,7 +104,23 @@ test('the scan catches the #148 write and its cousins, and lets reads through', 
   assert.deepEqual(fsWrites(`import fs from "node:fs";\nconst fh = await fs.promises.open(p, "w");`), ['open']);
   assert.deepEqual(fsWrites(`import fs from "node:fs";\nconst fsp = fs.promises;\nawait fsp.writeFile(p, x);`), ['writeFile']);
   assert.deepEqual(fsWrites(`import fs from "node:fs";\nconst { promises: fsp } = fs;\nawait fsp.unlink(p);`), ['unlink']);
+  assert.deepEqual(fsWrites(`import fs from "node:fs";\nconst { promises } = fs;\nawait promises.writeFile(p, x);`), ['writeFile']);
   // type-only imports are erased at build and write nothing
   assert.deepEqual(fsWrites(`import type { WriteStream, writeFileSync } from "node:fs";`), []);
   assert.deepEqual(fsWrites(`import { readFileSync, type WriteStream } from "node:fs";`), []);
+});
+
+test('the walk skips build output anywhere and test/ and scripts/ only at the top', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nrw-'));
+  try {
+    for (const rel of ['a.ts', 'test/t.ts', 'scripts/s.mjs', 'public/p.js', 'node_modules/x/i.js', 'lib/.next/n.js',
+      'lib/test/kept.ts', 'app/scripts/kept.tsx', 'lib/node_modules/y/j.js', 'README.md']) {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), '');
+    }
+    const found = sources(root).map((f) => path.relative(root, f).split(path.sep).join('/')).sort();
+    assert.deepEqual(found, ['a.ts', 'app/scripts/kept.tsx', 'lib/test/kept.ts']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
