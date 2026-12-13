@@ -391,7 +391,9 @@ export default function OpsClient() {
             <tr key={t.unit} className="border-t border-border">
               <td className="px-3 py-1.5 font-mono text-xs">{t.unit.replace(/\.timer$/, "")}</td>
               <td className="px-3 py-1.5">
-                <StatusBadge status={timerResultBadge(t.result)} />
+                <span title={t.result === "exec-condition" ? "Skipped on purpose by its ExecCondition= (not a failure)" : undefined}>
+                  <StatusBadge status={timerResultBadge(t.result)} />
+                </span>
                 {timerResultBadge(t.result) === "failed" ? (
                   <span className="ml-1 font-mono text-xs text-muted-foreground">
                     {t.result} (exit {t.exit_status})
