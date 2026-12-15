@@ -9,10 +9,12 @@
  * 96×70: 8.9 KB vs 263 KB). The atlas lives in the viewer's browser, so no
  * ESPN pixels are republished — the same posture as today's hotlinked `<img>`.
  *
- * Twin of game-on-paper-app `astro/src/utils/spriteAtlas.ts` with identical
- * signatures for the leagues both know (cfb, nfl); this copy takes a `league`
- * and has no special-images map, and is a superset: the platform scatter
- * also draws college hoops, NBA and WNBA faces (P4 T3).
+ * Twin of game-on-paper-app `astro/src/utils/spriteAtlas.ts` (`packFrames`,
+ * `buildAtlas`) and of its `teamLogoSrc` / `headshotSrc`, which now live in
+ * that repo's `astro/src/utils/league.ts`, for the leagues both know (cfb,
+ * nfl); this copy takes a `league` and has no special-images map, and is a
+ * superset: the platform scatter also draws college hoops, NBA and WNBA
+ * faces (P4 T3).
  * Only `buildAtlas` touches the DOM, so the module imports under `node --test`.
  */
 
