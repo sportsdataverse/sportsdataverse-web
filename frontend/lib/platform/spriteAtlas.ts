@@ -38,7 +38,9 @@ const ESPN = "https://a.espncdn.com";
  * (`nfl/500-dark/8.png` is a 404; `nfl/500-dark/det.png` exists). ESPN team
  * id → logo abbreviation, copied from game-on-paper-app
  * `astro/src/utils/league.ts` (`NFL_LOGO_ABBR`, PR #249), where all 32 were
- * verified against `500-dark` on 2026-09-14.
+ * verified against `500-dark` on 2026-09-14, and against `500` (light) on
+ * 2026-12-13, when the numeric light files turned out stale (PR #846:
+ * `nfl/500/10.png` is the Titans' pre-2026 logo, `nfl/500/ten.png` current).
  */
 export const NFL_LOGO_ABBR: Record<string, string> = {
   "1": "atl", "2": "buf", "3": "chi", "4": "cin", "5": "cle", "6": "dal", "7": "den", "8": "det",
@@ -74,14 +76,16 @@ const combiner = (path: string, w: number, h: number) => `${ESPN}/combiner/i?img
 
 /**
  * ESPN logo URL for a team, light or dark, sized through the combiner when
- * `size` is given. Dark NFL logos go through the abbreviation path; an NFL id
- * missing from the map falls back to the light logo rather than a 404.
+ * `size` is given. NFL logos go through the abbreviation path in both modes
+ * (ESPN has no numeric dark files and stopped refreshing the numeric light
+ * ones); an NFL id missing from the map falls back to the numeric light logo
+ * rather than a 404. College logos stay numeric.
  */
 export function teamLogoSrc(league: LogoLeague, teamId: string | number, dark: boolean, size?: number): string {
   const id = String(teamId);
   const dir = league === "nfl" ? "nfl" : "ncaa";
-  const darkName = league === "nfl" ? NFL_LOGO_ABBR[id] : id;
-  const path = dark && darkName ? `/i/teamlogos/${dir}/500-dark/${darkName}.png` : `/i/teamlogos/${dir}/500/${id}.png`;
+  const name = league === "nfl" ? NFL_LOGO_ABBR[id] : id;
+  const path = name ? `/i/teamlogos/${dir}/${dark ? "500-dark" : "500"}/${name}.png` : `/i/teamlogos/${dir}/500/${id}.png`;
   return size ? combiner(path, size, size) : ESPN + path;
 }
 
