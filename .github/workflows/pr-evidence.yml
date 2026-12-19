@@ -92,7 +92,9 @@ jobs:
           line="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Evidence routes:[[:space:]]*//Ip' | head -1 | tr -d '`\r')"
           # keep only path-shaped tokens (at most 4), so nothing else reaches a command line
           routes="$(printf '%s\n' "${line:-$DEFAULT_ROUTES}" | tr ' ,' '\n\n' | grep -E '^/[A-Za-z0-9/_.-]*$' | head -4 | tr '\n' ' ' || true)"
-          echo "routes=${routes:-$DEFAULT_ROUTES}" >> "$GITHUB_OUTPUT"
+          # A custom evidence list still exercises both budgeted entry points.
+          routes="$(printf '%s\n' $DEFAULT_ROUTES $routes | awk '!seen[$0]++' | paste -sd' ' -)"
+          echo "routes=$routes" >> "$GITHUB_OUTPUT"
           echo "routes: ${routes:-$DEFAULT_ROUTES}"
           # optional scripted flows: only committed files under scripts/walkthroughs/ (at most 4)
           sline="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Walkthrough steps:[[:space:]]*//Ip' | head -1 | tr -d '`\r')"
@@ -279,7 +281,7 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$body" --jq .html_url
           fi
 
-      - name: Fail when the comparison or a walkthrough did not complete
+      - name: Enforce complete evidence and the mobile LCP budget
         if: steps.compare.outputs.exit != '0' || steps.walkthrough.outputs.exit != '0'
         run: |
           echo "lighthouse-compare exited '${{ steps.compare.outputs.exit }}', walkthrough exited '${{ steps.walkthrough.outputs.exit }}'; the posted comment lists what failed."

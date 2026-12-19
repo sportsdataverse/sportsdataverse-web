@@ -26,7 +26,7 @@ import { spawn, execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aggregate, fmt, verdicts, withRange } from './lighthouse-verdicts.mjs';
+import { aggregate, fmt, mobileLcpFailures, verdicts, withRange } from './lighthouse-verdicts.mjs';
 
 const { values: opt, positionals: routes } = parseArgs({
   allowPositionals: true,
@@ -198,6 +198,10 @@ function markdown(summary) {
     const noindexSides = sides.filter((t) => summary.pages[t][route]?.noindex);
     row(noindexSides.length ? 'SEO¹' : 'SEO', (p, t) => fmt('seo', byPreset[p][t].seo.median));
     row('FCP / LCP', (p, t) => `${fmt('fcp', byPreset[p][t].fcp.median)} / ${fmt('lcp', byPreset[p][t].lcp.median)}`);
+    if (PRESETS.includes('mobile') && ['/', '/packages'].includes(route)) {
+      row('Slowest mobile LCP', (p, t) => p === 'mobile' && byPreset[p][t].lcp.max != null
+        ? `${byPreset[p][t].lcp.max.toFixed(1)} ms` : '-');
+    }
     row('TBT', (p, t) => cell(p, t, 'tbt'));
     row('CLS', (p, t) => cell(p, t, 'cls'));
     row('Speed Index', (p, t) => fmt('si', byPreset[p][t].si.median));
@@ -288,6 +292,7 @@ const summary = {
 };
 for (const [route, byPreset] of Object.entries(raw)) {
   for (const [preset, bySide] of Object.entries(byPreset)) {
+    if (preset === 'mobile') failures.push(...mobileLcpFailures(route, bySide.head ?? []));
     (summary.results[route] ??= {})[preset] = { base: aggregate(bySide.base ?? []), head: aggregate(bySide.head ?? []) };
   }
 }

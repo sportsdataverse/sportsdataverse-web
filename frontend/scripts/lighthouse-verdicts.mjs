@@ -11,6 +11,19 @@ export const median = (xs) => {
 
 export const KEYS = ['performance', 'accessibility', 'bestPractices', 'seo', 'fcp', 'lcp', 'tbt', 'cls', 'si', 'ttfb', 'htmlKb', 'jsKb', 'dom'];
 
+/** Absolute budget, independent of the relative base-vs-head noise filter. */
+export function mobileLcpFailures(route, samples) {
+  if (!["/", "/packages"].includes(route)) return [];
+  return samples.flatMap((sample, i) => {
+    if (sample?.error) return []; // the completeness check reports failed runs
+    const ms = sample?.lcp;
+    const valid = Number.isFinite(ms) && ms > 0;
+    if (valid && ms < 2500) return [];
+    const value = valid ? ms.toFixed(1) + " ms" : "missing";
+    return [`${route} mobile head run ${i + 1} LCP ${value}, required < 2500 ms`];
+  });
+}
+
 export function aggregate(runs = []) {
   const ok = runs.filter((r) => r && !r.error);
   const agg = { runs: ok.length, errors: runs.filter((r) => r?.error).map((r) => r.error) };
