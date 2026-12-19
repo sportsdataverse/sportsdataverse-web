@@ -43,9 +43,11 @@ The table below records the baseline. The branch now includes the following work
   posts and snippets only. The build comparison covered text and links on 37 pages.
 - The home hero and recent posts render on the server. Public phone layouts
   use system body fonts. Platform pages retain Inter and provide tooltips and
-  toasts. AccountKeys mounts its own toast renderer for clipboard failures. Only the wordmark and public headline subsets are
-  preloaded. Run scripts/brand_fonts.py with fonttools[woff] to regenerate them.
+  toasts. AccountKeys mounts its own toast renderer for clipboard failures.
+  Only the wordmark and public headline subsets are preloaded. Run scripts/brand_fonts.py with fonttools[woff] to regenerate them.
   Browser monitoring starts after a frame or on the first error, whichever comes first.
+  The directory sends rendered package cards and search text. Only filtering
+  needs client state. Recheck document size as the directory grows.
   Compare mobile LCP and layout shift on / and /packages in the PR evidence.
 
 ## Decision

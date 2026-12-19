@@ -1,8 +1,8 @@
-import Image from "next/image";
+import StaticPicture from "@components/StaticPicture";
 import Link from "next/link";
 import { Github, FileText, Database, FileDown, CircleCheck, CircleDot, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Card } from "@components/ui/card";
-import { Button } from "@components/ui/button";
+import { buttonVariants } from "@components/ui/buttonVariants";
 import StatusChip, { STATE_TONE } from "@components/site/StatusChip";
 import { cheatsheetHref } from "@lib/cheatsheets";
 import { stateLabel, worstPipeline, type PipelineLink, type ProducerState } from "@lib/ecosystemStatus";
@@ -55,6 +55,8 @@ const STATE_ICON: Record<ProducerState, { Icon: LucideIcon; ink: string }> = {
   unknown: { Icon: CircleHelp, ink: "text-status-cancelled-ink dark:text-status-cancelled" },
 };
 
+const cardIcon = buttonVariants({ variant: "ghost", size: "icon" });
+
 const rowIcon =
   "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
@@ -69,7 +71,7 @@ function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeli
   return (
     <div className="flex items-start gap-3 rounded-md border border-border bg-card p-3 sm:hidden">
       {pkg.logoHref ? (
-        <Image src={pkg.logoHref} alt="" width={40} height={46} className="size-10 shrink-0 object-contain" />
+        <StaticPicture src={pkg.logoHref} alt="" width={40} height={46} className="size-10 shrink-0 object-contain" />
       ) : (
         <span aria-hidden className="size-10 shrink-0" />
       )}
@@ -79,14 +81,14 @@ function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeli
             {pkg.repoType == "R" ? `{${pkg.title}}` : pkg.title}
           </h3>
           {pkg.docsHref ? (
-            <Link href={pkg.docsHref} aria-label={`${pkg.title} documentation`} className={rowIcon}>
+            <a href={pkg.docsHref} aria-label={`${pkg.title} documentation`} className={rowIcon}>
               <FileText className="size-4" />
-            </Link>
+            </a>
           ) : null}
           {pkg.sourceHref ? (
-            <Link href={pkg.sourceHref} aria-label={`${pkg.title} source code`} className={rowIcon}>
+            <a href={pkg.sourceHref} aria-label={`${pkg.title} source code`} className={rowIcon}>
               <Github className="size-4" />
-            </Link>
+            </a>
           ) : null}
           {worst ? (
             <Link
@@ -115,6 +117,9 @@ function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeline
   const cheatsheet = cheatsheetHref(pkg.title, pkg.repoType);
   const cran = cranHref(pkg);
   const doi = cranDoi(pkg);
+  const logo = pkg.logoHref ? (
+    <StaticPicture src={pkg.logoHref} alt={pkg.title} width={120} height={139} className="h-auto w-auto" />
+  ) : null;
   return (
     <Card className="group relative hidden h-full overflow-hidden border-transparent bg-card/90 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl sm:block">
       {/* SDV-blue accent bar */}
@@ -123,30 +128,11 @@ function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeline
         <h3 className="font-barlow text-2xl font-semibold leading-snug tracking-tight">
           {pkg.repoType == "R" ? `{${pkg.title}}` : pkg.title}
         </h3>
-        {pkg.logoHref ? (
-          pkg.docsHref ? (
-            <Link
-              href={pkg.docsHref}
-              className="transition-transform duration-300 group-hover:scale-105"
-            >
-              <Image
-                src={pkg.logoHref}
-                alt={pkg.title}
-                width={120}
-                height={139}
-                className="h-auto w-auto"
-              />
-            </Link>
-          ) : (
-            <Image
-              src={pkg.logoHref}
-              alt={pkg.title}
-              width={120}
-              height={139}
-              className="h-auto w-auto"
-            />
-          )
-        ) : null}
+        {logo && pkg.docsHref ? (
+          <a href={pkg.docsHref} className="transition-transform duration-300 group-hover:scale-105">
+            {logo}
+          </a>
+        ) : logo}
         {pkg.repoType || cran ? (
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {pkg.repoType ? (
@@ -175,42 +161,24 @@ function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeline
         ) : null}
         <div className="mt-auto flex items-center justify-center gap-1 pt-2">
           {pkg.sourceHref ? (
-            <Button asChild variant="ghost" size="icon" aria-label="Source code">
-              <Link href={pkg.sourceHref}>
-                <Github className="h-5 w-5" />
-              </Link>
-            </Button>
+            <a href={pkg.sourceHref} className={cardIcon} aria-label="Source code">
+              <Github className="h-5 w-5" />
+            </a>
           ) : null}
           {pkg.docsHref ? (
-            <Button asChild variant="ghost" size="icon" aria-label="Documentation">
-              <Link href={pkg.docsHref}>
-                <FileText className="h-5 w-5" />
-              </Link>
-            </Button>
+            <a href={pkg.docsHref} className={cardIcon} aria-label="Documentation">
+              <FileText className="h-5 w-5" />
+            </a>
           ) : null}
           {pkg.dataRepoHref ? (
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Data repository"
-            >
-              <Link href={pkg.dataRepoHref}>
-                <Database className="h-5 w-5" />
-              </Link>
-            </Button>
+            <a href={pkg.dataRepoHref} className={cardIcon} aria-label="Data repository">
+              <Database className="h-5 w-5" />
+            </a>
           ) : null}
           {cheatsheet ? (
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Cheat sheet (PDF)"
-            >
-              <a href={cheatsheet} download>
-                <FileDown className="h-5 w-5" />
-              </a>
-            </Button>
+            <a href={cheatsheet} download className={cardIcon} aria-label="Cheat sheet (PDF)">
+              <FileDown className="h-5 w-5" />
+            </a>
           ) : null}
         </div>
       </div>

@@ -31,15 +31,11 @@ export default async function Ticker() {
       <div
         aria-hidden="true"
         style={{ animationDuration: duration }}
-        className="flex w-max animate-ticker gap-0 whitespace-nowrap py-1.5 motion-reduce:animate-none"
+        className="flex w-max animate-ticker gap-0 whitespace-nowrap py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground motion-reduce:animate-none"
       >
         {strip.map((item, i) => (
-          <span
-            key={i}
-            className="flex items-center font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"
-          >
-            <span className="px-5">{item}</span>
-            <span className="text-score">▪</span>
+          <span key={i} className="flex items-center pl-5 after:ml-5 after:text-score after:content-['▪']">
+            {item}
           </span>
         ))}
       </div>

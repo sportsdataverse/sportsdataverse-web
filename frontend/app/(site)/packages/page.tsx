@@ -4,9 +4,14 @@ import { connectToDatabase } from "@lib/mongodb";
 import pageMeta from "@content/meta";
 import PageHeader from "@components/site/PageHeader";
 import { loadDirectory } from "@lib/packageDirectory";
-import { packageOrder } from "@lib/packageOrder";
-import { loadEcosystemSummary, pipelinesByPackage } from "@lib/ecosystemStatus";
-import PackagesClient from "./PackagesClient";
+import { isFlagship, packageOrder } from "@lib/packageOrder";
+import { loadEcosystemSummary, pipelinesByPackage, pipelinesForPackage } from "@lib/ecosystemStatus";
+import { Search } from "lucide-react";
+import { Input } from "@components/ui/input";
+import PackageCard from "@components/PackageCard";
+import StaticPicture from "@components/StaticPicture";
+import sdvBlue from "@public/images/sdv-blue-banner.png";
+import PackagesClient, { type DirectorySection } from "./PackagesClient";
 
 export const metadata: Metadata = {
   title: pageMeta.packages.title,
@@ -38,7 +43,7 @@ export default function PackagesPage() {
 
 async function Directory() {
   // The public status snapshot (fetch-cached for an hour; null → no badges),
-  // read once here and handed down as a plain map — never per card, never from the client.
+  // read once for all cards.
   const summary = loadEcosystemSummary();
   const pkgs = await loadDirectory(connectToDatabase);
   if (pkgs === null) {
@@ -51,26 +56,45 @@ async function Directory() {
     );
   }
 
-  const pyPackages = pkgs
-    .filter((pkg) => pkg.repoType === "Python")
-    .sort(packageOrder);
-  const rPackages = pkgs
-    .filter((pkg) => pkg.repoType === "R" && pkg.title !== "sportsdataverse")
-    .sort(packageOrder);
-  const rversePackages = pkgs.filter(
-    (pkg) => pkg.repoType === "R" && pkg.title === "sportsdataverse"
-  );
-  const jsPackages = pkgs
-    .filter((pkg) => pkg.repoType === "Node.js")
-    .sort(packageOrder);
+  const pipelines = pipelinesByPackage(await summary);
+  const sections: DirectorySection[] = [
+    { title: "Python", note: "pip / conda" },
+    { title: "R", note: "CRAN / r-universe" },
+    { title: "Node.js", note: "npm" },
+  ].map(({ title, note }) => ({
+    title,
+    note,
+    items: pkgs
+      .filter((pkg) => pkg.repoType === title)
+      .sort(packageOrder)
+      .map((pkg) => ({
+        flagship: isFlagship(pkg),
+        search: `${pkg.title} ${pkg.sports} ${pkg.content}`.toLowerCase(),
+        card: <PackageCard key={pkg._id} pkg={pkg} pipelines={pipelinesForPackage(pipelines, pkg)} />,
+      })),
+  }));
 
   return (
     <PackagesClient
-      rPackages={rPackages}
-      rversePackages={rversePackages}
-      pyPackages={pyPackages}
-      jsPackages={jsPackages}
-      pipelines={pipelinesByPackage(await summary)}
+      sections={sections}
+      search={
+        <>
+          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, sport, or description…"
+            className="pl-8"
+            aria-label="Search packages"
+          />
+        </>
+      }
+      banner={
+        <StaticPicture
+          src={sdvBlue}
+          alt="SportsDataverse banner"
+          className="hidden h-10 w-auto rounded md:block"
+          quality={75}
+        />
+      }
     />
   );
 }

@@ -4,7 +4,10 @@ import { usePathname } from "next/navigation";
 import { SessionProvider } from "next-auth/react";
 import { ThemeProvider } from "next-themes";
 import PlausibleProvider from "next-plausible";
-import NextTopLoader from "nextjs-toploader";
+import dynamic from "next/dynamic";
+
+// The progress bar tracks client navigations. It has no role on the first render.
+const NextTopLoader = dynamic(() => import("nextjs-toploader"), { ssr: false });
 
 // Pages an emailed link opens with ?token= in the address: the analytics
 // script must not load there and report the URL before the page drops it.
