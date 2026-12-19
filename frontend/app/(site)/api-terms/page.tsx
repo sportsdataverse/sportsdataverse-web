@@ -19,7 +19,7 @@ export function generateMetadata(): Metadata {
 export default function ApiTermsPage() {
   // Draft until counsel signs off: preview flag only.
   if (!signupEnabled()) notFound();
-  const raw = new MDXContent("static_pages").getRawSource("api-terms", true);
+  const raw = new MDXContent("static_pages").getRawSource("api-terms");
   if (!raw) notFound();
   return (
     <StaticProse title={raw.meta.title} description={raw.meta.excerpt}>

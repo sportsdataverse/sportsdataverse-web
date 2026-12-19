@@ -1,44 +1,32 @@
-import path from "path";
-import { readFileSync, readdirSync } from "fs";
-import matter from "gray-matter";
-import { serialize } from "next-mdx-remote/serialize";
-import rehypeSlug from "rehype-slug";
-import rehypeAutolinkHeadings from "rehype-autolink-headings";
+import { mdxSlugs, readMdx, type MdxFolder } from "./mdxFiles.ts";
 import readTime from "reading-time";
-import rehypePrettyCode from "rehype-pretty-code";
 import { FrontMatter } from "./types";
 import { getTableOfContents } from "./toc";
 
 // Cache the parsed, date-sorted post list per content folder so repeated
 // getAllPosts()/getAdjacentPosts() calls during a build don't re-read every MDX
 // file (O(N) per call -> O(N^2) across all posts). Production-only: in dev,
-// getStaticProps re-runs per request and we want post edits to show without a
+// pages re-render per request and we want post edits to show without a
 // server restart, so caching is skipped there.
-const _allPostsCache = new Map<string, FrontMatter[]>();
+const _allPostsCache = new Map<MdxFolder, FrontMatter[]>();
 
 export default class MDXContent {
-  private POST_PATH: string;
-  constructor(folderName: string) {
-    this.POST_PATH = path.join(process.cwd(), folderName);
+  private readonly folder: MdxFolder;
+
+  constructor(folder: MdxFolder) {
+    this.folder = folder;
   }
 
   getSlugs() {
-    return readdirSync(this.POST_PATH)
-      .filter((fileName) => fileName.endsWith(".mdx"))
-      .map((fileName) => fileName.replace(/\.mdx$/, ""));
+    return mdxSlugs(this.folder);
   }
 
-  getFrontMatter(slug: string): FrontMatter | null {
-    const postPath = path.join(this.POST_PATH, `${slug}.mdx`);
-    const source = readFileSync(postPath);
-    const { content, data } = matter(source);
-    const readingTime = readTime(content);
-
+  private read(slug: string) {
+    const { content, data } = readMdx(this.folder, slug);
     if (!data.published) return null;
-
-    return {
+    const meta: FrontMatter = {
       slug,
-      readingTime,
+      readingTime: readTime(content),
       excerpt: data.excerpt ?? "",
       title: data.title ?? slug,
       date: (data.date ?? new Date()).toString(),
@@ -46,62 +34,22 @@ export default class MDXContent {
       keywords: data.keywords ?? "",
       image: data.image ?? "https://raw.githubusercontent.com/saiemgilani/saiem-blog/main/public/logo/cover.png",
     };
+    return { content, meta };
   }
 
-  async getPostFromSlug(slug: string, force: boolean = false) {
-    const postPath = path.join(this.POST_PATH, `${slug}.mdx`);
-    const source = readFileSync(postPath);
-    const { content, data } = matter(source);
-    if (!data.published && !force) return { post: null };
-
-    const frontMatter = this.getFrontMatter(slug);
-
-    // rehype-pretty-code 0.14 (shiki 1.x): the onVisit* callbacks were removed;
-    // line/word highlighting is now emitted as data-* attributes and styled via CSS.
-    const prettyCodeOptions = {
-      theme: "one-dark-pro",
-      keepBackground: false,
-    };
-    const mdxSource = await serialize(content, {
-      mdxOptions: {
-        rehypePlugins: [
-          rehypeSlug,
-          [rehypeAutolinkHeadings, { behaviour: "wrap" }],
-          [rehypePrettyCode, prettyCodeOptions],
-        ],
-      },
-    });
-    return {
-      post: {
-        source: mdxSource,
-        tableOfContents: getTableOfContents(content),
-        meta: frontMatter,
-      },
-    };
+  getFrontMatter(slug: string): FrontMatter | null {
+    return this.read(slug)?.meta ?? null;
   }
 
-  /**
-   * Raw (unserialized) MDX for the App Router path: `next-mdx-remote/rsc`
-   * compiles the source itself, so this returns the body + frontmatter + TOC
-   * without going through `serialize`.
-   */
-  getRawSource(slug: string, force: boolean = false) {
-    const postPath = path.join(this.POST_PATH, `${slug}.mdx`);
-    const source = readFileSync(postPath);
-    const { content, data } = matter(source);
-    if (!data.published && !force) return null;
-    const meta = this.getFrontMatter(slug);
-    if (!meta) return null;
-    return {
-      content,
-      meta,
-      tableOfContents: getTableOfContents(content),
-    };
+  getRawSource(slug: string) {
+    const post = this.read(slug);
+    if (!post) return null;
+    return { ...post, tableOfContents: getTableOfContents(post.content) };
   }
 
-  getAllPosts(length?: number | undefined) {
+  getAllPosts(length?: number) {
     const isProd = process.env.NODE_ENV === "production";
-    const cached = isProd ? _allPostsCache.get(this.POST_PATH) : undefined;
+    const cached = isProd ? _allPostsCache.get(this.folder) : undefined;
     const allPosts =
       cached ??
       this.getSlugs()
@@ -114,7 +62,7 @@ export default class MDXContent {
           return 0;
         });
 
-    if (isProd && !cached) _allPostsCache.set(this.POST_PATH, allPosts);
+    if (isProd && !cached) _allPostsCache.set(this.folder, allPosts);
 
     return length === undefined ? allPosts : allPosts.slice(0, length);
   }

@@ -22,7 +22,6 @@ export default function PrivacyPage() {
   const raw = new MDXContent("static_pages").getRawSource(
     // The draft (accounts, API, payments) shows only behind the preview flag until counsel signs off.
     signupEnabled() ? "privacy-policy-draft" : "privacy-policy",
-    true,
   );
   if (!raw) notFound();
   return (
