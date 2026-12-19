@@ -1,7 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { lazy, useMemo, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
+import type { PipelineLink } from "@lib/ecosystemStatus";
+import type { PublicPackage } from "@lib/packageVisibility";
+
+// The route's Suspense boundary streams the header first. Keep the images
+// and status icons in the directory chunk while still rendering cards on the server.
+const PackageCard = lazy(() => import("@components/PackageCard"));
 
 export interface DirectorySection {
   title: string;
@@ -9,14 +15,21 @@ export interface DirectorySection {
   items: {
     search: string;
     flagship: boolean;
-    card: ReactNode;
+    pkg: PublicPackage;
+    pipelines?: PipelineLink[];
   }[];
 }
 
 function Section({ section, query }: { section: DirectorySection; query: string }) {
   const { title, note, items } = section;
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = items.filter((item) => terms.every((term) => item.search.includes(term)));
+  // Keep the same element for each matching card as the visitor types.
+  const cards = useMemo(() => items.map(({ pkg, pipelines, search, flagship }) => ({
+    search,
+    flagship,
+    card: <PackageCard key={pkg._id} pkg={pkg} pipelines={pipelines} />,
+  })), [items]);
+  const shown = cards.filter((item) => terms.every((term) => item.search.includes(term)));
   const total = shown.length;
   const flagship = shown.filter((item) => item.flagship);
   const rest = shown.filter((item) => !item.flagship);
@@ -52,8 +65,7 @@ function Section({ section, query }: { section: DirectorySection; query: string 
   );
 }
 
-/** Keep filtering local. The server supplies the searchable text and the
- * already rendered cards so typing doesn't rerender images or pipeline links. */
+/** Keep filtering local. The server supplies ordered sections and search text. */
 export default function PackagesClient({
   sections,
   search,

@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
 import { Github, FileText, Database, FileDown, CircleCheck, CircleDot, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -28,6 +26,7 @@ function Pipelines({ pipelines }: { pipelines: PipelineLink[] }) {
         <li key={p.repo} className="flex flex-wrap items-center justify-center gap-x-1.5 text-center">
           <span className="text-xs text-muted-foreground">{p.label}</span>
           <Link
+            prefetch={false}
             href={`/status#${p.anchor}`}
             aria-label={`${p.label} data pipeline: ${stateLabel(p.state)}`}
             className="inline-flex min-h-6 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -38,7 +37,7 @@ function Pipelines({ pipelines }: { pipelines: PipelineLink[] }) {
       ))}
       {pipelines.length > MAX_PIPELINES ? (
         <li>
-          <Link href="/status#producers" className="inline-flex min-h-6 items-center text-xs text-accent underline-offset-4 hover:underline">
+          <Link prefetch={false} href="/status#producers" className="inline-flex min-h-6 items-center text-xs text-accent underline-offset-4 hover:underline">
             +{pipelines.length - MAX_PIPELINES} more data pipelines
           </Link>
         </li>
@@ -93,6 +92,7 @@ function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeli
           ) : null}
           {worst ? (
             <Link
+              prefetch={false}
               href={`/status#${worst.anchor}`}
               aria-label={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}
               title={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}

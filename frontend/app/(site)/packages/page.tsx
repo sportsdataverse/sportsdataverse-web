@@ -8,7 +8,6 @@ import { isFlagship, packageOrder } from "@lib/packageOrder";
 import { loadEcosystemSummary, pipelinesByPackage, pipelinesForPackage } from "@lib/ecosystemStatus";
 import { Search } from "lucide-react";
 import { Input } from "@components/ui/input";
-import PackageCard from "@components/PackageCard";
 import StaticPicture from "@components/StaticPicture";
 import sdvBlue from "@public/images/sdv-blue-banner.png";
 import PackagesClient, { type DirectorySection } from "./PackagesClient";
@@ -57,8 +56,6 @@ async function Directory() {
   }
 
   const pipelines = pipelinesByPackage(await summary);
-  // PackageCard is a client boundary. Next renders it into the initial HTML
-  // but serializes just its props for subsequent filtering, not every icon.
   const sections: DirectorySection[] = [
     { title: "Python", note: "pip / conda" },
     { title: "R", note: "CRAN / r-universe" },
@@ -72,7 +69,8 @@ async function Directory() {
       .map((pkg) => ({
         flagship: isFlagship(pkg),
         search: `${pkg.title} ${pkg.sports} ${pkg.content}`.toLowerCase(),
-        card: <PackageCard key={pkg._id} pkg={pkg} pipelines={pipelinesForPackage(pipelines, pkg)} />,
+        pkg,
+        pipelines: pipelinesForPackage(pipelines, pkg),
       })),
   }));
 
