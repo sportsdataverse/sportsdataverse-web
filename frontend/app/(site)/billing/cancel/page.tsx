@@ -15,12 +15,8 @@ export default function BillingCancelPage() {
       </PageHeader>
       <div className="mt-8 space-y-4 text-base">
         <p>
-          <Link href="/pricing" className="underline">
-            Back to the plans
-          </Link>{" "}
-          when you are ready, or{" "}
           <Link href="/account" className="underline">
-            go to your account
+            Go to your account
           </Link>
           .
         </p>

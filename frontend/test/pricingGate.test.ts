@@ -49,8 +49,12 @@ test('only the gated product page reads the pack prices', () => {
   assert.deepEqual(readers, [join(SITE, 'products', '[product]', 'page.tsx'), join('lib', 'packs.ts')]);
 });
 
-test('public /pricing shows the tabs only when the flag is on', () => {
+test('members-only /pricing hides its metadata and shows the tabs only when the flag is on', () => {
   const src = read(join(SITE, 'pricing', 'page.tsx'));
+  assert.match(src, /if \(!\(await requireOrgMember\(\)\)\) return \{\};/);
+  assert.match(src, /const session = await requireOrgMember\(\);\s+if \(!session\) notFound\(\);/);
+  assert.match(src, /robots:\s*\{[^}]*index:\s*false/);
+  assert.match(read('lib/flagGate.ts'), /if \(name === "pricing" && !\(await requireOrgMember\(\)\)\) return false;/);
   assert.match(src, /const tabs = await isFlagOn\("pricing"\);/);
   assert.match(src, /\{tabs \? <PricingTabs current="\/pricing" \/> : null\}/);
   assert.equal(src.match(/<PricingTabs/g)?.length, 1);

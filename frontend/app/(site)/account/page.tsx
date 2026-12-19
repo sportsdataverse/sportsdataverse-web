@@ -81,7 +81,7 @@ export default async function AccountPage() {
           )}
         </p>
       ) : (
-        <Loaded {...got} owner={owner} />
+        <Loaded {...got} owner={owner} showPlans={!!session.isOrgMember} />
       )}
       {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
       {"problem" in got && got.problem === "suspended" ? (
@@ -108,7 +108,9 @@ function Loaded({
   keys,
   subscription,
   owner,
+  showPlans,
 }: {
+  showPlans: boolean;
   usage: Usage;
   keys: KeyMeta[];
   subscription: Subscription | null;
@@ -123,9 +125,11 @@ function Loaded({
       <section className="rounded-lg border border-border bg-card p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{tier?.label ?? u.tier} plan</h2>
-          <Link className="text-sm underline" href="/pricing">
-            See plans
-          </Link>
+          {showPlans ? (
+            <Link className="text-sm underline" href="/pricing">
+              See plans
+            </Link>
+          ) : null}
         </div>
         {line ? <p className={`mt-2 text-sm ${URGENT.has(subscription?.status ?? "") ? "text-destructive" : "text-muted-foreground"}`}>{line}</p> : null}
         {u.metered && u.quota !== null ? (
@@ -181,12 +185,14 @@ function Loaded({
         ) : (
           <>
             <p className="mt-2 text-sm text-muted-foreground">
-              You&apos;re on {tier?.label ?? u.tier}. {labelList(CHECKOUT_TIERS)} are billed monthly through Stripe.
+              You&apos;re on {tier?.label ?? u.tier}. {showPlans ? `${labelList(CHECKOUT_TIERS)} are billed monthly through Stripe.` : null}
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button asChild variant="outline">
-                <Link href="/pricing">See paid plans</Link>
-              </Button>
+              {showPlans ? (
+                <Button asChild variant="outline">
+                  <Link href="/pricing">See paid plans</Link>
+                </Button>
+              ) : null}
               {/* a lapsed plan (unpaid, paused) is free here but is fixed in billing */}
               {subscription?.billing ? (
                 <BillingButton from="/account" variant="outline">

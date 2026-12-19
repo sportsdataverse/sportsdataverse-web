@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import PageHeader from "@components/site/PageHeader";
@@ -9,14 +10,18 @@ import { CONTACT_EMAIL } from "@content/links";
 import { signupEnabled } from "@lib/accountApi";
 import { billingOwner } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
-import { platformSession } from "@lib/platform/auth";
+import { requireOrgMember } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, ENTERPRISE_TERMS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
-export const metadata: Metadata = {
-  title: "Pricing",
-  description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and Enterprise by contract. The packages and open data stay free.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  if (!(await requireOrgMember())) return {};
+  return {
+    title: "Pricing",
+    robots: { index: false },
+    description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and Enterprise by contract. The packages and open data stay free.`,
+  };
+}
 
 // reads the signup switch and the session at request time, not at build
 export const dynamic = "force-dynamic";
@@ -77,9 +82,11 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
 }
 
 export default async function PricingPage() {
+  const session = await requireOrgMember();
+  if (!session) notFound();
   const signup = signupEnabled();
-  const signedIn = signup && billingOwner(await platformSession()) !== null;
-  // off: this page is what it was before the flag, with no tabs
+  const signedIn = signup && billingOwner(session) !== null;
+  // Members can preview plans before comparison and product tabs launch.
   const tabs = await isFlagOn("pricing");
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">

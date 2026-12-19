@@ -12,6 +12,8 @@
  *   SDV_FLAG_<NAME>=on              everyone, signed in or not
  *
  * <NAME> is the flag's name upper-cased (`pricing` reads `SDV_FLAG_PRICING`).
+ * During the pricing preview, flagGate.ts also requires org membership for
+ * pricing, even when the configured audience is everyone.
  * Separate tokens with commas: `pro team` is one unknown token. Admins see every flag that is not off, so a plan-only
  * flag can still be checked before anyone buys that plan. Plans match exactly,
  * with no ranking: `pro` is off for `team` (Live), so list every plan it is for. A token

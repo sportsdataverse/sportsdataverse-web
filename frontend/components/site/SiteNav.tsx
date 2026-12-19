@@ -23,7 +23,6 @@ const LINKS = [
   { href: "/about", label: "About" },
   { href: "/stats", label: "Stats" },
   { href: "/status", label: "Status" },
-  { href: "/pricing", label: "Pricing" },
 ];
 
 /**
@@ -133,6 +132,7 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
 export default function SiteNav() {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const links = session?.isOrgMember ? [...LINKS, { href: "/pricing", label: "Pricing" }] : LINKS;
   const [menuOpen, setMenuOpen] = useState(false);
   // Back / forward changes the route without a tap inside the sheet.
   // eslint-disable-next-line react-hooks/set-state-in-effect -- closing the menu on navigation is the effect
@@ -154,7 +154,7 @@ export default function SiteNav() {
         {/* Flat links from lg: at md the six links + Learn + sign-in overran the
             bar (theme toggle pushed off-screen at 768px); tablets get the sheet. */}
         <nav className="hidden items-center lg:flex">
-          {LINKS.map((l) => {
+          {links.map((l) => {
             const active = pathname?.startsWith(l.href);
             return (
               <Link
@@ -188,7 +188,7 @@ export default function SiteNav() {
               </SheetTitle>
               {/* any tap in the list closes the sheet, including the link for the current page */}
               <nav className="mt-6 flex flex-col gap-1" onClick={() => setMenuOpen(false)}>
-                {LINKS.map((l) => (
+                {links.map((l) => (
                   <Link
                     key={l.href}
                     href={l.href}

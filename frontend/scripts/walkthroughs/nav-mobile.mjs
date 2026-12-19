@@ -1,6 +1,6 @@
 // The skip link is the first tab stop; on phones the sheet menu closes when a link is tapped,
 // including the link for the page you are already on.
-export default async (page, base) => {
+const steps = async (page, base) => {
   await page.goto(base + '/about', { waitUntil: 'networkidle' });
   await page.keyboard.press('Tab');
   const skipLink = page.getByRole('link', { name: 'Skip to content' });
@@ -10,6 +10,7 @@ export default async (page, base) => {
     if (document.activeElement !== link) throw new Error('Skip to content is not the first tab stop');
   });
   await page.waitForTimeout(800);
+  if (await page.locator('header a[href="/pricing"]').count()) throw new Error('Public header exposes pricing');
   const menu = page.getByRole('button', { name: 'Open menu' });
   if (!(await menu.isVisible())) {
     // desktop: the flat header links are shown instead of the sheet
@@ -22,6 +23,7 @@ export default async (page, base) => {
   await menu.click();
   await dialog.waitFor({ state: 'visible', timeout: 5000 });
   await page.waitForTimeout(800);
+  if (await dialog.locator('a[href="/pricing"]').count()) throw new Error('Public menu exposes pricing');
   await dialog.getByRole('link', { name: 'Packages' }).click();
   await page.waitForURL('**/packages', { timeout: 10000 });
   await dialog.waitFor({ state: 'hidden', timeout: 5000 });
@@ -32,3 +34,5 @@ export default async (page, base) => {
   await dialog.waitFor({ state: 'hidden', timeout: 5000 });
   await page.waitForTimeout(1000);
 };
+
+export default steps;
