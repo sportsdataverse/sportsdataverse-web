@@ -7,6 +7,8 @@ import localFont from "next/font/local";
 export const inter = localFont({
   src: "../public/fonts/Inter-var.woff2",
   variable: "--font-inter",
+  // Let CSS request the 326 KB body face after render-blocking styles.
+  preload: false,
   // Keep the first text paint on slow connections instead of swapping late.
   display: "optional",
   weight: "100 900",

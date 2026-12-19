@@ -30,12 +30,13 @@ The table below records the baseline. The branch now includes the following work
   Data API audience further. Packs use a separate flag. When launching publicly,
   update the route, noindex policy, links, flag gate and preview tests together.
 - Chart rendering moved to components/platform/TrendCharts.tsx. The pin tray
-  and hover rail live in GridComparison.tsx. Chromium produced identical chart
-  DOM for the NBA and CFB captures at 390 and 1280 pixels. The next useful split
-  is grid keyboard and focus management, with real browser coverage for
+  and hover rail live in GridComparison.tsx. The extraction preserved the NBA
+  and CFB chart DOM at 390 and 1280 pixels. A subsequent fix lets the overlay
+  status wrap while keeping plots aligned, verified down to 320 pixels.
+  The next useful split is grid keyboard and focus management, with coverage for
   virtualization and reordering before changing those coupled behaviors.
 - The home hero renders on the server without waiting for viewport animation.
-  Preload Inter and the condensed headlines. Inter may use its fallback on
+  Only the condensed headlines are preloaded. Inter may use its fallback on
   a slow first visit. Compare the mobile medians for / and /packages in PR
   evidence and check layout shifts alongside LCP.
 

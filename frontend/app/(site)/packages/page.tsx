@@ -43,7 +43,8 @@ async function Directory() {
   const pkgs = await loadDirectory(connectToDatabase);
   if (pkgs === null) {
     return (
-      <p className="mt-8" role="status">
+      // Keep the fallback height so a timeout never pulls the footer into view.
+      <p className="mt-8 min-h-screen" role="status">
         The package directory is temporarily unavailable.{" "}
         <a className="underline" href="/packages">Try again</a>
       </p>
