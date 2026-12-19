@@ -43,7 +43,13 @@ the same Supabase project, including previews.
 For rollback, pause and drain writes again before switching any version.
 Keep the RPC, service key and restricted grants. Prefer rolling back the UI
 while retaining the atomic writer. If restoring the legacy writer is unavoidable,
-retire all RPC writers first. The old counter can still lose concurrent updates.
+retire all RPC writers first. Verify that the deployment taking traffic has
+the server-only service-role key. An older deployment using the anonymous key
+can still read counts but cannot write them. Redeploy it with the service-role
+key if necessary. With public writes still paused, send a controlled POST to
+that deployment for a published slug and confirm the stored count increases
+by exactly one before reopening writes. If the check fails, keep writes paused.
+The old counter can still lose concurrent updates.
 
 ## Contact form
 
