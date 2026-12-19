@@ -22,7 +22,7 @@ export async function getViewBySlug(slug: string) {
 export async function getAllViews() {
   const [total, posts] = await Promise.all([
     supabase.rpc("views_sum"),
-    supabase.from("views").select("*"),
+    supabase.from("views").select("slug,views"),
   ]);
   if (total.error || posts.error) throw new Error("View counts unavailable");
   return { totalViews: total.data, posts: posts.data };

@@ -1,13 +1,12 @@
 "use client";
 
-import { lazy, useMemo, useState, type ReactNode } from "react";
-import { clsx } from "clsx";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PipelineLink } from "@lib/ecosystemStatus";
 import type { PublicPackage } from "@lib/packageVisibility";
 
-// The route's Suspense boundary streams the header first. Keep the images
-// and status icons in the directory chunk while still rendering cards on the server.
-const PackageCard = lazy(() => import("@components/PackageCard"));
+// A lazy card can suspend during hydration and replace the visible filters
+// with the route fallback between pointerdown and click.
+import PackageCard from "@components/PackageCard";
 
 export interface DirectorySection {
   title: string;
@@ -75,44 +74,45 @@ export default function PackagesClient({
   search: ReactNode;
   banner: ReactNode;
 }) {
+  const controls = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [language, setLanguage] = useState<string | null>(null);
+  const [language, setLanguage] = useState("");
+
+  // Native controls can change before the client bundle arrives. Read their
+  // current values on hydration as well as on subsequent input changes.
+  function readFilters() {
+    const root = controls.current;
+    if (!root) return;
+    setQuery(root.querySelector<HTMLInputElement>('input[name="package-search"]')?.value ?? "");
+    setLanguage(root.querySelector<HTMLInputElement>('input[name="language"]:checked')?.value ?? "");
+  }
+  useEffect(readFilters, []);
 
   return (
     <>
-      <div className="mt-8 flex flex-wrap items-center gap-4">
-        {/* The input is server-rendered. Listen here for its bubbling change event. */}
-        <div
-          className="relative w-full max-w-sm"
-          onChange={(event) => {
-            if (event.target instanceof HTMLInputElement) setQuery(event.target.value);
-          }}
-        >
-          {search}
-        </div>
-        <div role="group" aria-label="Filter packages by language" className="flex flex-wrap gap-2">
-          {[null, ...sections.map((section) => section.title)].map((l) => (
-            <button
-              key={l ?? "all"}
-              type="button"
-              aria-pressed={language === l}
-              onClick={() => setLanguage(l)}
-              className={clsx(
-                "inline-flex min-h-8 items-center rounded-full border px-3 font-headline text-sm font-bold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                language === l
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
-              )}
-            >
-              {l ?? "All"}
-            </button>
+      <div ref={controls} onChange={readFilters} className="mt-8 flex flex-wrap items-center gap-4">
+        <div className="relative w-full max-w-sm">{search}</div>
+        <div role="radiogroup" aria-label="Filter packages by language" className="flex flex-wrap gap-2">
+          {["", ...sections.map((section) => section.title)].map((value) => (
+            <label key={value} className="cursor-pointer">
+              <input
+                className="peer sr-only"
+                type="radio"
+                name="language"
+                value={value}
+                defaultChecked={value === ""}
+              />
+              <span className="inline-flex min-h-8 items-center rounded-full border border-border px-3 font-headline text-sm font-bold uppercase tracking-wide text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
+                {value || "All"}
+              </span>
+            </label>
           ))}
         </div>
         {banner}
       </div>
 
       {sections
-        .filter((section) => language === null || section.title === language)
+        .filter((section) => language === "" || section.title === language)
         .map((section) => <Section key={section.title} section={section} query={query} />)}
     </>
   );

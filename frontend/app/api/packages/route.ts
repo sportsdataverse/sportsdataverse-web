@@ -6,7 +6,7 @@ import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { auth } from "@lib/auth";
 import { packageSchema, packageUpdateSchema } from "@lib/packageSchema";
-import { publicPackages } from "@lib/packageDirectory";
+import { loadPackages } from "@lib/packageDirectory";
 
 // Writes require an authenticated sportsdataverse GitHub org member.
 async function requireWriter(): Promise<
@@ -54,16 +54,9 @@ export async function DELETE(req: Request) {
 // Getting all pkgs (public, read-only).
 // Submissions stay hidden until a member publishes them — see lib/packageVisibility.
 async function getPkgs() {
-  try {
-    const { db } = await connectToDatabase();
-    const pkgs = await publicPackages(db, "api");
-    return NextResponse.json({
-      message: pkgs,
-      success: true,
-    });
-  } catch (error) {
-    return storageFailure("packages", error);
-  }
+  const pkgs = await loadPackages(connectToDatabase, "api");
+  if (pkgs === null) return storageFailure("packages", new Error("Read unavailable"));
+  return NextResponse.json({ message: pkgs, success: true });
 }
 
 // Adding a new package.

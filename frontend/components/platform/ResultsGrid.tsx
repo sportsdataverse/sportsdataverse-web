@@ -14,7 +14,7 @@ import { WINDOW_MIN } from "@lib/platform/gridVirtual";
 import {
   keepPins, missingNote, pinsOf, frozenColumn, keepPreset, orderFor,
   presetNote, basisLabel, keepBasis, basisNote, notes,
-  originalRow, togglePinned, type Pins,
+  originalRow, reconcileResult, togglePinned, type Pins,
 } from "@lib/platform/gridState";
 import { labelColumn } from "@lib/platform/gridCompare";
 import { basesFor, groupStarts, headerLabels, presetsFor, rebase, validOrder } from "@lib/platform/gridRegistry";
@@ -172,31 +172,25 @@ export default function ResultsGrid({
   // memo/effect dependency. Adjusted during render (React's documented pattern
   // for "reset state when a prop changes"), so there's no stale frame.
   const [cols, setCols] = useState(columns);
-  if (cols.join("\u0001") !== columns.join("\u0001")) {
-    const next = gridByIndex(gridByName({ sort, filters, tint, pin: null, qualified, preset, basis }, cols), columns);
-    setCols(columns);
-    const nextPresets = presetsFor(columns);
-    const keptPreset = keepPreset(preset, nextPresets);
-    setPreset(keptPreset);
-    setOrder(orderFor(columns, nextPresets, keptPreset));
-    const keptBasis = keepBasis(basis, basesFor(columns));
-    setBasis(keptBasis);
-    setFilters(next.filters);
-    setSort(next.sort);
-    setSelectedRow(null);
-    const kept = keepPins(pins, columns, rows);
-    setPins(kept);
-    setNotice(notes(missingNote(pins, kept), presetNote(preset, keptPreset), basisNote(basis, keptBasis)));
-  }
-  // A rerun with the same columns keeps sort and filters, but the selected index
-  // would point at a different row. Both row sources are stable per result.
   const [lastRows, setLastRows] = useState(rows);
-  if (lastRows !== rows) {
+  const changed = cols.length !== columns.length || cols.some((name, i) => name !== columns[i]);
+  if (changed || lastRows !== rows) {
+    const next = reconcileResult(cols, changed ? columns : cols, rows,
+      { sort, filters, tint, pin: null, qualified, preset, basis }, pins);
+    if (next.schema) {
+      setCols(columns);
+      setPreset(next.schema.preset);
+      setOrder(next.schema.order);
+      setBasis(next.schema.basis);
+      setFilters(next.schema.filters);
+      setSort(next.schema.sort);
+      setFilterOpen(null);
+      setDragCol(null);
+    }
     setLastRows(rows);
     setSelectedRow(null);
-    const kept = keepPins(pins, columns, rows);
-    setPins(kept);
-    setNotice(missingNote(pins, kept));
+    setPins(next.pins);
+    setNotice(next.notice);
   }
 
   // Only ids reach the URL; row-index pins are this session's.

@@ -17,9 +17,28 @@ The environment template is [.env.example](.env.example). Keep secrets out of
 Public package reads must apply `PUBLIC_PACKAGE_FILTER`. Reads returning documents
 also need `PUBLIC_PACKAGE_PROJECTION`. Legacy entries can be public even when
 `published` is false. Only the member review page may list unapproved submissions.
-Run `npm run test:lib` after changing these queries.
+Run `npm run test:lib` after changing these queries. The public API and directory
+share an eight-second connection and query budget. An unavailable read returns
+the API's existing 500 error or the page's retry prompt. Check slow-read logs
+for connection, query and ecosystem summary timings. Public packages omit
+`createdBy` and `updatedBy`. View list rows contain only `slug` and `views`.
+
+PR evidence publishes media on the orphan `pr-previews` branch. The workflow
+writes a branch-specific Vercel opt-out in that branch's `frontend/vercel.json`.
+Check that the screenshots resolve and the actual PR head still deploys.
 
 ## Deploying the view counter
+
+Production applied migration `20261219050410` (sdv_web_atomic_view_counter)
+during the PR #210 rollout. A persistent Vercel rule denies counter POSTs
+outside `sportsdataverse.org` and `www.sportsdataverse.org`. Preview and old
+deployment URLs share the database. Expect a 403 for their counter POSTs and
+leave GETs available. Keep this restriction when removing a temporary pause.
+
+For a migration rehearsal, apply the schema to a disposable database. Run
+concurrent increments against both a new and an existing slug. Check exact
+deltas and verify that anon and authenticated roles cannot execute the RPC
+or write the table. Never point a load test at production.
 
 The old client writes an absolute count. A late write from it can overwrite
 an increment that the new client has already acknowledged. There is no event
@@ -36,6 +55,9 @@ the same Supabase project, including previews.
 3. Deploy all writers. Route traffic away from older versions and disable old
    preview writers. With public writes still paused, check that a controlled
    request for a published slug returns 204 and increments the count once.
+   Restrict any temporary exception to the verified new deployment, tester,
+   method and path. Remove it before reopening production and confirm a
+   non-production POST with an invalid slug receives the ingress denial.
    A missing RPC or insufficient privileges returns 500.
 4. Reopen POSTs only after all active writers use the RPC. If writes cannot
    be drained, defer the rollout.

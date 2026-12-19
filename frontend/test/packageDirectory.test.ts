@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import type { Db } from "mongodb";
 import { test } from "node:test";
 import { optionalRead } from "../lib/optionalRead.ts";
-import { loadDirectory, publicLogo } from "../lib/packageDirectory.ts";
+import { loadPackages, publicLogo } from "../lib/packageDirectory.ts";
 
 test("a failed connection is distinguishable from an empty directory", async (t) => {
   t.mock.method(console, "error", () => {});
-  assert.equal(await loadDirectory(async () => { throw new Error(); }), null);
+  assert.equal(await loadPackages(async () => { throw new Error(); }, "directory"), null);
 });
 
-test("a stalled shared connection cannot stall the page or start a late read", async (t) => {
+for (const order of ["api", "directory"] as const) test(`a stalled connection cannot stall ${order} or start a late read`, async (t) => {
   t.mock.method(console, "error", () => {});
   const { promise, resolve } = Promise.withResolvers<{ db: Db }>();
-  const result = await loadDirectory(() => promise, 10);
+  const result = await loadPackages(() => promise, order, 10);
   assert.equal(result, null);
   let queried = false;
   resolve({ get db(): never { queried = true; throw new Error(); } });

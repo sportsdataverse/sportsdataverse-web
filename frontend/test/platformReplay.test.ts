@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { TREND_SPORTS } from "../content/trends.ts";
 import { trendQueries } from "../lib/platform/trendQueries.ts";
 import type { QueryResult } from "../lib/platform/duckdb.ts";
+import { EMPTY_GRID } from "../lib/platform/viewState.ts";
 import { presetsFor } from "../lib/platform/gridRegistry.ts";
-import { keepPins, orderFor, originalRow, togglePinned } from "../lib/platform/gridState.ts";
+import { keepPins, orderFor, originalRow, reconcileResult, togglePinned } from "../lib/platform/gridState.ts";
 
 // DuckDB captures from sportsdataverse-data releases on 2026-12-18.
 // NBA team_season_stats 2025+2026, CFB weekly summaries 2025 through week 14,
@@ -71,4 +72,18 @@ test("all seven CFB presets preserve the frozen column and drop no siblings", ()
     assert.deepEqual(names, ["pos_team", ...preset.columns]);
     assert.equal(new Set(indices).size, indices.length);
   }
+});
+
+test("CFB result changes preserve sort by name and announce every dropped setting", () => {
+  const previous = ["team_id", "pos_team", "EPAplay_off", "EPAplay_def"];
+  const columns = ["pos_team", "team_id"];
+  const rows = [["Air Force", "2005"], ["Alabama", "333"]];
+  const pins = { col: "team_id", keys: ["2006", "333"] };
+  const view = { ...EMPTY_GRID, preset: "efficiency", sort: { col: 1, dir: "asc" as const } };
+  const result = reconcileResult(previous, columns, rows, view, pins);
+  assert.deepEqual(result.schema?.sort, { col: 0, dir: "asc" });
+  assert.equal(result.schema?.preset, null);
+  assert.deepEqual(result.pins.keys, ["333"]);
+  assert.match(result.notice, /1 pinned row.*no efficiency preset/);
+  assert.equal(reconcileResult(columns, columns, rows, view, pins).schema, null);
 });

@@ -1,4 +1,4 @@
-import { optionalRead } from "./optionalRead.ts";
+import { optionalRead, timedRead } from "./optionalRead.ts";
 import type { Db } from "mongodb";
 import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION, type PublicPackage } from "./packageVisibility.ts";
 
@@ -26,7 +26,7 @@ export function publicLogo(url: string) {
 }
 
 /** Preserve the API's publication ordering and the directory's alphabetical ordering. */
-export async function publicPackages(db: Db, order: "directory" | "api", signal?: AbortSignal): Promise<PublicPackage[]> {
+async function publicPackages(db: Db, order: "directory" | "api", signal: AbortSignal): Promise<PublicPackage[]> {
   const docs = await db
     .collection<StoredPackage>("packages")
     .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, signal })
@@ -41,8 +41,8 @@ export async function publicPackages(db: Db, order: "directory" | "api", signal?
   }));
 }
 
-export function loadDirectory(connect: Connect, timeoutMs = 8000) {
-  return packageRead(connect, timeoutMs, (db, signal) => publicPackages(db, "directory", signal));
+export function loadPackages(connect: Connect, order: "directory" | "api", timeoutMs = 8000) {
+  return packageRead(connect, timeoutMs, (db, signal) => publicPackages(db, order, signal));
 }
 
 // Limit this request's wait without cancelling the shared Mongo connection.
@@ -53,8 +53,8 @@ async function packageRead<T>(
   query: (db: Db, signal: AbortSignal) => Promise<T>
 ): Promise<T | null> {
   return optionalRead("Public package read", timeoutMs, async (signal) => {
-    const connection = await connect();
+    const connection = await timedRead("Mongo connect", connect);
     signal.throwIfAborted();
-    return query(connection.db, signal);
+    return timedRead("Mongo packages", () => query(connection.db, signal));
   });
 }

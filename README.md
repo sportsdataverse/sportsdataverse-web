@@ -44,11 +44,18 @@ run `npm run build` followed by `npm start` from the same directory.
 Run these from `frontend/`. The unit tests do not require live services.
 
 ```sh
-npm run lint
+npm run lint -- --max-warnings=0
+npx --no-install next typegen
 npm run tsc
 npm run test:lib
 npm run test:scripts
 ```
+
+Regenerate route types after switching branches or changing routes. From the
+repository root run `python -m unittest python.test_catalog` for the collector.
+With Chrome and playwright-core installed, set `BASE` to a preview URL and run
+`node scripts/check-directory.mjs` from `frontend/` to exercise a throttled phone
+against the actual catalog. An HTTP 200 alone can be the directory's retry page.
 
 See the [maintainability review](docs/maintainability.md) for architectural boundaries,
 known failure modes and recommended follow-up tests.

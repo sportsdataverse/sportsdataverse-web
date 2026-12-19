@@ -31,7 +31,10 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
         working-directory: frontend
-      - run: npm run lint
+      - run: npm run lint -- --max-warnings=0
+        working-directory: frontend
+      - run: npx --no-install next typegen
+        if: ${{ !cancelled() }}
         working-directory: frontend
       - run: npm run tsc
         if: ${{ !cancelled() }}
@@ -39,3 +42,14 @@ jobs:
       - run: npm run test:lib
         if: ${{ !cancelled() }}
         working-directory: frontend
+
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m unittest python.test_catalog

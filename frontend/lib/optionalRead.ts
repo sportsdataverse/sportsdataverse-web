@@ -25,3 +25,14 @@ export async function optionalRead<T>(
     clearTimeout(deadline);
   }
 }
+
+/** Keep slow upstream phases distinguishable without logging queries or documents. */
+export async function timedRead<T>(phase: string, read: () => Promise<T>): Promise<T> {
+  const start = performance.now();
+  try {
+    return await read();
+  } finally {
+    const elapsedMs = Math.round(performance.now() - start);
+    if (elapsedMs >= 1000) console.warn("Slow read", phase, elapsedMs, "ms");
+  }
+}
