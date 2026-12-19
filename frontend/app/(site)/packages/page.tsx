@@ -57,6 +57,8 @@ async function Directory() {
   }
 
   const pipelines = pipelinesByPackage(await summary);
+  // PackageCard is a client boundary. Next renders it into the initial HTML
+  // but serializes just its props for subsequent filtering, not every icon.
   const sections: DirectorySection[] = [
     { title: "Python", note: "pip / conda" },
     { title: "R", note: "CRAN / r-universe" },

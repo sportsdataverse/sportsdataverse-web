@@ -1,7 +1,8 @@
-import StaticPicture from "@components/StaticPicture";
+"use client";
+
+import Image from "next/image";
 import Link from "next/link";
 import { Github, FileText, Database, FileDown, CircleCheck, CircleDot, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from "lucide-react";
-import { Card } from "@components/ui/card";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import StatusChip, { STATE_TONE } from "@components/site/StatusChip";
 import { cheatsheetHref } from "@lib/cheatsheets";
@@ -71,7 +72,7 @@ function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeli
   return (
     <div className="flex items-start gap-3 rounded-md border border-border bg-card p-3 sm:hidden">
       {pkg.logoHref ? (
-        <StaticPicture src={pkg.logoHref} alt="" width={40} height={46} className="size-10 shrink-0 object-contain" />
+        <Image src={pkg.logoHref} alt="" width={40} height={46} className="size-10 shrink-0 object-contain" />
       ) : (
         <span aria-hidden className="size-10 shrink-0" />
       )}
@@ -118,10 +119,10 @@ function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeline
   const cran = cranHref(pkg);
   const doi = cranDoi(pkg);
   const logo = pkg.logoHref ? (
-    <StaticPicture src={pkg.logoHref} alt={pkg.title} width={120} height={139} className="h-auto w-auto" />
+    <Image src={pkg.logoHref} alt={pkg.title} width={120} height={139} className="h-auto w-auto" />
   ) : null;
   return (
-    <Card className="group relative hidden h-full overflow-hidden border-transparent bg-card/90 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl sm:block">
+    <div className="rounded-xl border text-card-foreground group relative hidden h-full overflow-hidden border-transparent bg-card/90 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl sm:block">
       {/* SDV-blue accent bar */}
       <span className="absolute inset-x-0 top-0 h-0.5 bg-primary/60" />
       <div className="flex h-full flex-col items-center gap-3 p-6">
@@ -182,7 +183,7 @@ function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: Pipeline
           ) : null}
         </div>
       </div>
-    </Card>
+    </div>
   );
 }
 
