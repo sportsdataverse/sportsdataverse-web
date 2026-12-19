@@ -21,12 +21,29 @@ Run `npm run test:lib` after changing these queries.
 
 ## Deploying the view counter
 
-Before deploying this release, run the [schema](supabase/schema.sql) in the
-target Supabase project and verify that the server uses a service-role key.
-The new `increment_view(text)` RPC handles both initial and subsequent writes.
-A missing RPC or insufficient privileges will return HTTP 500 for view writes.
-No data backfill is required. The previous application can still read the table
-if rolled back. Keep the function installed until all new clients are retired.
+The old client writes an absolute count. A late write from it can overwrite
+an increment that the new client has already acknowledged. There is no event
+log to recover such a loss. Use this sequence for every deployment sharing
+the same Supabase project, including previews.
+
+1. Pause POST requests to `/api/views/:slug` at ingress and stop any other
+   view writers. Wait for in-flight writes and retries to finish. Leave reads on.
+2. Confirm that the server uses a server-only service-role key. Apply
+   [schema.sql](supabase/schema.sql) as the database owner. The transaction
+   retires the old anonymous write policies and grants, installs
+   `increment_view(text)` and verifies effective permissions. If it fails,
+   investigate inherited grants before retrying. No backfill is needed.
+3. Deploy all writers. Route traffic away from older versions and disable old
+   preview writers. With public writes still paused, check that a controlled
+   request for a published slug returns 204 and increments the count once.
+   A missing RPC or insufficient privileges returns 500.
+4. Reopen POSTs only after all active writers use the RPC. If writes cannot
+   be drained, defer the rollout.
+
+For rollback, pause and drain writes again before switching any version.
+Keep the RPC, service key and restricted grants. Prefer rolling back the UI
+while retaining the atomic writer. If restoring the legacy writer is unavoidable,
+retire all RPC writers first. The old counter can still lose concurrent updates.
 
 ## Contact form
 

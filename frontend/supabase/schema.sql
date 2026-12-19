@@ -26,8 +26,15 @@ create table if not exists public.views (
   created_at timestamptz not null default now()
 );
 
--- Install before deploying the web client. Server-side service role only.
+-- Pause and drain old counter writers first (see frontend/README.md).
+-- Retire the optional policies and grants from the previous anon-key setup.
+-- Reads remain available. The application RPC runs as the service role.
 begin;
+drop policy if exists "views insertable" on public.views;
+drop policy if exists "views updatable" on public.views;
+revoke insert, update, delete, truncate on public.views from public, anon, authenticated;
+grant select, insert, update on public.views to service_role;
+
 create or replace function public.increment_view(post_slug text)
 returns void
 language sql
@@ -39,6 +46,25 @@ as $$
 $$;
 revoke execute on function public.increment_view(text) from public, anon, authenticated;
 grant execute on function public.increment_view(text) to service_role;
+
+-- Fail closed on inherited privileges or explicit column grants. Leave unrelated
+-- roles alone and identify the deployment that needs manual grant cleanup.
+do $verify$
+declare
+  client_role text;
+begin
+  foreach client_role in array array['anon', 'authenticated'] loop
+    if has_any_column_privilege(client_role, 'public.views', 'INSERT, UPDATE')
+       or has_table_privilege(client_role, 'public.views', 'DELETE, TRUNCATE')
+       or has_function_privilege(client_role, 'public.increment_view(text)', 'EXECUTE') then
+      raise exception 'Unexpected direct view counter access for %', client_role;
+    end if;
+  end loop;
+  if not has_function_privilege('service_role', 'public.increment_view(text)', 'EXECUTE') then
+    raise exception 'Service role cannot execute increment_view';
+  end if;
+end
+$verify$;
 commit;
 
 -- Total-views RPC (getAllViews) ---------------------------------------------
