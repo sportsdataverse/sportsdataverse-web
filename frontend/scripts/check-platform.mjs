@@ -44,6 +44,8 @@ async function exercise(browser, base, membership) {
       const value = await encode({ token, secret, salt: cookie, maxAge: 300 });
       await context.addCookies([{ name: cookie, value, url: base, httpOnly: true, sameSite: "Lax" }]);
     }
+    await context.route("**/*", route => new URL(route.request().url()).origin === base
+      ? route.continue() : route.abort());
     const page = await context.newPage();
     const session = await (await context.request.get("/api/auth/session")).json();
     assert.equal(session?.isOrgMember ?? null, membership);
@@ -78,7 +80,10 @@ async function exercise(browser, base, membership) {
     assert.ok(requests.includes("/v1/schemas"));
     assert.ok(requests.includes("/v1/cfb/team_summaries_weekly"));
     assert.equal((await context.request.get("/pricing")).status(), 200);
-    await context.clearCookies();
+    await page.getByRole("button", { name: "@platform-test" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL(base + "/");
+    assert.equal(await (await context.request.get("/api/auth/session")).json(), null);
     assert.equal((await context.request.get(`/api/platform/query/run?${query}`)).status(), 401);
   } finally {
     await context.close();
@@ -97,23 +102,31 @@ try {
   app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "0"], {
     stdio: ["ignore", "pipe", "inherit"],
     env: {
-      ...process.env, AUTH_URL: "", NEXTAUTH_URL: "", NEXTAUTH_SECRET: secret, AUTH_SECRET: secret,
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: "production",
+      NEXT_TELEMETRY_DISABLED: "1", SUPABASE_URL: "http://127.0.0.1:1", SUPABASE_KEY: "local-only",
+      AUTH_URL: "", NEXTAUTH_URL: "", NEXTAUTH_SECRET: secret, AUTH_SECRET: secret,
       SDV_TRIGGER_KEY: key, SDV_DATA_API_URL: `http://127.0.0.1:${upstream.address().port}`,
-      SDV_SIGNUP_ENABLED: "0", MONGODB_URI: mongo.href, DB_NAME: `e2e_${randomBytes(6).toString("hex")}`,
+      SDV_SIGNUP_ENABLED: "0", MONGODB_URI: `mongodb://${mongo.host}`, DB_NAME: `e2e_${randomBytes(6).toString("hex")}`,
     },
   });
   let output = "";
   const base = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Next startup timeout")), 30000);
     app.once("exit", code => { clearTimeout(timer); reject(new Error(`Next exited ${code}`)); });
-    app.stdout.on("data", chunk => {
+    function onStartup(chunk) {
       output += chunk;
       const url = output.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
-      if (url && output.includes("Ready")) { clearTimeout(timer); resolve(url); }
-    });
+      if (url && output.includes("Ready")) {
+        clearTimeout(timer);
+        app.stdout.off("data", onStartup);
+        // Next normalizes loopback hosts to localhost for Auth.js redirects.
+        resolve(url.replace("127.0.0.1", "localhost"));
+      }
+    }
+    app.stdout.on("data", onStartup);
   });
   for (const membership of [null, false, true]) await exercise(browser, base, membership);
-  console.log("Guest, non-member, member query, keyboard, reload, pricing and session removal passed.");
+  console.log("Guest, non-member, member query, keyboard, reload, pricing and sign-out passed.");
 } finally {
   app?.kill();
   upstream.close();

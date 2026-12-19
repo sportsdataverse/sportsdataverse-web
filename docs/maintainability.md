@@ -15,8 +15,13 @@ applied migration and persistent host restriction.
   The view list selects only slug and count.
 - Grid result changes reconcile pins and schema once. Trend option reads stop
   scheduling queries after a switch. Retest releases with both long and wide data.
-- The earlier findings below are a historical baseline. Monitor stable directory
-  interaction alongside mobile LCP and exercise member-only flows on a signed-in preview.
+- All six mobile Lighthouse samples on the home and packages pages must be
+  under 2.5 seconds. The platform CI job exercises local Auth.js sessions,
+  the member query grid and sign-out. Live GitHub login and warehouse access
+  still need a separate integration check.
+- Use the [database timing guide](../frontend/README.md#investigating-slow-database-reads)
+  to distinguish shared connection waits, checkout pressure and slow reads.
+  Collect a representative production baseline before setting latency alerts.
 
 ## Follow-up implementation
 

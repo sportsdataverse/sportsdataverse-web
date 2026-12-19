@@ -27,6 +27,42 @@ PR evidence publishes media on the orphan `pr-previews` branch. The workflow
 writes a branch-specific Vercel opt-out in that branch's `frontend/vercel.json`.
 Check that the screenshots resolve and the actual PR head still deploys.
 
+## Verifying a release
+
+PR evidence requires three mobile Lighthouse runs each on `/` and `/packages`.
+Every preview LCP must be below 2500 ms. Inspect the per-run reports in the
+GitHub Actions artifact when a median hides an outlier. Check the LCP element,
+blocking requests and preview-only scripts before changing loading behavior.
+
+For the platform smoke test, use the `platform` job in
+[unit-tests.yml](../.github/workflows/unit-tests.yml) or run `npm run build`
+then `node scripts/check-platform.mjs` here with a disposable MongoDB 8 on
+127.0.0.1:27017, playwright-core and Chrome (`VISUAL_CHECK_EXECUTABLE`).
+Use a clean checkout without production environment files. The test starts
+its own Next server, issues short-lived Auth.js sessions with a random secret
+and serves captured CFB rows locally. It checks access control, query results,
+keyboard state after reload and sign-out. The live GitHub OAuth handshake,
+org membership lookup and remote Data API are outside its scope. The empty
+test database has no warehouse heartbeat, so the public figures may be absent.
+
+## Investigating slow database reads
+
+Filter server logs on `event = db.latency` and group by `operation` and
+`outcome`. Check timeouts and errors first. Compare slow package reads with
+`client.connect` and `pool.checkout` in the same time window.
+
+- `connectMs` measures the caller's wait for the shared client. `queryMs` is
+  the remaining elapsed time, including pool waits, network and decoding.
+  A checkout may include opening a socket. Do not sum these overlapping times.
+- `budgetMs` is the caller deadline. A timeout can leave shared work running.
+  `warehouse.status` measures the Mongo read of heartbeat records, independent
+  of the freshness or query latency reported by the warehouse itself.
+- All errors, timeouts and slow events (checkout ≥100 ms, others ≥1000 ms)
+  are logged, along with 5% of other successes. Weight each event by
+  `1 / sampleRate` when estimating counts or percentile distributions.
+  For example, estimate a timeout rate per operation by dividing timeout
+  count by the sum of those weights. Raw log percentiles overstate latency.
+
 ## Deploying the view counter
 
 Production applied migration `20261219050410` (sdv_web_atomic_view_counter)

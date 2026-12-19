@@ -2,12 +2,36 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import type { Db } from "mongodb";
 import { test } from "node:test";
+import { recordDbTiming } from "../lib/dbTiming.ts";
 import { optionalRead } from "../lib/optionalRead.ts";
 import { loadPackages, publicLogo } from "../lib/packageDirectory.ts";
 
+test("checkout delays always log, while fast reads carry the sampling weight", t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const info = t.mock.method(console, "info", () => {});
+  const sample = t.mock.method(Math, "random", () => 0.99);
+  const checkout = { operation: "pool.checkout", outcome: "ok" } as const;
+  recordDbTiming({ ...checkout, elapsedMs: 99 });
+  assert.equal(info.mock.callCount(), 0);
+  recordDbTiming({ ...checkout, elapsedMs: 100 });
+  assert.deepEqual(JSON.parse(warn.mock.calls[0].arguments[0]), {
+    event: "db.latency", ...checkout, elapsedMs: 100, slow: true, sampleRate: 1,
+  });
+  sample.mock.mockImplementation(() => 0);
+  recordDbTiming({ ...checkout, elapsedMs: 10 });
+  assert.equal(JSON.parse(info.mock.calls[0].arguments[0]).sampleRate, 0.05);
+});
+
 test("a failed connection is distinguishable from an empty directory", async (t) => {
-  t.mock.method(console, "error", () => {});
-  assert.equal(await loadPackages(async () => { throw new Error(); }, "directory"), null);
+  const log = t.mock.method(console, "error", () => {});
+  assert.equal(await loadPackages(async () => { throw new Error("private detail"); }, "directory"), null);
+  assert.equal(log.mock.callCount(), 1);
+  const line = log.mock.calls[0].arguments[0];
+  assert.doesNotMatch(line, /private detail/);
+  const event = JSON.parse(line);
+  assert.equal(event.outcome, "error");
+  assert.equal(event.sampleRate, 1);
+  assert.equal(event.operation, "packages.directory");
 });
 
 for (const order of ["api", "directory"] as const) test(`a stalled connection cannot stall ${order} or start a late read`, async (t) => {
