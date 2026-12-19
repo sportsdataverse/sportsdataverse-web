@@ -1,3 +1,5 @@
+"use client";
+
 import { HomeHeading } from "@components/HomeHeading";
 import Link from "next/link";
 import Blog from "../Blog";

@@ -7,7 +7,8 @@ import localFont from "next/font/local";
 export const inter = localFont({
   src: "../public/fonts/Inter-var.woff2",
   variable: "--font-inter",
-  display: "swap",
+  // Keep the first text paint on slow connections instead of swapping late.
+  display: "optional",
   weight: "100 900",
 });
 
@@ -20,12 +21,14 @@ export const barlow = localFont({
     { path: "../public/fonts/Barlow/Barlow-800.woff2", weight: "800" },
   ],
   variable: "--font-barlow",
+  preload: false,
   display: "swap",
 });
 
 export const sarina = localFont({
   src: "../public/fonts/Sarina/Sarina-400.woff2",
   variable: "--font-sarina",
+  preload: false,
   display: "swap",
   weight: "400",
 });
