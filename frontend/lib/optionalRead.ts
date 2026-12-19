@@ -2,7 +2,8 @@
 export async function optionalRead<T>(
   label: string,
   timeoutMs: number,
-  read: (signal: AbortSignal) => Promise<T>
+  read: (signal: AbortSignal) => Promise<T>,
+  report?: (outcome: "ok" | "timeout" | "error") => void,
 ): Promise<T | null> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -11,18 +12,22 @@ export async function optionalRead<T>(
   const expired = new Promise<typeof timeout>((resolve) => {
     signal.addEventListener("abort", () => resolve(timeout), { once: true });
   });
+  let outcome: "ok" | "timeout" | "error" = "ok";
   try {
     const result = await Promise.race([read(signal), expired]);
     if (result === timeout) {
-      console.error(label, "timed out");
+      outcome = "timeout";
+      if (!report) console.error(label, "timed out");
       return null;
     }
     return result;
   } catch (error) {
-    console.error(label, "unavailable", error instanceof Error ? error.name : "unknown");
+    outcome = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "error";
+    if (!report) console.error(label, "unavailable", error instanceof Error ? error.name : "unknown");
     return null;
   } finally {
     clearTimeout(deadline);
+    report?.(outcome);
   }
 }
 

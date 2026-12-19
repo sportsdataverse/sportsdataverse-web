@@ -11,15 +11,22 @@ test("a failed connection is distinguishable from an empty directory", async (t)
 });
 
 for (const order of ["api", "directory"] as const) test(`a stalled connection cannot stall ${order} or start a late read`, async (t) => {
-  t.mock.method(console, "error", () => {});
+  const warning = t.mock.method(console, "warn", () => {});
   const { promise, resolve } = Promise.withResolvers<{ db: Db }>();
   const result = await loadPackages(() => promise, order, 10);
   assert.equal(result, null);
   let queried = false;
   resolve({ get db(): never { queried = true; throw new Error(); } });
-  // Drain the timedRead continuation before checking for a late query.
+  // Drain all pending connection continuations before checking for a late query.
   await setImmediate();
   assert.equal(queried, false);
+  assert.equal(warning.mock.callCount(), 1);
+  const event = JSON.parse(warning.mock.calls[0].arguments[0]);
+  assert.equal(event.operation, `packages.${order}`);
+  assert.equal(event.outcome, "timeout");
+  assert.equal(event.queryMs, 0);
+  assert.equal(event.connectMs, event.elapsedMs);
+  assert.equal(event.budgetMs, 10);
 });
 
 test("optional reads preserve a real zero and cancel stalled work", async (t) => {

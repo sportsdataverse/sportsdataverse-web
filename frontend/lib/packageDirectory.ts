@@ -1,11 +1,12 @@
-import { optionalRead, timedRead } from "./optionalRead.ts";
+import { recordDbTiming } from "./dbTiming.ts";
+import { optionalRead } from "./optionalRead.ts";
 import type { Db } from "mongodb";
 import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION, type PublicPackage } from "./packageVisibility.ts";
 
 type Connect = () => Promise<{ db: Db }>;
 
 export function packageCount(connect: Connect, timeoutMs = 3000) {
-  return packageRead(connect, timeoutMs, (db, maxTimeMS) =>
+  return packageRead("count", connect, timeoutMs, (db, maxTimeMS) =>
     db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER, { maxTimeMS })
   );
 }
@@ -42,25 +43,43 @@ async function publicPackages(db: Db, order: "directory" | "api", maxTimeMS: num
 }
 
 export function loadPackages(connect: Connect, order: "directory" | "api", timeoutMs = 8000) {
-  return packageRead(connect, timeoutMs, (db, maxTimeMS) => publicPackages(db, order, maxTimeMS));
+  return packageRead(order, connect, timeoutMs, (db, maxTimeMS) => publicPackages(db, order, maxTimeMS));
 }
 
 // Limit this request's wait without cancelling the shared Mongo connection.
 // A slow connection may still serve the next request. Never start a late query.
 async function packageRead<T>(
+  operation: "api" | "directory" | "count",
   connect: Connect,
   timeoutMs: number,
   query: (db: Db, maxTimeMS: number) => Promise<T>
 ): Promise<T | null> {
-  const deadline = performance.now() + timeoutMs;
+  const start = performance.now();
+  const deadline = start + timeoutMs;
+  let connectedAt: number | undefined;
   return optionalRead("Public package read", timeoutMs, async (signal) => {
-    const connection = await timedRead("Mongo connect", connect);
+    const connection = await connect();
     signal.throwIfAborted();
+    connectedAt = performance.now();
     // The caller's timer still bounds pool checkout and network waits. Passing
     // its AbortSignal to the driver could destroy a shared socket mid-read.
     // Give MongoDB the remaining execution budget (zero would mean unlimited).
     const remaining = Math.ceil(deadline - performance.now());
-    if (remaining <= 0) throw new Error("Package read deadline elapsed");
-    return timedRead("Mongo packages", () => query(connection.db, remaining));
+    if (remaining <= 0) throw new DOMException("Package read deadline elapsed", "TimeoutError");
+    try {
+      return await query(connection.db, remaining);
+    } catch (error) {
+      // MongoDB MaxTimeMSExpired may arrive just before the local timer.
+      if (error instanceof Error && "code" in error && error.code === 50) {
+        throw new DOMException("Mongo execution deadline elapsed", "TimeoutError");
+      }
+      throw error;
+    }
+  }, outcome => {
+    const end = performance.now();
+    recordDbTiming({
+      operation: `packages.${operation}`, outcome, elapsedMs: end - start,
+      connectMs: (connectedAt ?? end) - start, budgetMs: timeoutMs,
+    });
   });
 }

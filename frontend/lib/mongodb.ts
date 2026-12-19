@@ -1,4 +1,5 @@
 import dns from 'dns';
+import { measureDb, monitorPool } from './dbTiming.ts';
 import { MongoClient, ServerApiVersion, type Db } from 'mongodb';
 
 const MONGODB_URI = process.env.MONGODB_URI || ''
@@ -40,7 +41,8 @@ export async function connectToDatabase() {
         deprecationErrors: true,
       },
     })
-    await client.connect()
+    monitorPool(client)
+    await measureDb("client.connect", () => client.connect())
     return { client, db: client.db(MONGODB_DB) }
   })().catch((e) => {
     connecting = null
