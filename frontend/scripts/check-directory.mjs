@@ -56,6 +56,7 @@ try {
   const pythonPackages = packages.filter(p => p.repoType === "Python");
   const titles = pythonPackages.map(p => p.title).sort();
   assert.ok(titles.includes("sportsdataverse"));
+  assert.equal(await page.locator("main section h3").count(), titles.length, "duplicate hidden cards");
   assert.deepEqual((await cards.allTextContents()).sort(), titles);
 
   // Other packages can mention the flagship in their description.

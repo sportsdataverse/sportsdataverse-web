@@ -10,7 +10,7 @@ const CHIP: Record<Tone, string> = {
   success: "bg-status-success/15 text-status-success-ink dark:text-status-success",
   scheduled: "bg-status-scheduled/15 text-status-scheduled-ink dark:text-status-scheduled",
   running: "bg-status-running/15 text-status-running-ink dark:text-status-running",
-  failed: "bg-status-failed/15 text-status-failed-ink dark:text-status-failed",
+  failed: "bg-status-failed/15 text-status-failed-ink dark:text-rose-400",
   cancelled: "bg-status-cancelled/20 text-status-cancelled-ink dark:text-status-cancelled",
 };
 
