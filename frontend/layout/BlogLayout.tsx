@@ -37,7 +37,7 @@ export default function BlogLayout({
   const [alreadyBookmarked, setAlreadyBookmarked] = useState(false);
 
   const { isAlreadyBookmarked, addToBookmark, removeFromBookmark } =
-    useBookmarkBlogs("blogs", []);
+    useBookmarkBlogs();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- isAlreadyBookmarked reads localStorage; deferred to avoid a hydration mismatch
@@ -105,9 +105,8 @@ export default function BlogLayout({
               title="Save for Later"
               className="transition active:scale-75"
               onClick={() => {
-                alreadyBookmarked
-                  ? removeFromBookmark(post.meta.slug)
-                  : addToBookmark(post.meta);
+                if (alreadyBookmarked) removeFromBookmark(post.meta.slug);
+                else addToBookmark(post.meta);
               }}
             >
               {alreadyBookmarked ? (

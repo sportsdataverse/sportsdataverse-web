@@ -119,7 +119,8 @@ export async function personHistory(db: Db, id: ObjectId): Promise<{ person: Com
       }];
   // `newsletter` is loaded only so the list can decide exportability; its Resend
   // contact id has no business in the person page's response
-  const { newsletter: _newsletter, ...shown } = p;
+  const shown = { ...p };
+  delete shown.newsletter;
   const person: CommunityPerson = {
     ...shown,
     latestSource: rs[0]?.source ?? legacySource(p),

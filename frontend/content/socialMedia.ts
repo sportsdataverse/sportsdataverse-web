@@ -1,7 +1,6 @@
 import { SocialPlatform } from "@lib/types";
-import { AiOutlineInstagram, AiOutlineTwitter } from "react-icons/ai";
-import { BsFacebook, BsGithub, BsLinkedin } from "react-icons/bs";
-import { FaDev } from "react-icons/fa";
+import { AiOutlineTwitter } from "react-icons/ai";
+import { BsGithub } from "react-icons/bs";
 import { HiMail } from "react-icons/hi";
 
 const socialMedia: SocialPlatform[] = [

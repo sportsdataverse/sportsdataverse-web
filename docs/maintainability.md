@@ -25,6 +25,20 @@ The table below records the baseline. The branch now includes the following work
   A standalone Chromium exercise on 136 week-five CFB rows verified focus,
   original selection, pinning, sorting and the pinned-only toggle.
 
+- Pricing is an org-member preview. The route, metadata, account links and
+  navigation require membership. The pricing flag narrows the comparison and
+  Data API audience further. Packs use a separate flag. When launching publicly,
+  update the route, noindex policy, links, flag gate and preview tests together.
+- Chart rendering moved to components/platform/TrendCharts.tsx. The pin tray
+  and hover rail live in GridComparison.tsx. Chromium produced identical chart
+  DOM for the NBA and CFB captures at 390 and 1280 pixels. The next useful split
+  is grid keyboard and focus management, with real browser coverage for
+  virtualization and reordering before changing those coupled behaviors.
+- The home hero renders on the server without waiting for viewport animation.
+  Preload Inter and the condensed headlines. Inter may use its fallback on
+  a slow first visit. Compare the mobile medians for / and /packages in PR
+  evidence and check layout shifts alongside LCP.
+
 ## Decision
 
 Keep one Next.js application. Its strongest design is the separation of pure domain
@@ -74,9 +88,9 @@ when it coincides with several reasons for a file to change.
   removes all three explicit-any lint exceptions and runs the existing typecheck
   in the PR job. The public reader converts BSON identifiers and dates explicitly.
   Recheck it against captured records after a schema change.
-- Triage the remaining lint warnings by behavior first. The bookmark effect
-  and grid compiler warning deserve inspection before mechanical cleanup of
-  unused imports and anonymous walkthrough exports. Keep the existing rules.
+- Run `npm run lint -- --max-warnings=0` in frontend to check the clean baseline.
+  Bookmarks now subscribe to browser storage and write on explicit changes.
+  The fixed traffic table renders directly and no longer uses a compiler-incompatible hook.
 - The root README now owns setup and verification. The frontend guide maps routes
   to dependencies. The previous guide described a Pages Router and Supabase
   project tables. The current application uses the App Router and MongoDB.

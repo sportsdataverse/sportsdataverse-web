@@ -1,5 +1,5 @@
 // Identified survey: answer every step and land on the thank-you view.
-export default async (page, base) => {
+const steps = async (page, base) => {
   await page.goto(base + '/survey', { waitUntil: 'networkidle', timeout: 90_000 });
   const form = page.getByRole('form', { name: 'Survey' });
   // the three channel questions on the discovery step share option labels, so
@@ -31,3 +31,5 @@ export default async (page, base) => {
   await page.getByRole('status').filter({ hasText: 'Thanks' }).waitFor({ timeout: 15_000 });
   await page.waitForTimeout(1500);
 };
+
+export default steps;

@@ -2,7 +2,7 @@
 // row expands to its full command and log tail, and the Jobs view toggles to all
 // recent runs. /platform is behind org sign-in, so this is recorded locally (see
 // the PR's Walkthrough clip) and is NOT listed on the PR's `Walkthrough steps:` line.
-export default async (page, base) => {
+const steps = async (page, base) => {
   // An org-admin session: a cookie minted per memory sdv_web_admin_clip_recipe
   // (isOrgMember: true, role: "admin", no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -24,3 +24,5 @@ export default async (page, base) => {
   await page.getByRole('heading', { name: 'Timers' }).scrollIntoViewIfNeeded();
   await page.waitForTimeout(1_000);
 };
+
+export default steps;

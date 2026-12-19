@@ -39,7 +39,7 @@ export function aggregatePopulation(people: PersonDoc[]): Omit<Population, "pass
   for (const p of people) {
     const n = p.newsletter;
     if (!n || typeof n !== "object") continue;
-    if ("resendContactId" in n) (n.unsubscribed ? nl.unsubscribed++ : nl.synced++);
+    if ("resendContactId" in n) nl[n.unsubscribed ? "unsubscribed" : "synced"]++;
     else if ("pending" in n) nl.pending++;
     else if ("skipped" in n) nl.skipped++;
   }

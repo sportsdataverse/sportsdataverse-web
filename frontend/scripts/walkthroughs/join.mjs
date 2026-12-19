@@ -6,7 +6,7 @@
 // submitPackage and the sticker request entirely — the person is stored with wants.package:
 // true and wants.stickers: true, but this obviously-fake package and mailing address never
 // reach the member CMS queue or the sticker_requests collection.
-export default async (page, base) => {
+const steps = async (page, base) => {
   await page.goto(base + '/join', { waitUntil: 'networkidle', timeout: 90_000 });
   const form = page.getByRole('form', { name: 'Join form' });
   const inSet = (legend) => form.locator('fieldset').filter({ hasText: legend });
@@ -49,3 +49,5 @@ export default async (page, base) => {
   await page.getByRole('status').filter({ hasText: 'on the list' }).waitFor({ timeout: 15_000 });
   await page.waitForTimeout(1500);
 };
+
+export default steps;

@@ -1,7 +1,7 @@
 // /status on any device: open /status#<producer>, close that group, then click a link to the same hash.
 // The URL already has the hash, so no hashchange fires; the click alone must reopen the group and bring it
 // into view.
-export default async (page, base) => {
+const steps = async (page, base) => {
   const errors = [];
   const isOpen = (id, why) => page.waitForFunction((g) => document.getElementById(g)?.open === true, id, { timeout: 5000 })
     .catch(() => { throw new Error(`#${id} is not open ${why}`); });
@@ -39,3 +39,5 @@ export default async (page, base) => {
   await page.waitForTimeout(1200);
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`);
 };
+
+export default steps;

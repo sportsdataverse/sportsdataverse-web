@@ -127,7 +127,7 @@ test('unsynced newsletter people are listed, excluding those with resendContactI
   const { db, dump } = fakeDb();
   const a = await upsertJoin(db, { email: 'a@b.co', answers: {}, profile: PROFILE2 as never, wants: { newsletter: true, discord: false } }, T0);
   const b = await upsertJoin(db, { email: 'b@b.co', answers: {}, profile: PROFILE2 as never, wants: { newsletter: true, discord: false } }, T0);
-  const c = await upsertJoin(db, { email: 'c@d.co', answers: {}, profile: PROFILE2 as never, wants: { newsletter: false, discord: false } }, T0);
+  await upsertJoin(db, { email: 'c@d.co', answers: {}, profile: PROFILE2 as never, wants: { newsletter: false, discord: false } }, T0);
   // Mark b as synced with resendContactId
   await markNewsletterSynced(db, b.personId, 'c-synced', T0);
   const unsynced = await listUnsyncedNewsletter(db);

@@ -3,7 +3,7 @@
 // recipe); the automated pr-evidence workflow cannot reach /platform/**.
 // Needs SDV_SESSION_COOKIE (an authjs.session-token value) set in the
 // environment; it is never read from a committed file.
-export default async (page, base) => {
+const steps = async (page, base) => {
   const cookie = process.env.SDV_SESSION_COOKIE;
   if (!cookie) throw new Error('SDV_SESSION_COOKIE is required to record this member-only page');
   await page.context().addCookies([
@@ -19,3 +19,5 @@ export default async (page, base) => {
   await page.getByRole('table').waitFor({ timeout: 20_000 });
   await page.waitForTimeout(1500);
 };
+
+export default steps;
