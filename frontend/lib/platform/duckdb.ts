@@ -81,6 +81,9 @@ export async function runQuery(sql: string, maxRows = 500): Promise<QueryResult>
   }
 }
 
+// A remounted query builder may start before an old connection closes.
+let nextRowFile = 0;
+
 /**
  * Run SQL over an in-memory rowset (e.g. rows returned by the Data API).
  * The rows are registered as a `result` view for the duration of the call, so
@@ -92,12 +95,12 @@ export async function queryOverRows(
   maxRows = 2000
 ): Promise<QueryResult> {
   const db = await getDb();
-  const name = "__api_result.json";
+  const name = `__api_result_${++nextRowFile}.json`;
   await db.registerFileText(name, JSON.stringify(rows));
   const conn = await db.connect();
   try {
     await conn.query(
-      `CREATE OR REPLACE VIEW result AS SELECT * FROM read_json_auto('${name}')`
+      `CREATE TEMP VIEW result AS SELECT * FROM read_json_auto('${name}')`
     );
     const table = await conn.query(sql);
     const columns = table.schema.fields.map((f) => f.name);
@@ -114,7 +117,6 @@ export async function queryOverRows(
     }
     return { columns, rows: out, rowCount: table.numRows };
   } finally {
-    await conn.query("DROP VIEW IF EXISTS result").catch(() => undefined);
     await conn.close();
     await db.dropFile(name).catch(() => undefined);
   }

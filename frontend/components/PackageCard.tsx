@@ -21,7 +21,7 @@ const MAX_PIPELINES = 4;
  */
 function Pipelines({ pipelines }: { pipelines: PipelineLink[] }) {
   return (
-    <ul className="flex w-full flex-col items-center gap-1">
+    <ul className="hidden w-full sm:flex flex-col items-center gap-1">
       {pipelines.slice(0, MAX_PIPELINES).map((p) => (
         <li key={p.repo} className="flex flex-wrap items-center justify-center gap-x-1.5 text-center">
           <span className="text-xs text-muted-foreground">{p.label}</span>
@@ -55,151 +55,91 @@ const STATE_ICON: Record<ProducerState, { Icon: LucideIcon; ink: string }> = {
   unknown: { Icon: CircleHelp, ink: "text-status-cancelled-ink dark:text-status-cancelled" },
 };
 
-const cardIcon = buttonVariants({ variant: "ghost", size: "icon" });
+const cardIcon = buttonVariants({ variant: "ghost", size: "icon", className: "max-sm:size-8 max-sm:text-muted-foreground" });
+const desktopIcon = buttonVariants({ variant: "ghost", size: "icon", className: "max-sm:hidden" });
 
-const rowIcon =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
-
-/**
- * A package as one compact row, for phones (below `sm`, where the card would be a screen tall): a small
- * logo, the name, language and sports, two lines of description, the docs and source links, and one dot
- * for the worst state among the producers it reads, linked to that producer's /status group.
- */
-function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: PipelineLink[] }) {
-  const worst = worstPipeline(pipelines ?? []);
-  const worstIcon = worst ? STATE_ICON[worst.state] : null;
-  return (
-    <div className="flex items-start gap-3 rounded-md border border-border bg-card p-3 sm:hidden">
-      {pkg.logoHref ? (
-        <Image src={pkg.logoHref} alt="" width={40} height={46} className="size-10 shrink-0 object-contain" />
-      ) : (
-        <span aria-hidden className="size-10 shrink-0" />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1">
-          <h3 className="min-w-0 flex-1 truncate font-barlow text-lg font-semibold leading-6">
-            {pkg.repoType == "R" ? `{${pkg.title}}` : pkg.title}
-          </h3>
-          {pkg.docsHref ? (
-            <a href={pkg.docsHref} aria-label={`${pkg.title} documentation`} className={rowIcon}>
-              <FileText className="size-4" />
-            </a>
-          ) : null}
-          {pkg.sourceHref ? (
-            <a href={pkg.sourceHref} aria-label={`${pkg.title} source code`} className={rowIcon}>
-              <Github className="size-4" />
-            </a>
-          ) : null}
-          {worst ? (
-            <Link
-              prefetch={false}
-              href={`/status#${worst.anchor}`}
-              aria-label={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}
-              title={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}
-              className={rowIcon}
-            >
-              {worstIcon ? <worstIcon.Icon aria-hidden className={`size-4 ${worstIcon.ink}`} /> : null}
-            </Link>
-          ) : null}
-        </div>
-        <p className="font-mono text-xs leading-4 text-muted-foreground">
-          {[pkg.repoType, pkg.sports].filter(Boolean).join(" · ")}
-        </p>
-        {pkg.content ? (
-          <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{pkg.content}</p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** The full card, from `sm` up. */
-function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: PipelineLink[] }) {
+/** One DOM tree across breakpoints. The phone layout places actions beside the
+ * title, while desktop puts them below the description and pipeline list. */
+export default function PackageCard({ pkg, pipelines = [] }: {
+  pkg: PublicPackage;
+  pipelines?: PipelineLink[];
+}) {
+  const worst = worstPipeline(pipelines);
+  const status = worst && STATE_ICON[worst.state];
   const cheatsheet = cheatsheetHref(pkg.title, pkg.repoType);
   const cran = cranHref(pkg);
   const doi = cranDoi(pkg);
   const logo = pkg.logoHref ? (
-    <Image src={pkg.logoHref} alt={pkg.title} width={120} height={139} className="h-auto w-auto" />
+    <Image src={pkg.logoHref} alt="" width={120} height={139}
+      className="size-10 object-contain sm:h-auto sm:w-auto" />
   ) : null;
+  const position = "col-start-1 row-start-1 row-span-3 self-start sm:self-center";
   return (
-    <div className="rounded-xl border text-card-foreground group relative hidden h-full overflow-hidden border-transparent bg-card/90 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl sm:block">
-      {/* SDV-blue accent bar */}
-      <span className="absolute inset-x-0 top-0 h-0.5 bg-primary/60" />
-      <div className="flex h-full flex-col items-center gap-3 p-6">
-        <h3 className="font-barlow text-2xl font-semibold leading-snug tracking-tight">
-          {pkg.repoType == "R" ? `{${pkg.title}}` : pkg.title}
-        </h3>
-        {logo && pkg.docsHref ? (
-          <a href={pkg.docsHref} className="transition-transform duration-300 group-hover:scale-105">
-            {logo}
-          </a>
-        ) : logo}
-        {pkg.repoType || cran ? (
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {pkg.repoType ? (
-              <span className="rounded-full bg-primary/10 px-3 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                {pkg.sports} &middot; {pkg.repoType}
-              </span>
-            ) : null}
-            {cran && doi ? (
-              // one unit, so a long category pill wraps CRAN and DOI together
-              <span className="inline-flex gap-1.5">
-                <a href={cran} aria-label={`${pkg.title} on CRAN`} className={outlinePill}>
-                  CRAN
-                </a>
-                <a href={`https://doi.org/${doi}`} title={`DOI ${doi}`} aria-label={`DOI ${doi}`} className={outlinePill}>
-                  DOI
-                </a>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-        {pipelines?.length ? <Pipelines pipelines={pipelines} /> : null}
-        {pkg.content ? (
-          <p className="font-inter text-center text-sm text-muted-foreground">
-            {pkg.content}
-          </p>
-        ) : null}
-        <div className="mt-auto flex items-center justify-center gap-1 pt-2">
-          {pkg.sourceHref ? (
-            <a href={pkg.sourceHref} className={cardIcon} aria-label="Source code">
-              <Github className="h-5 w-5" />
-            </a>
+    <div className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border border-border bg-card p-3 text-card-foreground sm:flex sm:h-full sm:flex-col sm:gap-3 sm:overflow-hidden sm:rounded-xl sm:border-transparent sm:bg-card/90 sm:p-6 sm:shadow-sm sm:backdrop-blur sm:transition-all sm:duration-300 sm:hover:-translate-y-1 sm:hover:border-primary/40 sm:hover:shadow-xl">
+      <span className="absolute inset-x-0 top-0 hidden h-0.5 bg-primary/60 sm:block" />
+      <h3 className="col-start-2 row-start-1 min-w-0 wrap-anywhere font-barlow text-lg font-semibold leading-6 max-[24rem]:col-span-2 sm:text-2xl sm:leading-snug sm:tracking-tight">
+        {pkg.repoType === "R" ? `{${pkg.title}}` : pkg.title}
+      </h3>
+      {logo && pkg.docsHref ? (
+        <a href={pkg.docsHref} aria-label={`${pkg.title} documentation`}
+          className={`${position} transition-transform duration-300 group-hover:scale-105`}>
+          {logo}
+        </a>
+      ) : logo ? <div className={position}>{logo}</div> : null}
+      <p className="col-span-2 col-start-2 row-start-2 font-mono text-xs leading-4 text-muted-foreground sm:hidden">
+        {[pkg.repoType, pkg.sports].filter(Boolean).join(" · ")}
+      </p>
+      {pkg.repoType || cran ? (
+        <div className="hidden flex-wrap items-center justify-center gap-1.5 sm:flex">
+          {pkg.repoType ? (
+            <span className="rounded-full bg-primary/10 px-3 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">
+              {pkg.sports} &middot; {pkg.repoType}
+            </span>
           ) : null}
-          {pkg.docsHref ? (
-            <a href={pkg.docsHref} className={cardIcon} aria-label="Documentation">
-              <FileText className="h-5 w-5" />
-            </a>
-          ) : null}
-          {pkg.dataRepoHref ? (
-            <a href={pkg.dataRepoHref} className={cardIcon} aria-label="Data repository">
-              <Database className="h-5 w-5" />
-            </a>
-          ) : null}
-          {cheatsheet ? (
-            <a href={cheatsheet} download className={cardIcon} aria-label="Cheat sheet (PDF)">
-              <FileDown className="h-5 w-5" />
-            </a>
+          {cran && doi ? (
+            <span className="inline-flex gap-1.5">
+              <a href={cran} aria-label={`${pkg.title} on CRAN`} className={outlinePill}>CRAN</a>
+              <a href={`https://doi.org/${doi}`} title={`DOI ${doi}`} aria-label={`DOI ${doi}`} className={outlinePill}>DOI</a>
+            </span>
           ) : null}
         </div>
+      ) : null}
+      {pipelines.length > 0 ? <Pipelines pipelines={pipelines} /> : null}
+      {pkg.content ? (
+        <p className="col-span-2 col-start-2 row-start-3 mt-1 line-clamp-2 text-sm text-muted-foreground sm:mt-0 sm:line-clamp-none sm:text-center sm:font-inter">
+          {pkg.content}
+        </p>
+      ) : null}
+      <div className="col-start-3 row-start-1 flex items-center justify-center gap-1 max-[24rem]:col-span-2 max-[24rem]:col-start-2 max-[24rem]:row-start-4 max-[24rem]:mt-1 max-[24rem]:justify-start sm:mt-auto sm:pt-2">
+        {pkg.docsHref ? (
+          <a href={pkg.docsHref} aria-label={`${pkg.title} documentation`} className={cardIcon}>
+            <FileText />
+          </a>
+        ) : null}
+        {pkg.sourceHref ? (
+          <a href={pkg.sourceHref} aria-label={`${pkg.title} source code`} className={`${cardIcon} sm:order-first`}>
+            <Github />
+          </a>
+        ) : null}
+        {worst && status ? (
+          <Link prefetch={false} href={`/status#${worst.anchor}`}
+            aria-label={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}
+            title={`${worst.label} data pipeline: ${stateLabel(worst.state)}`}
+            className={`${cardIcon} sm:hidden`}>
+            <status.Icon aria-hidden className={status.ink} />
+          </Link>
+        ) : null}
+        {pkg.dataRepoHref ? (
+          <a href={pkg.dataRepoHref} className={desktopIcon} aria-label="Data repository">
+            <Database />
+          </a>
+        ) : null}
+        {cheatsheet ? (
+          <a href={cheatsheet} download className={desktopIcon} aria-label="Cheat sheet (PDF)">
+            <FileDown />
+          </a>
+        ) : null}
       </div>
     </div>
-  );
-}
-
-/** One package: a compact row below `sm`, the full card from `sm` up (only one is ever displayed). */
-export default function PackageCard({
-  pkg,
-  pipelines,
-}: {
-  pkg: PublicPackage;
-  /** Producers whose releases this package's loaders read (from the /status snapshot). */
-  pipelines?: PipelineLink[];
-}) {
-  return (
-    <>
-      <PackageRow pkg={pkg} pipelines={pipelines} />
-      <FullCard pkg={pkg} pipelines={pipelines} />
-    </>
   );
 }

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { checkSqlRace } from "./lib/check-sql-race.mjs";
 import { encode } from "next-auth/jwt";
 import { launchOptions, loadChromium } from "./lib/browser.mjs";
 
@@ -30,8 +31,9 @@ const upstream = createServer((req, res) => {
   }
   if (pathname === "/v1/cfb/team_summaries_weekly" &&
       searchParams.get("through_week") === "5" && searchParams.get("select") === columns.join(",") &&
-      searchParams.get("limit") === String(rows.length) && ![...searchParams.keys()].some(k => k.startsWith("grid."))) {
-    return res.end(JSON.stringify({ data: rows, count: rows.length }));
+      ["1", String(rows.length)].includes(searchParams.get("limit")) && ![...searchParams.keys()].some(k => k.startsWith("grid."))) {
+    const data = rows.slice(0, Number(searchParams.get("limit")));
+    return res.end(JSON.stringify({ data, count: data.length }));
   }
   res.writeHead(404).end("{}");
 });
@@ -65,6 +67,9 @@ async function exercise(browser, base, membership) {
     await cell.waitFor();
     assert.equal(await grid.locator("tbody tr[data-row]").count(), rows.length);
     assert.equal((await cell.innerText()).trim(), rows[0].pos_team);
+    await checkSqlRace(page, rows);
+    await page.goto(path);
+    await cell.waitFor();
     await cell.focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("p");
@@ -126,7 +131,7 @@ try {
     app.stdout.on("data", onStartup);
   });
   for (const membership of [null, false, true]) await exercise(browser, base, membership);
-  console.log("Guest, non-member, member query, keyboard, reload, pricing and sign-out passed.");
+  console.log("Guest, non-member, member query, SQL race, keyboard, reload, pricing and sign-out passed.");
 } finally {
   app?.kill();
   upstream.close();

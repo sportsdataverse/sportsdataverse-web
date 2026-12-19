@@ -30,9 +30,15 @@ async function requireWriter(): Promise<
 }
 
 export async function GET() {
+  const start = performance.now();
   const pkgs = await loadPackages(connectToDatabase, "api");
-  if (pkgs === null) return storageFailureResponse();
-  return NextResponse.json({ message: pkgs, success: true });
+  const elapsed = Math.round(performance.now() - start);
+  const response = pkgs === null
+    ? storageFailureResponse()
+    : NextResponse.json({ message: pkgs, success: true });
+  // Only the duration of the public read. Keep driver details in server logs.
+  response.headers.append("Server-Timing", `catalog;dur=${elapsed}`);
+  return response;
 }
 
 export async function POST(req: Request) {

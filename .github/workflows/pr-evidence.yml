@@ -80,6 +80,12 @@ jobs:
         # needs a real one, which ubuntu-latest no longer ships
         run: |
           npm i -g --no-audit --no-fund lighthouse@12 playwright-core@1
+          mkdir -p "$EVIDENCE_DIR"
+          {
+            node --version
+            google-chrome --version
+            npm ls -g --depth=0 lighthouse playwright-core
+          } | tee "$EVIDENCE_DIR/tool-versions.txt"
           playwright-core install ffmpeg
           sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
 

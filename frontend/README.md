@@ -30,7 +30,10 @@ Check that the screenshots resolve and the actual PR head still deploys.
 ## Verifying a release
 
 PR evidence requires three mobile Lighthouse runs each on `/` and `/packages`.
-Every preview LCP must be below 2500 ms. Inspect the per-run reports in the
+Every preview LCP must be below 2500 ms. Vercel sets
+`VERCEL_PREVIEW_FEEDBACK_ENABLED=0` for the Preview environment to keep
+feedback injection out of startup. The setting applies to new preview builds.
+The evidence artifact records browser and tool versions in `tool-versions.txt`. Inspect the per-run reports in the
 GitHub Actions artifact when a median hides an outlier. Check the LCP element,
 blocking requests and preview-only scripts before changing loading behavior.
 
@@ -44,8 +47,37 @@ and serves captured CFB rows locally. It checks access control, query results,
 keyboard state after reload and sign-out. The live GitHub OAuth handshake,
 org membership lookup and remote Data API are outside its scope. The empty
 test database has no warehouse heartbeat, so the public figures may be absent.
+The SQL regression check holds the installed DuckDB worker until a newer API
+result is visible. Only the matching DuckDB JSON extension can load remotely.
+
+Run `node scripts/check-platform-live.mjs` for the public provider and guest
+checks. For a release, run it locally with `--member` and complete GitHub login
+in the temporary Chrome window. It verifies the real Auth.js membership and
+a one-row CFB read on www.sportsdataverse.org, then closes the window. It
+does not save cookies or log user details. Keep this interactive mode out of CI.
 
 ## Investigating slow database reads
+
+The [production catalog workflow](../.github/workflows/catalog-health.yml)
+checks the public package API and rendered directory twice an hour. It fails
+after three unsuccessful attempts ten seconds apart, including a missing
+flagship, a fallback document, a missing `Server-Timing` catalog duration or
+a public read taking at least 1000 ms. The job summary separates server read
+time from full request time. Inspect the latest production deployment and
+logs before attributing a failed probe to MongoDB. The workflow also checks
+the GitHub provider and guest denial independently. It needs no secrets.
+
+Run `node scripts/check-catalog.mjs` to reproduce the probe, optionally with a
+deployment URL. For an aggregate report from a linked Vercel project, run
+
+```sh
+vercel logs --environment production --since 1h --query db.latency --json | node scripts/db-latency.mjs
+```
+
+Check Vercel's pagination and retention before treating the input as a complete
+window. The report estimates percentiles and timeout rates only for operations
+with at least 100 observed events. A missing sample is not a zero. Compare
+similar windows before introducing a sustained timeout-rate alert.
 
 Filter server logs on `event = db.latency` and group by `operation` and
 `outcome`. Check timeouts and errors first. Compare slow package reads with
