@@ -1,0 +1,2 @@
+{"type":"log","data":{"message":"{\"operation\":\"packages.directory\",\"elapsedMs\":54,\"outcome\":\"ok\",\"event\":\"db.latency\",\"sampleRate\":0.05}","truncated":false}}
+{"type":"summary","recordsReturned":1,"timeRange":{"start":"2026-12-19T14:46:05Z","end":"2026-12-19T14:46:10Z"},"excludedIntervals":[],"pagination":{"hasMore":false}}

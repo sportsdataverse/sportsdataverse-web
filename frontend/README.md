@@ -57,6 +57,9 @@ checks. For a release, run it locally with `--member` and complete GitHub login
 in the temporary Chrome window. It verifies the real Auth.js membership and
 a one-row CFB read on www.sportsdataverse.org, then closes the window. It
 does not save cookies or log user details. Keep this interactive mode out of CI.
+The isolated platform job exercises the same membership assertion, exact
+one-row query and projected fields against a captured CFB release. It also
+confirms that guests and non-members cannot issue that query.
 
 ## Investigating slow database reads
 
@@ -69,8 +72,12 @@ time from full request time. Inspect the latest production deployment and
 logs before attributing a failed probe to MongoDB. The workflow also checks
 the GitHub provider and guest denial independently. It needs no secrets.
 
-Run `node scripts/check-catalog-schedule.mjs` **outside Actions** to detect missed
-runs. It uses public GitHub history and exits nonzero unless both most recent
+Run `node scripts/check-production.mjs` **outside Actions** for an independent
+hourly check. It runs the schedule, catalog and guest probes even if another
+probe fails. A nonzero exit lists the failed checks. A schedule-only failure
+means the live site passed while monitoring coverage needs investigation.
+
+Use `node scripts/check-catalog-schedule.mjs` to diagnose missed runs. It uses public GitHub history and exits nonzero unless both most recent
 completed scheduled runs succeeded and were created within 90 minutes.
 A manual dispatch or rerun of an older job cannot establish fresh coverage.
 On failure, check the workflow history and run both live probes independently.
@@ -83,10 +90,20 @@ deployment URL. For an aggregate report from a linked Vercel project, run
 vercel logs --environment production --since 1h --query db.latency --json | node scripts/db-latency.mjs
 ```
 
-Check Vercel's pagination and retention before treating the input as a complete
-window. The report estimates percentiles and timeout rates only for operations
-with at least 100 observed events. A missing sample is not a zero. Compare
-similar windows before introducing a sustained timeout-rate alert.
+To accumulate enough samples across retention windows, add
+`--snapshot <new-file.jsonl>` to the Node command. Use absolute UTC
+`--since` and `--until` boundaries on the Vercel command and store snapshots
+outside the checkout. The CLI must include the final JSON summary. Shorten
+the interval if the response is paginated, truncated or missing records.
+Snapshots contain the time range and only operation, duration, outcome and
+sampling rate. Existing files are never overwritten.
+
+Combine non-overlapping windows from the same environment by piping their
+JSONL to the reporter. For example, in PowerShell run
+`Get-Content $first, $second | node scripts/db-latency.mjs`.
+Check the listed intervals for gaps. Estimates cover only the observed
+windows. Percentiles and timeout rates require at least 100 observed events
+per operation. A missing sample is not a zero.
 
 Filter server logs on `event = db.latency` and group by `operation` and
 `outcome`. Check timeouts and errors first. Compare slow package reads with

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { checkMember, memberQuery } from "./lib/check-member.mjs";
 import { checkExplore } from "./lib/check-explore.mjs";
 import { checkSqlRace } from "./lib/check-sql-race.mjs";
 import { encode } from "next-auth/jwt";
@@ -30,11 +31,18 @@ const upstream = createServer((req, res) => {
     const fields = { team_id: "BIGINT", pos_team: "VARCHAR", EPAplay_off: "DOUBLE", EPAplay_def: "DOUBLE" };
     return res.end(JSON.stringify({ schema_name: "cfb", tables: { team_summaries_weekly: fields } }));
   }
-  if (pathname === "/v1/cfb/team_summaries_weekly" &&
-      searchParams.get("through_week") === "5" && searchParams.get("select") === columns.join(",") &&
-      ["1", String(rows.length)].includes(searchParams.get("limit")) && ![...searchParams.keys()].some(k => k.startsWith("grid."))) {
-    const data = rows.slice(0, Number(searchParams.get("limit")));
-    return res.end(JSON.stringify({ data, count: data.length }));
+  if (pathname === "/v1/cfb/team_summaries_weekly" && searchParams.get("through_week") === "5" &&
+      ![...searchParams.keys()].some(k => k.startsWith("grid."))) {
+    const select = searchParams.get("select");
+    const limit = searchParams.get("limit");
+    if (select === "team_id,pos_team" && limit === "1") {
+      const { team_id, pos_team } = rows[0];
+      return res.end(JSON.stringify({ data: [{ team_id, pos_team }], count: 1 }));
+    }
+    if (select === columns.join(",") && ["1", String(rows.length)].includes(limit)) {
+      const data = rows.slice(0, Number(limit));
+      return res.end(JSON.stringify({ data, count: data.length }));
+    }
   }
   res.writeHead(404).end("{}");
 });
@@ -58,11 +66,14 @@ async function exercise(browser, base, membership) {
     if (!membership) {
       await page.getByRole("button", { name: membership === null ? "Sign in with GitHub" : "Sign out" }).waitFor();
       assert.equal((await context.request.get(`/api/platform/query/run?${query}`)).status(), 401);
+      assert.equal((await context.request.get(memberQuery, { maxRedirects: 0 })).status(), 401);
       assert.equal((await context.request.get("/pricing")).status(), 404);
       assert.equal(requests.length, 0, "a gated page or API contacted the warehouse");
       return;
     }
 
+    const { team_id, pos_team } = rows[0];
+    assert.deepEqual(await checkMember(context.request), { team_id, pos_team });
     const grid = page.getByRole("grid");
     const cell = grid.locator('[data-cell="0-1"]');
     await cell.waitFor();

@@ -8,11 +8,13 @@ async function checkSchedule() {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`GitHub run history returned HTTP ${response.status}`);
   const { workflow_runs: runs } = await response.json();
+  if (!Array.isArray(runs)) throw new Error("Invalid GitHub run history");
+  console.log(`Completed scheduled runs found (latest two): ${runs.length}`);
   for (const run of runs) {
     console.log(`${run.created_at} ${run.conclusion} ${run.html_url}`);
   }
   const now = Date.now();
-  const healthy = runs.length === 2 && runs.every(run => {
+  const healthy = runs.length === 2 && runs[0].id !== runs[1].id && runs.every(run => {
     const age = (now - Date.parse(run.created_at)) / 60000;
     return run.event === "schedule" && run.conclusion === "success" && age >= 0 && age <= maxAgeMinutes;
   });

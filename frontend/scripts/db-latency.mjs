@@ -1,30 +1,28 @@
 // Feed Vercel runtime JSONL (or raw db.latency messages) via stdin.
 // Aggregate only fixed event fields. Never echo log messages or request details.
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { readTimings } from "./lib/db-window.mjs";
 
+const { values: { snapshot } } = parseArgs({ options: { snapshot: { type: "string" } } });
+const input = createInterface({ input: process.stdin });
+const { samples, windows } = await readTimings(input, Boolean(snapshot)).catch(error => {
+  console.error("Database report unavailable.", error.message);
+  process.exit(1);
+});
+if (!samples.length) {
+  console.error("No database timing samples. Check the selected window and retention.");
+  process.exit(1);
+}
+if (snapshot) {
+  const record = { type: "db.latency.window", ...windows[0] };
+  writeFileSync(snapshot, JSON.stringify(record) + "\n", { flag: "wx", mode: 0o600 });
+}
 const groups = new Map();
-const ops = new Set(["client.connect", "pool.checkout", "packages.api", "packages.directory", "packages.count", "warehouse.status"]);
-let invalid = 0;
-for await (const line of createInterface({ input: process.stdin })) {
-  if (!line.includes("db.latency")) continue;
-  try {
-    const row = JSON.parse(line);
-    const message = row.data?.message ?? row.message ?? row;
-    const event = typeof message === "string" ? JSON.parse(message) : message;
-    if (event.event !== "db.latency") continue;
-    const { operation, elapsedMs, sampleRate, outcome } = event;
-    if (!ops.has(operation) || !Number.isFinite(elapsedMs) || elapsedMs < 0 ||
-        !Number.isFinite(sampleRate) || sampleRate <= 0 || sampleRate > 1 ||
-        !["ok", "timeout", "error"].includes(outcome)) {
-      invalid++;
-      continue;
-    }
-    if (!groups.has(operation)) groups.set(operation, []);
-    groups.get(operation).push({ elapsedMs, weight: 1 / sampleRate, outcome });
-  } catch {
-    invalid++;
-  }
+for (const { operation, elapsedMs, outcome, sampleRate } of samples) {
+  if (!groups.has(operation)) groups.set(operation, []);
+  groups.get(operation).push({ elapsedMs, weight: 1 / sampleRate, outcome });
 }
 
 const lines = [
@@ -46,9 +44,8 @@ for (const [name, rows] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
   lines.push(`| ${name} | ${rows.length} | ${Math.round(total)} | ${percentile(0.5)} | ${percentile(0.95)} | ${timeouts.length} | ${errors} | ${rate} |`);
 }
 lines.push("", "Estimates use inverse sampling weights. Dashes indicate fewer than 100 observed events.");
-if (!groups.size || invalid) {
-  lines.push(`Incomplete input. Found ${groups.size} operations and ${invalid} unparseable timing records.`);
-  process.exitCode = 1;
+for (const window of windows) {
+  lines.push(`- ${window.start} to ${window.end} · ${window.samples.length} samples`);
 }
 const markdown = lines.join("\n") + "\n";
 process.stdout.write(markdown);

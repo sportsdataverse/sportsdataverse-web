@@ -1,0 +1,3 @@
+{"type":"log","data":{"message":"{\"operation\":\"pool.checkout\",\"elapsedMs\":441,\"outcome\":\"ok\",\"event\":\"db.latency\",\"sampleRate\":1}","truncated":false}}
+{"type":"log","data":{"message":"{\"operation\":\"packages.count\",\"elapsedMs\":3426,\"outcome\":\"timeout\",\"event\":\"db.latency\",\"sampleRate\":1}","truncated":false}}
+{"type":"summary","recordsReturned":2,"timeRange":{"start":"2026-12-19T09:08:10Z","end":"2026-12-19T09:08:12Z"},"excludedIntervals":[],"pagination":{"hasMore":false}}
