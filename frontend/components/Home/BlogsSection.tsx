@@ -1,6 +1,3 @@
-"use client";
-
-import { HomeHeading } from "@components/HomeHeading";
 import Link from "next/link";
 import Blog from "../Blog";
 import { FrontMatter } from "@lib/types";
@@ -8,12 +5,10 @@ import { FrontMatter } from "@lib/types";
 export default function BlogsSection({ blogs }: { blogs: FrontMatter[] }) {
   return (
     <section className="mx-5 mb-5">
-      <HomeHeading title="Recent Posts" />
+      <h2 className="my-2 w-full text-left font-inter text-3xl font-bold">Recent Posts</h2>
 
       <div className="grid grid-cols-1 gap-4 mx-auto">
-        {blogs.map((blog, index) => {
-          return <Blog key={`home-blog-${index}`} blog={blog} animate />;
-        })}
+        {blogs.map((blog) => <Blog key={blog.slug} blog={blog} />)}
 
         <Link
           href="/blog"

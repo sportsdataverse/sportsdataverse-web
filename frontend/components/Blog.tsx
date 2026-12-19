@@ -1,29 +1,14 @@
 import Link from "next/link";
 import { getFormattedDate } from "@utils/date";
 import { FrontMatter } from "@lib/types";
-import { useRef } from "react";
 import Image from "next/image";
 import { homeProfileImage } from "@utils/utils";
-import { motion } from "motion/react";
-import { BlogCardAnimation } from "@content/FramerMotionVariants";
 
-export default function Blog({
-  blog,
-  animate = false,
-}: {
-  blog: FrontMatter;
-  animate?: boolean;
-}) {
-  const blogRef = useRef(null);
+export default function Blog({ blog }: { blog: FrontMatter }) {
   const authorName = blog.author?.name  ? blog.author.name : "SportsDataverse Contributor";
   const authorPicture = blog.author?.picture ? blog.author.picture : homeProfileImage;
   return (
-    <motion.article
-      ref={blogRef}
-      variants={BlogCardAnimation}
-      initial={animate && "hidden"}
-      whileInView={animate ? "visible" : ""}
-      viewport={{ once: true }}
+    <article
       className="group bg-card rounded-2xl p-2 flex flex-col sm:flex-row items-center w-full sm:w-[95%] mx-auto gap-2 md:gap-7 shadow-md md:shadow-lg ring-1 ring-transparent transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:ring-primary/30"
     >
       <div className="relative aspect-[1200/630] w-full shrink-0 self-stretch overflow-hidden rounded-xl sm:aspect-auto sm:w-2/5 sm:min-h-40">
@@ -74,6 +59,6 @@ export default function Blog({
           </p>
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 }

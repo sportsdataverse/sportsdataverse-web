@@ -1,3 +1,5 @@
+import { Toaster } from "@components/ui/sonner";
+import { TooltipProvider } from "@components/ui/tooltip";
 import type { Metadata } from "next";
 import { requireOrgMember } from "@lib/platform/auth";
 import { isStaff as staffRole } from "@lib/staff";
@@ -26,14 +28,17 @@ export default async function PlatformLayout({
   const isAdmin = session.role === "admin";
   const isStaff = staffRole(session);
   return (
-    <div className="flex min-h-dvh">
-      <PlatformSidebar isAdmin={isAdmin} isStaff={isStaff} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <PlatformTopbar login={session.login ?? null} isAdmin={isAdmin} isStaff={isStaff} />
-        <main className="min-w-0 flex-1 px-6 py-6">{children}</main>
+    <TooltipProvider delayDuration={200}>
+      <div className="flex min-h-dvh">
+        <PlatformSidebar isAdmin={isAdmin} isStaff={isStaff} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PlatformTopbar login={session.login ?? null} isAdmin={isAdmin} isStaff={isStaff} />
+          <main className="min-w-0 flex-1 px-6 py-6">{children}</main>
+        </div>
+        <CommandMenu isAdmin={isAdmin} isStaff={isStaff} />
+        <PlatformBeacon login={session.login ?? null} />
       </div>
-      <CommandMenu isAdmin={isAdmin} isStaff={isStaff} />
-      <PlatformBeacon login={session.login ?? null} />
-    </div>
+      <Toaster richColors position="top-right" />
+    </TooltipProvider>
   );
 }

@@ -33,12 +33,19 @@ The table below records the baseline. The branch now includes the following work
   and hover rail live in GridComparison.tsx. The extraction preserved the NBA
   and CFB chart DOM at 390 and 1280 pixels. A subsequent fix lets the overlay
   status wrap while keeping plots aligned, verified down to 320 pixels.
-  The next useful split is grid keyboard and focus management, with coverage for
-  virtualization and reordering before changing those coupled behaviors.
-- The home hero renders on the server without waiting for viewport animation.
-  Only the condensed headlines are preloaded. Inter may use its fallback on
-  a slow first visit. Compare the mobile medians for / and /packages in PR
-  evidence and check layout shifts alongside LCP.
+- Grid navigation and shortcut recognition live in lib/platform/gridKeyboard.ts.
+  hooks/useGridFocus.ts owns the roving tab stop and scroll window. Sorting
+  keeps the displayed position. Pin and qualifier filters follow the original
+  row when possible. The virtual walkthrough exports exerciseVirtualGrid so the
+  same assertions run against a mounted capture of 10,000 ESPN CFB drives.
+- lib/mdxFiles.ts restricts filesystem reads to three content directories.
+  Keep the paths literal for Turbopack tracing. The views API counts published
+  posts and snippets only. The build comparison covered text and links on 37 pages.
+- The home hero and recent posts render on the server. Public phone layouts
+  use system body fonts. Platform pages retain Inter and own the tooltip and
+  toast providers. Only the wordmark is preloaded. Run scripts/wordmark.py
+  with fonttools[woff] to regenerate it when either brand label changes.
+  Compare mobile LCP and layout shift on / and /packages in the PR evidence.
 
 ## Decision
 

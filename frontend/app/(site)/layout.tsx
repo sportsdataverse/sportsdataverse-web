@@ -11,7 +11,7 @@ export default function SiteLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="public-site flex min-h-dvh flex-col">
       <SiteNav />
       {/* Keep the ticker's line height, padding and border while its optional reads run. */}
       <Suspense fallback={
