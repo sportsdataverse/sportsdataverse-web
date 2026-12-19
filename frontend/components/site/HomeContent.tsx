@@ -1,4 +1,4 @@
-import Image from "next/image";
+import StaticPicture from "@components/StaticPicture";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import BlogsSection from "@components/Home/BlogsSection";
@@ -77,7 +77,7 @@ export default function HomeContent({
 
         <div className="hidden justify-center md:flex">
           <div className="flex size-64 items-center justify-center rounded-full border border-border bg-card p-6 shadow-sm lg:size-72">
-            <Image
+            <StaticPicture
               src={homeProfileImage}
               className="rounded-full"
               width={933}

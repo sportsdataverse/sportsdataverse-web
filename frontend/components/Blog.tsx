@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getFormattedDate } from "@utils/date";
 import { FrontMatter } from "@lib/types";
-import Image from "next/image";
+import StaticPicture from "@components/StaticPicture";
 import { homeProfileImage } from "@utils/utils";
 
 export default function Blog({ blog }: { blog: FrontMatter }) {
@@ -12,7 +12,7 @@ export default function Blog({ blog }: { blog: FrontMatter }) {
       className="group bg-card rounded-2xl p-2 flex flex-col sm:flex-row items-center w-full sm:w-[95%] mx-auto gap-2 md:gap-7 shadow-md md:shadow-lg ring-1 ring-transparent transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:ring-primary/30"
     >
       <div className="relative aspect-[1200/630] w-full shrink-0 self-stretch overflow-hidden rounded-xl sm:aspect-auto sm:w-2/5 sm:min-h-40">
-        <Image
+        <StaticPicture
           title={blog.title}
           alt={blog.title}
           src={blog.image}
@@ -37,10 +37,10 @@ export default function Blog({ blog }: { blog: FrontMatter }) {
         <div className="flex items-center justify-between mt-auto">
           <div className="z-10 flex items-center gap-3 font-barlow">
             <div className="w-[30px]">
-              <Image
+              <StaticPicture
                 alt={authorName}
-                height={933}
-                width={933}
+                height={30}
+                width={30}
                 src={authorPicture}
                 className="rounded-full !m-0 h-full"
               />

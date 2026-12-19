@@ -6,8 +6,11 @@ import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { ChevronDown, Github, Menu, Moon, Sun, Terminal, X } from "lucide-react";
-import { Button } from "@components/ui/button";
-import { cn } from "@lib/utils";
+import { clsx } from "clsx";
+import { buttonVariants } from "@components/ui/buttonVariants";
+
+const iconButton = buttonVariants({ variant: "ghost", size: "icon" });
+const memberButton = buttonVariants({ variant: "outline", size: "sm" });
 
 const LINKS = [
   { href: "/packages", label: "Packages" },
@@ -39,16 +42,16 @@ function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- mount flag avoids a hydration mismatch on the theme icon
   useEffect(() => setMounted(true), []);
-  if (!mounted) return <Button variant="ghost" size="icon" aria-label="Toggle theme" />;
+  if (!mounted) return <button type="button" className={iconButton} aria-label="Toggle theme" />;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
+    <button
+      type="button"
+      className={iconButton}
       aria-label="Toggle theme"
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
       {resolvedTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-    </Button>
+    </button>
   );
 }
 
@@ -60,35 +63,34 @@ function MemberAction() {
   if (session && session.provider !== "github") {
     return (
       <>
-        <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
-          <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined}>
-            Account
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => signOut({ callbackUrl: "/" })}>
+        <Link
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+          href="/account"
+          aria-current={pathname === "/account" ? "page" : undefined}
+        >
+          Account
+        </Link>
+        <button type="button" className={memberButton} onClick={() => signOut({ callbackUrl: "/" })}>
           Sign out
-        </Button>
+        </button>
       </>
     );
   }
   if (session?.isOrgMember) {
     return (
-      <Button asChild size="sm" className="hidden gap-2 sm:inline-flex">
-        <Link href="/platform">
-          <Terminal className="size-3.5" /> Platform
-        </Link>
-      </Button>
+      <Link href="/platform" className={buttonVariants({ size: "sm" })}>
+        <Terminal className="size-3.5" /> Platform
+      </Link>
     );
   }
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="hidden gap-2 sm:inline-flex"
+    <button
+      type="button"
+      className={memberButton}
       onClick={() => signIn("github", { callbackUrl: "/platform" })}
     >
       <Github className="size-3.5" /> Member sign in
-    </Button>
+    </button>
   );
 }
 
@@ -130,10 +132,11 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
       }}
     >
       <summary
-        className={cn(
-          "relative flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
-          active &&
-            "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
+        className={clsx(
+          "relative flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+          active
+            ? "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
+            : "text-muted-foreground"
         )}
       >
         Learn
@@ -187,10 +190,11 @@ export default function SiteNav() {
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground",
-                  active &&
-                    "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
+                className={clsx(
+                  "relative px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
+                  active
+                    ? "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
+                    : "text-muted-foreground"
                 )}
               >
                 {l.label}
@@ -200,18 +204,17 @@ export default function SiteNav() {
           <LearnMenu pathname={pathname} />
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
-          <MemberAction />
+          <div className="hidden sm:contents"><MemberAction /></div>
           <ThemeToggle />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
+          <button
+            type="button"
+            className={clsx(iconButton, "lg:hidden")}
             aria-label="Open menu"
             aria-haspopup="dialog"
             onClick={() => drawer.current?.showModal()}
           >
             <Menu className="size-5" />
-          </Button>
+          </button>
           <dialog
             ref={drawer}
             aria-label="SportsDataverse navigation"

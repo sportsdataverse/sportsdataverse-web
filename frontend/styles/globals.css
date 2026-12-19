@@ -77,7 +77,7 @@
 }
 
 /* Uncommon glyphs still use the full display face. */
-@utility font-headline { font-family: var(--font-sdv-headline), var(--font-display); }
+@utility font-headline { font-family: var(--font-sdv-headline, var(--font-barlow-condensed)), var(--font-display); }
 
 /* Legacy font utilities kept during migration (reference next/font vars). */
 @utility font-inter { font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; }
