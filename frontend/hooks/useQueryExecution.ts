@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import type { QueryResult as SqlResult } from "@lib/platform/duckdb";
 
 interface QueryResult {
+  params: string;
   schema_name: string;
   table: string;
   count: number;
@@ -31,18 +32,18 @@ export default function useQueryExecution() {
   async function run(schema: string, table: string, params: URLSearchParams) {
     if (!schema || !table) return;
     // the names this run asked for: the response carries none, and the builder may move on before it lands
-    const asked = { id: ++runId.current, schema, table };
+    const asked = { id: ++runId.current, schema, table, params: params.toString() };
     setRunning(true);
     setSqlResult(null);
     try {
-      const res = await fetch(`/api/platform/query/run?${params}`);
+      const res = await fetch(`/api/platform/query/run?${asked.params}`);
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`);
       }
-      const body = (await res.json()) as QueryResult;
+      const body = (await res.json()) as Pick<QueryResult, "data" | "count">;
       if (asked.id !== runId.current) return;
-      setResult({ ...body, schema_name: asked.schema, table: asked.table });
+      setResult({ ...body, params: asked.params, schema_name: asked.schema, table: asked.table });
     } catch (err) {
       if (asked.id !== runId.current) return;
       toast.error("Query failed", {

@@ -36,7 +36,17 @@ export async function checkSqlRace(page, rows) {
     })]);
     await editor.press("Control+Enter");
     await page.locator('input[type="number"][max="10000"]').fill("1");
+    await page.getByText("Run to apply your edits.", { exact: false }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("limit"), String(rows.length));
+    assert.equal(await grid.locator("tbody tr[data-row]").count(), rows.length);
+    const csv = url => url.pathname === "/api/platform/query/run" && url.searchParams.get("format") === "csv";
+    await page.route(csv, route => route.abort(), { times: 1 });
+    const request = page.waitForRequest(request => csv(new URL(request.url())));
+    await page.getByRole("button", { name: "CSV", exact: true }).click();
+    assert.equal(new URL((await request).url()).searchParams.get("limit"), String(rows.length));
+    await page.getByText("CSV export failed").first().waitFor();
     await page.getByRole("button", { name: "Run", exact: true }).click();
+    await page.waitForURL(url => url.searchParams.get("limit") === "1");
     await page.waitForFunction(() => document.querySelectorAll("tbody tr[data-row]").length === 1);
   } finally {
     release.resolve();

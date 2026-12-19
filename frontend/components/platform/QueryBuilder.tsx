@@ -168,9 +168,11 @@ export default function QueryBuilder({
   }
 
   const params = queryViewParams({ schema, table, filters, select, order, limit });
-  // The address bar = the API request (`params`, which run/CSV/curl use) plus
-  // the grid's grid.* keys, which never reach the Data API.
-  const pageParams = new URLSearchParams(params);
+  // Only a successful Run changes the request behind visible rows. Grid keys
+  // belong to the page URL alone. Before the first result, share the draft.
+  const applied = result?.params ?? params.toString();
+  const hasDraft = applied !== params.toString();
+  const pageParams = new URLSearchParams(applied);
   gridViewParams(gridView, pageParams);
   useUrlMirror(pageParams);
 
@@ -183,7 +185,7 @@ export default function QueryBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, from the URL
   }, []);
   const apiUrl = `https://data.sportsdataverse.org/v1/${schema}/${table}?${(() => {
-    const p = new URLSearchParams(params);
+    const p = new URLSearchParams(applied);
     p.delete("schema");
     p.delete("table");
     return p.toString();
@@ -191,19 +193,25 @@ export default function QueryBuilder({
   const curl = `curl -H "Authorization: Bearer $SDV_API_KEY" \\\n  "${apiUrl}"`;
 
   async function downloadCsv() {
-    const p = new URLSearchParams(params);
+    const p = new URLSearchParams(applied);
     p.set("format", "csv");
-    const res = await fetch(`/api/platform/query/run?${p}`);
-    if (!res.ok) {
-      toast.error(`CSV export failed (HTTP ${res.status})`);
-      return;
+    try {
+      const res = await fetch(`/api/platform/query/run?${p}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      try {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${schema}_${table}.csv`;
+        a.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      toast.error("CSV export failed", {
+        description: error instanceof Error ? error.message : String(error),
+      });
     }
-    const blob = await res.blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${schema}_${table}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
   function addTagFilter(column: string) {
@@ -313,6 +321,14 @@ export default function QueryBuilder({
               <Download className="size-4" /> CSV
             </Button>
           </div>
+
+          {hasDraft || sqlResult ? (
+            <p role="status" className="font-inter text-sm text-muted-foreground">
+              The link, curl and CSV use the last successful API query.
+              {hasDraft ? " Run to apply your edits." : ""}
+              {sqlResult ? " Local SQL changes only the grid." : ""}
+            </p>
+          ) : null}
 
           {/* table picker: searchable chip rail, not a blind dropdown */}
           <div className="flex flex-col gap-2">
