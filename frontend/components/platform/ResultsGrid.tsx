@@ -173,10 +173,9 @@ export default function ResultsGrid({
   // for "reset state when a prop changes"), so there's no stale frame.
   const [cols, setCols] = useState(columns);
   const [lastRows, setLastRows] = useState(rows);
-  const changed = cols.length !== columns.length || cols.some((name, i) => name !== columns[i]);
-  if (changed || lastRows !== rows) {
-    const next = reconcileResult(cols, changed ? columns : cols, rows,
-      { sort, filters, tint, pin: null, qualified, preset, basis }, pins);
+  const next = reconcileResult(cols, columns, rows, lastRows !== rows,
+    { sort, filters, tint, pin: null, qualified, preset, basis }, pins);
+  if (next) {
     if (next.schema) {
       setCols(columns);
       setPreset(next.schema.preset);

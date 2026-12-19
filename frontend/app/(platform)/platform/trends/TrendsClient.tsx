@@ -44,6 +44,9 @@ import {
  * panel per team of a conference or division, on one y scale.
  */
 
+type TrendOptions = Awaited<ReturnType<typeof loadTrendOptions>>;
+const EMPTY_OPTIONS: TrendOptions = { teams: [], stats: [], lookup: null, lastWeek: Infinity };
+
 const DATA_REPO = "sportsdataverse/sportsdataverse-data";
 
 /** A refused pick, the charted teams with no rows for the stat, a stat the
@@ -73,12 +76,8 @@ function proxyUrl(release: { tag: string }, asset: string): string {
 
 export default function TrendsClient({ initial }: { initial: TrendsView }) {
   const [sportKey, setSportKey] = useState(initial.sport);
-  const [teamOptions, setTeamOptions] = useState<string[]>([]);
-  const [stats, setStats] = useState<{ name: string; label: string }[]>([]);
-  // Release team-key cell → name, for a source whose team column is an id.
-  const [nameOf, setNameOf] = useState<Map<string, string> | null>(null);
-  // A weekly file's last played week: later weeks are a forward-filled tail.
-  const [lastWeek, setLastWeek] = useState(Infinity);
+  const [options, setOptions] = useState(EMPTY_OPTIONS);
+  const { teams: teamOptions, stats, lookup: nameOf, lastWeek } = options;
   const [season, setSeason] = useState(initial.season);
   // Picks by position = colour slot (see lib/platform/trends.ts). The ref is
   // the live value for a chart that lands after a removal made while loading.
@@ -173,13 +172,10 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
         setBusy("Loading teams & stats…");
         setError(null);
         const { runQuery } = await import("@lib/platform/duckdb");
-        const options = await loadTrendOptions(sport, proxyUrl(sport, listAsset), runQuery, signal);
+        const loaded = await loadTrendOptions(sport, proxyUrl(sport, listAsset), runQuery, signal);
         if (signal.aborted) return;
-        setTeamOptions(options.teams);
-        setStats(options.stats);
-        setNameOf(options.lookup);
-        setLastWeek(options.lastWeek);
-        checkLinkedPicks(options.teams, options.stats);
+        setOptions(loaded);
+        checkLinkedPicks(loaded.teams, loaded.stats);
       } catch (e) {
         if (!signal.aborted) {
           setError(e instanceof Error ? e.message : String(e));
@@ -351,7 +347,7 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     }
   }
 
-  useEffect(() => {
+  const chartLoadedOptions = useEffectEvent(() => {
     if (!teamOptions.length || !stats.length) return;
     const armed = autoRun.current;
     autoRun.current = false;
@@ -359,8 +355,11 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     // it); they chart too when the stat is in this file.
     if (view === "multiples") void run();
     else if (armed && picked.some((t) => t !== null && teamOptions.includes(t)) && stats.some((s) => s.name === stat)) void run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the lists arrive
-  }, [teamOptions, stats]);
+  });
+
+  useEffect(() => {
+    chartLoadedOptions();
+  }, [options]);
 
   /** Switch between the overlay and the panels; each charts what it can. */
   function switchView(next: TrendsView["view"]) {
@@ -394,10 +393,7 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     runs.next();
     setBusy(null);
     setSeason(next);
-    setTeamOptions([]);
-    setStats([]);
-    setNameOf(null);
-    setLastWeek(Infinity);
+    setOptions(EMPTY_OPTIONS);
     setChart(null);
     setPanels(null);
     setNote(null);
@@ -473,10 +469,7 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
                 setBusy(null);
                 setSportKey(s.key);
                 setSeason("");
-                setTeamOptions([]);
-                setStats([]);
-                setNameOf(null);
-                setLastWeek(Infinity);
+                setOptions(EMPTY_OPTIONS);
                 setPicks([]);
                 setPending("");
                 setStat("");

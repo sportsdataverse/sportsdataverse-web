@@ -16,6 +16,20 @@ try {
     offline: false, latency: 150, downloadThroughput: 204800, uploadThroughput: 96000,
   });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  // Track fallback re-entry even when the browser preserves the tap.
+  await page.addInitScript(() => {
+    let shown = false;
+    function sample() {
+      const visible = document.querySelector('main input[name="package-search"]')?.getClientRects().length;
+      if (shown && !visible) {
+        performance.mark("directory-disappeared");
+        return;
+      }
+      if (visible) shown = true;
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
   const response = await page.goto(new URL("/packages", base).href, { waitUntil: "commit" });
   assert.equal(response?.status(), 200);
   const target = await page.waitForFunction(() => {
@@ -34,17 +48,31 @@ try {
   const api = await page.request.get(new URL("/api/packages", base).href);
   assert.equal(api.status(), 200);
   const { message: packages } = await api.json();
-  const titles = packages.filter(p => p.repoType === "Python").map(p => p.title);
+  for (const pkg of packages) {
+    for (const key of ["createdBy", "updatedBy", "submittedBy", "orgTierRequested"]) {
+      assert.ok(!(key in pkg), `public package includes ${key}`);
+    }
+  }
+  const pythonPackages = packages.filter(p => p.repoType === "Python");
+  const titles = pythonPackages.map(p => p.title).sort();
   assert.ok(titles.includes("sportsdataverse"));
-  assert.deepEqual((await cards.allTextContents()).sort(), titles.sort());
-  await page.getByRole("textbox", { name: "Search packages" }).fill("sportsdataverse");
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll("main section h3")].filter(el => el.getClientRects().length).length === 1
+  assert.deepEqual((await cards.allTextContents()).sort(), titles);
+
+  // Other packages can mention the flagship in their description.
+  const query = "sportsdataverse";
+  const matches = pythonPackages
+    .filter(p => [p.title, p.sports, p.content].some(field => String(field).toLowerCase().includes(query)))
+    .map(p => p.title).sort();
+  await page.getByRole("textbox", { name: "Search packages" }).fill(query);
+  await page.waitForFunction(count =>
+    [...document.querySelectorAll("main section h3")].filter(el => el.getClientRects().length).length === count,
+    matches.length
   );
-  assert.deepEqual(await cards.allTextContents(), ["sportsdataverse"]);
+  assert.deepEqual((await cards.allTextContents()).sort(), matches);
   const logo = page.locator('main img[src*="sdv-py-logo"]:visible').first();
   await logo.scrollIntoViewIfNeeded();
   await logo.evaluate(img => img.decode());
+  assert.equal(await page.evaluate(() => performance.getEntriesByName("directory-disappeared").length), 0);
   console.log("First tap, catalog parity, search and sdv-py logo passed");
 } finally {
   await browser.close();

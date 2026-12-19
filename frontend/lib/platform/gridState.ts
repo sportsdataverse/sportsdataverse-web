@@ -28,12 +28,15 @@ export function reconcileResult(
   previous: string[],
   columns: string[],
   rows: (string | null)[][],
+  rowsChanged: boolean,
   view: GridIndexState,
   pins: Pins,
 ) {
+  const changed = previous.length !== columns.length || previous.some((name, i) => name !== columns[i]);
+  if (!changed && !rowsChanged) return null;
   const kept = keepPins(pins, columns, rows);
   const missing = missingNote(pins, kept);
-  if (previous === columns) return { pins: kept, notice: missing, schema: null };
+  if (!changed) return { pins: kept, notice: missing, schema: null };
 
   const { sort, filters } = gridByIndex(gridByName(view, previous), columns);
   const presets = presetsFor(columns);

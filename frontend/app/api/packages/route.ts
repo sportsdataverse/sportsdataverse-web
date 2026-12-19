@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { parseBody, storageFailure } from "@lib/catalogApi";
+import { parseBody, storageFailure, storageFailureResponse } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { auth } from "@lib/auth";
@@ -30,7 +30,9 @@ async function requireWriter(): Promise<
 }
 
 export async function GET() {
-  return getPkgs();
+  const pkgs = await loadPackages(connectToDatabase, "api");
+  if (pkgs === null) return storageFailureResponse();
+  return NextResponse.json({ message: pkgs, success: true });
 }
 
 export async function POST(req: Request) {
@@ -49,14 +51,6 @@ export async function DELETE(req: Request) {
   const { deny } = await requireWriter();
   if (deny) return deny;
   return deletePkg(await req.json().catch(() => ({})));
-}
-
-// Getting all pkgs (public, read-only).
-// Submissions stay hidden until a member publishes them — see lib/packageVisibility.
-async function getPkgs() {
-  const pkgs = await loadPackages(connectToDatabase, "api");
-  if (pkgs === null) return storageFailure("packages", new Error("Read unavailable"));
-  return NextResponse.json({ message: pkgs, success: true });
 }
 
 // Adding a new package.
