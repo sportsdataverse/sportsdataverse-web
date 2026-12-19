@@ -5,8 +5,8 @@ import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION, type PublicPackage } 
 type Connect = () => Promise<{ db: Db }>;
 
 export function packageCount(connect: Connect, timeoutMs = 3000) {
-  return packageRead(connect, timeoutMs, (db, signal) =>
-    db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER, { signal })
+  return packageRead(connect, timeoutMs, (db, maxTimeMS) =>
+    db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER, { maxTimeMS })
   );
 }
 
@@ -26,10 +26,10 @@ export function publicLogo(url: string) {
 }
 
 /** Preserve the API's publication ordering and the directory's alphabetical ordering. */
-async function publicPackages(db: Db, order: "directory" | "api", signal: AbortSignal): Promise<PublicPackage[]> {
+async function publicPackages(db: Db, order: "directory" | "api", maxTimeMS: number): Promise<PublicPackage[]> {
   const docs = await db
     .collection<StoredPackage>("packages")
-    .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, signal })
+    .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, maxTimeMS })
     .sort(order === "directory" ? { title: 1 } : { published: -1 })
     .toArray();
   return docs.map(({ _id, createdAt, updatedAt, ...fields }) => ({
@@ -42,7 +42,7 @@ async function publicPackages(db: Db, order: "directory" | "api", signal: AbortS
 }
 
 export function loadPackages(connect: Connect, order: "directory" | "api", timeoutMs = 8000) {
-  return packageRead(connect, timeoutMs, (db, signal) => publicPackages(db, order, signal));
+  return packageRead(connect, timeoutMs, (db, maxTimeMS) => publicPackages(db, order, maxTimeMS));
 }
 
 // Limit this request's wait without cancelling the shared Mongo connection.
@@ -50,11 +50,17 @@ export function loadPackages(connect: Connect, order: "directory" | "api", timeo
 async function packageRead<T>(
   connect: Connect,
   timeoutMs: number,
-  query: (db: Db, signal: AbortSignal) => Promise<T>
+  query: (db: Db, maxTimeMS: number) => Promise<T>
 ): Promise<T | null> {
+  const deadline = performance.now() + timeoutMs;
   return optionalRead("Public package read", timeoutMs, async (signal) => {
     const connection = await timedRead("Mongo connect", connect);
     signal.throwIfAborted();
-    return timedRead("Mongo packages", () => query(connection.db, signal));
+    // The caller's timer still bounds pool checkout and network waits. Passing
+    // its AbortSignal to the driver could destroy a shared socket mid-read.
+    // Give MongoDB the remaining execution budget (zero would mean unlimited).
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) throw new Error("Package read deadline elapsed");
+    return timedRead("Mongo packages", () => query(connection.db, remaining));
   });
 }

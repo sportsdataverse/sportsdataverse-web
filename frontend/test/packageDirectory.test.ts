@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import type { Db } from "mongodb";
 import { test } from "node:test";
 import { optionalRead } from "../lib/optionalRead.ts";
@@ -16,7 +17,8 @@ for (const order of ["api", "directory"] as const) test(`a stalled connection ca
   assert.equal(result, null);
   let queried = false;
   resolve({ get db(): never { queried = true; throw new Error(); } });
-  await promise;
+  // Drain the timedRead continuation before checking for a late query.
+  await setImmediate();
   assert.equal(queried, false);
 });
 
