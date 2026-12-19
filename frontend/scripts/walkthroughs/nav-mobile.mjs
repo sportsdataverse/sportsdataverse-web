@@ -1,6 +1,13 @@
 // The skip link is the first tab stop; on phones the sheet menu closes when a link is tapped,
 // including the link for the page you are already on.
 const steps = async (page, base) => {
+  for (const path of ['/pricing', '/pricing/compare', '/products/api']) {
+    const response = await page.request.get(base + path, { maxRedirects: 0 });
+    if (response.status() !== 404) throw new Error(path + ' should return 404 to visitors');
+    if ((await response.text()).includes('SportsDataverse Data API plans:')) {
+      throw new Error(path + ' leaked preview metadata');
+    }
+  }
   await page.goto(base + '/about', { waitUntil: 'networkidle' });
   await page.keyboard.press('Tab');
   const skipLink = page.getByRole('link', { name: 'Skip to content' });
