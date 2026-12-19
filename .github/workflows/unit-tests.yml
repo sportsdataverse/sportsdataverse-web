@@ -53,3 +53,36 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest python.test_catalog
+
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      DB_NAME: platform_build
+      SDV_SIGNUP_ENABLED: '0'
+      SUPABASE_URL: http://127.0.0.1:1
+      SUPABASE_KEY: local-only
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install -g --no-audit --no-fund playwright-core@1
+      - run: npm run build
+      - run: node scripts/check-platform.mjs
+        env:
+          VISUAL_CHECK_EXECUTABLE: /usr/bin/google-chrome
+          VISUAL_CHECK_NO_SANDBOX: '1'
