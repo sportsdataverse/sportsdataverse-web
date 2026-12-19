@@ -1,6 +1,5 @@
 import { optionalRead } from "./optionalRead.ts";
 import type { Db } from "mongodb";
-import type { PackageDoc } from "./packageSchema.ts";
 import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION, type PublicPackage } from "./packageVisibility.ts";
 
 type Connect = () => Promise<{ db: Db }>;
@@ -11,15 +10,26 @@ export function packageCount(connect: Connect, timeoutMs = 3000) {
   );
 }
 
+type StoredPackage = Omit<PublicPackage, "_id" | "createdAt" | "updatedAt"> & {
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+};
+
+const asISO = (v: Date | string) => v instanceof Date ? v.toISOString() : v;
+
 /** Preserve the API's publication ordering and the directory's alphabetical ordering. */
 export async function publicPackages(db: Db, order: "directory" | "api", signal?: AbortSignal): Promise<PublicPackage[]> {
   const docs = await db
-    .collection<Omit<PackageDoc, "_id">>("packages")
+    .collection<StoredPackage>("packages")
     .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, signal })
     .sort(order === "directory" ? { title: 1 } : { published: -1 })
     .toArray();
-  // BSON dates and ObjectIds need the same wire representation for both callers.
-  return JSON.parse(JSON.stringify(docs)) as PublicPackage[];
+  return docs.map(({ _id, createdAt, updatedAt, ...fields }) => ({
+    ...fields,
+    _id: String(_id),
+    ...(createdAt === undefined ? {} : { createdAt: asISO(createdAt) }),
+    ...(updatedAt === undefined ? {} : { updatedAt: asISO(updatedAt) }),
+  }));
 }
 
 export function loadDirectory(connect: Connect, timeoutMs = 8000) {

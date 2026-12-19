@@ -7,7 +7,7 @@ import StatusChip, { STATE_TONE } from "@components/site/StatusChip";
 import { cheatsheetHref } from "@lib/cheatsheets";
 import { stateLabel, worstPipeline, type PipelineLink, type ProducerState } from "@lib/ecosystemStatus";
 import { cranDoi, cranHref } from "@lib/packageOrder";
-import type { PackageDoc } from "@lib/packageSchema";
+import type { PublicPackage } from "@lib/packageVisibility";
 
 const outlinePill =
   "rounded-full border border-primary/40 px-2 py-0.5 text-xs font-semibold tracking-wide text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
@@ -63,7 +63,7 @@ const rowIcon =
  * logo, the name, language and sports, two lines of description, the docs and source links, and one dot
  * for the worst state among the producers it reads, linked to that producer's /status group.
  */
-function PackageRow({ pkg, pipelines }: { pkg: PackageDoc; pipelines?: PipelineLink[] }) {
+function PackageRow({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: PipelineLink[] }) {
   const worst = worstPipeline(pipelines ?? []);
   const worstIcon = worst ? STATE_ICON[worst.state] : null;
   return (
@@ -111,7 +111,7 @@ function PackageRow({ pkg, pipelines }: { pkg: PackageDoc; pipelines?: PipelineL
 }
 
 /** The full card, from `sm` up. */
-function FullCard({ pkg, pipelines }: { pkg: PackageDoc; pipelines?: PipelineLink[] }) {
+function FullCard({ pkg, pipelines }: { pkg: PublicPackage; pipelines?: PipelineLink[] }) {
   const cheatsheet = cheatsheetHref(pkg.title, pkg.repoType);
   const cran = cranHref(pkg);
   const doi = cranDoi(pkg);
@@ -223,7 +223,7 @@ export default function PackageCard({
   pkg,
   pipelines,
 }: {
-  pkg: PackageDoc;
+  pkg: PublicPackage;
   /** Producers whose releases this package's loaders read (from the /status snapshot). */
   pipelines?: PipelineLink[];
 }) {

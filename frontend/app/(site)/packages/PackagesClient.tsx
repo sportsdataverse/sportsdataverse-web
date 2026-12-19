@@ -8,7 +8,7 @@ import PackageCard from "@components/PackageCard";
 import PageHeader from "@components/site/PageHeader";
 import { Input } from "@components/ui/input";
 import { pipelinesForPackage, type PipelineLink } from "@lib/ecosystemStatus";
-import type { PackageDoc } from "@lib/packageSchema";
+import type { PublicPackage } from "@lib/packageVisibility";
 import { cn } from "@lib/utils";
 
 /**
@@ -22,18 +22,18 @@ import { cn } from "@lib/utils";
 const LANGUAGES = ["Python", "R", "Node.js"] as const;
 
 type Props = {
-  rPackages: PackageDoc[];
-  rversePackages: PackageDoc[];
-  pyPackages: PackageDoc[];
-  jsPackages: PackageDoc[];
+  rPackages: PublicPackage[];
+  rversePackages: PublicPackage[];
+  pyPackages: PublicPackage[];
+  jsPackages: PublicPackage[];
   /** Lower-cased loader repo name → its producers, loaded once on the server. */
   pipelines: Record<string, PipelineLink[]>;
 };
 
-const isFlagship = (pkg: PackageDoc) =>
+const isFlagship = (pkg: PublicPackage) =>
   String(pkg.title ?? "").toLowerCase().startsWith("sportsdataverse");
 
-function matches(pkg: PackageDoc, q: string): boolean {
+function matches(pkg: PublicPackage, q: string): boolean {
   if (!q) return true;
   const hay = `${pkg.title} ${pkg.sports} ${pkg.content}`.toLowerCase();
   return q
@@ -52,8 +52,8 @@ function Section({
 }: {
   title: string;
   note: string;
-  flagship: PackageDoc[];
-  rest: PackageDoc[];
+  flagship: PublicPackage[];
+  rest: PublicPackage[];
   query: string;
   pipelines: Props["pipelines"];
 }) {

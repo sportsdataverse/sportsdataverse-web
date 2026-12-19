@@ -3,22 +3,7 @@ import { viewsReply } from "@lib/viewsReply";
 import { LIMITS, clientIp, rateLimited } from "@lib/routeLimit";
 import { isPublishedSlug } from "@lib/postSlugs";
 
-/**
- * This function handles HTTP requests made to a specific route. It takes in a "slug" parameter from the request query.
- *
- * If the request method is GET, it calls the getViewBySlug(slug) function, which retrieves the view count of the specified blog post by its slug value.
- * If the post has no view row yet, it sends a response with a status code of 404 and a "coffee break" message.
- * If the view count is found, it sends a response with a status code of 200 and the data in JSON format.
- *
- * If the request method is POST and the app is running in production environment, it calls the addView(slug) function,
- * which adds a view to the specified blog post. It sends a response with the status code and data returned from the addView function.
- *
- * If the request method is POST and the app is running in development environment, it sends a response with a status code of 401 and a JSON object with a message of "In Development, Can't add views"
- *
- * Both methods answer 404 for a slug that is not a published post or snippet, before touching Supabase,
- * so a POST can't create a `views` row for a page that doesn't exist.
- */
-
+// Both handlers reject unpublished slugs before touching Supabase.
 type Ctx = { params: Promise<{ slug: string }> };
 
 const notAPost = () => NextResponse.json({ message: "No such post." }, { status: 404 });
@@ -29,7 +14,10 @@ export async function GET(_req: Request, ctx: Ctx) {
   // Imported lazily so the module-scope Supabase client in @lib/supabase is
   // only created at request time, never during `next build` page-data collection.
   const { getViewBySlug } = await import("@lib/supabase");
-  const data = await getViewBySlug(slug);
+  const data = await getViewBySlug(slug).catch(() => null);
+  if (data === null) {
+    return NextResponse.json({ message: "View count unavailable." }, { status: 503 });
+  }
   if (data === undefined) {
     return NextResponse.json(
       {
@@ -54,8 +42,7 @@ export async function POST(req: Request, ctx: Ctx) {
     const limited = await rateLimited(`views:${clientIp(req)}:${slug}`, LIMITS.views);
     if (limited) return limited;
     const status = await addView(slug).catch(() => 500);
-    // Supabase answers a successful write with 204, which cannot carry a body
-    // (`NextResponse.json` throws), and reports a failed request as status 0.
+    // A successful increment must have an empty response body.
     const reply = viewsReply(status);
     if (!reply.hasBody) return new NextResponse(null, { status: reply.status });
     return NextResponse.json(
