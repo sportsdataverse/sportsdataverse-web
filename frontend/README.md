@@ -43,8 +43,10 @@ then `node scripts/check-platform.mjs` here with a disposable MongoDB 8 on
 127.0.0.1:27017, playwright-core and Chrome (`VISUAL_CHECK_EXECUTABLE`).
 Use a clean checkout without production environment files. The test starts
 its own Next server, issues short-lived Auth.js sessions with a random secret
-and serves captured CFB rows locally. It checks access control, query results,
-keyboard state after reload and sign-out. The live GitHub OAuth handshake,
+and serves captured CFB API rows, release metadata and CSV excerpts locally.
+It checks access control, query results, CSV errors, keyboard state after reload
+and sign-out. Explore saves and restores a query through MongoDB and delays
+a real worker response across a season change. The live GitHub OAuth handshake,
 org membership lookup and remote Data API are outside its scope. The empty
 test database has no warehouse heartbeat, so the public figures may be absent.
 The SQL regression check holds the installed DuckDB worker until a newer API
@@ -59,13 +61,20 @@ does not save cookies or log user details. Keep this interactive mode out of CI.
 ## Investigating slow database reads
 
 The [production catalog workflow](../.github/workflows/catalog-health.yml)
-checks the public package API and rendered directory twice an hour. It fails
+is scheduled to check the public package API and rendered directory twice an hour. It fails
 after three unsuccessful attempts ten seconds apart, including a missing
 flagship, a fallback document, a missing `Server-Timing` catalog duration or
 a public read taking at least 1000 ms. The job summary separates server read
 time from full request time. Inspect the latest production deployment and
 logs before attributing a failed probe to MongoDB. The workflow also checks
 the GitHub provider and guest denial independently. It needs no secrets.
+
+Run `node scripts/check-catalog-schedule.mjs` **outside Actions** to detect missed
+runs. It uses public GitHub history and exits nonzero unless both most recent
+completed scheduled runs succeeded and were created within 90 minutes.
+A manual dispatch or rerun of an older job cannot establish fresh coverage.
+On failure, check the workflow history and run both live probes independently.
+Treat a GitHub API error as unknown schedule health.
 
 Run `node scripts/check-catalog.mjs` to reproduce the probe, optionally with a
 deployment URL. For an aggregate report from a linked Vercel project, run

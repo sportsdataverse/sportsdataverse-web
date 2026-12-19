@@ -1,4 +1,4 @@
-// Run from frontend after next build. Only the upstream Data API is replayed.
+// Run from frontend after next build. Replay Data API and release inputs.
 // The app, Auth.js decoder, membership gates, route handlers and UI are real.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
+import { checkExplore } from "./lib/check-explore.mjs";
 import { checkSqlRace } from "./lib/check-sql-race.mjs";
 import { encode } from "next-auth/jwt";
 import { launchOptions, loadChromium } from "./lib/browser.mjs";
@@ -68,6 +69,7 @@ async function exercise(browser, base, membership) {
     assert.equal(await grid.locator("tbody tr[data-row]").count(), rows.length);
     assert.equal((await cell.innerText()).trim(), rows[0].pos_team);
     await checkSqlRace(page, rows);
+    await checkExplore(page);
     await page.goto(path);
     await cell.waitFor();
     await cell.focus();
@@ -104,7 +106,7 @@ try {
   upstream.listen(0, "127.0.0.1");
   await once(upstream, "listening");
   // Always own the server and its ephemeral session secret. No hosted base URL.
-  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "0"], {
+  app = spawn(process.execPath, ["--import", "./scripts/lib/replay-release.mjs", "node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "0"], {
     stdio: ["ignore", "pipe", "inherit"],
     env: {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: "production",
@@ -131,7 +133,7 @@ try {
     app.stdout.on("data", onStartup);
   });
   for (const membership of [null, false, true]) await exercise(browser, base, membership);
-  console.log("Guest, non-member, member query, SQL race, keyboard, reload, pricing and sign-out passed.");
+  console.log("Guest, non-member, member query, CSV, SQL race, Explore bookmarks, keyboard, reload, pricing and sign-out passed.");
 } finally {
   app?.kill();
   upstream.close();
