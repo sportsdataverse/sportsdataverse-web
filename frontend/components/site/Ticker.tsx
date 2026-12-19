@@ -5,21 +5,12 @@
  * the snapshot /stats reads. A figure that does not load is left out, never guessed.
  */
 import { connectToDatabase } from "@lib/mongodb";
-import { PUBLIC_PACKAGE_FILTER } from "@lib/packageVisibility";
+import { packageCount } from "@lib/packageDirectory";
 import { getSiteFacts } from "@lib/siteFacts";
 import { tickerFacts } from "@lib/warehouseFigures";
 
-async function packageCount(): Promise<number | null> {
-  try {
-    const { db } = await connectToDatabase();
-    return await db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER);
-  } catch {
-    return null;
-  }
-}
-
 export default async function Ticker() {
-  const [count, facts] = await Promise.all([packageCount(), getSiteFacts()]);
+  const [count, facts] = await Promise.all([packageCount(connectToDatabase), getSiteFacts()]);
   const items = [
     ...(count != null ? [`${count} open-source packages`] : []),
     "R · Python · Node.js",
@@ -40,15 +31,11 @@ export default async function Ticker() {
       <div
         aria-hidden="true"
         style={{ animationDuration: duration }}
-        className="flex w-max animate-ticker gap-0 whitespace-nowrap py-1.5 motion-reduce:animate-none"
+        className="flex w-max animate-ticker gap-0 whitespace-nowrap py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground motion-reduce:animate-none"
       >
         {strip.map((item, i) => (
-          <span
-            key={i}
-            className="flex items-center font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"
-          >
-            <span className="px-5">{item}</span>
-            <span className="text-score">▪</span>
+          <span key={i} className="flex items-center pl-5 after:ml-5 after:text-score after:content-['▪']">
+            {item}
           </span>
         ))}
       </div>

@@ -23,19 +23,6 @@ export const popUpFromBottomForText: Variants = {
   },
 };
 
-export const headingFromLeft: Variants = {
-  hidden: { x: -200, opacity: 0 },
-  visible: {
-    x: 0,
-    opacity: 1,
-    transition: {
-      duration: 0.1,
-      type: "spring",
-      stiffness: 70,
-    },
-  },
-};
-
 export const fromLeftVariant: Variants = {
   hidden: { x: -100, opacity: 0 },
   visible: {
@@ -129,20 +116,6 @@ export const searchBarSlideAnimation: Variants = {
     transition: {
       ease: "linear",
       duration: 1,
-    },
-  },
-};
-
-export const BlogCardAnimation: Variants = {
-  hidden: {
-    y: 50,
-    opacity: 0,
-  },
-  visible: {
-    y: 0,
-    opacity: 1,
-    transition: {
-      delay: 0.2,
     },
   },
 };

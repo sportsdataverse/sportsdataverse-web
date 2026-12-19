@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import MDXContent from "@lib/MDXContent";
 import pageMeta from "@content/meta";
-import HomeClient from "@components/site/HomeClient";
+import HomeContent from "@components/site/HomeContent";
 import { getSiteFacts } from "@lib/siteFacts";
 import { warehousePhrase } from "@lib/warehouseFigures";
 
@@ -13,5 +13,5 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const blogs = new MDXContent("posts").getAllPosts(3);
-  return <HomeClient blogs={blogs} warehouse={warehousePhrase(await getSiteFacts())} />;
+  return <HomeContent blogs={blogs} warehouse={warehousePhrase(await getSiteFacts())} />;
 }

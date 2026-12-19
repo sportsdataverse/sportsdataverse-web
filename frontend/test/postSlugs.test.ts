@@ -5,13 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
+import { readMdx } from '../lib/mdxFiles.ts';
 import { isPublishedSlug, publishedSlugs } from '../lib/postSlugs.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const frontend = path.resolve(here, '..');
 
 test('every published post and snippet in the repo is a valid views slug', () => {
-  const slugs = publishedSlugs(frontend);
+  const slugs = publishedSlugs();
   assert.ok(slugs.has('intro-to-hoopR'), 'a blog post');
   assert.ok(slugs.has('baseballr-statcast-exit-velocity'), 'a snippet');
   for (const d of ['posts', 'snippets']) {
@@ -25,19 +26,30 @@ test('every published post and snippet in the repo is a valid views slug', () =>
 
 test('junk, traversal and near-miss slugs are rejected', () => {
   for (const bad of ['some-post', '', '../package', 'posts/intro-to-hoopR', 'intro-to-hoopR.mdx', 'INTRO-TO-HOOPR', 'md']) {
-    assert.equal(isPublishedSlug(bad, frontend), false, bad);
+    assert.equal(isPublishedSlug(bad), false, bad);
   }
 });
 
+test('shared MDX reader rejects paths and keeps policy pages outside the counter', () => {
+  for (const slug of ['../snippets/post', 'posts\\post', '']) {
+    assert.throws(() => readMdx('posts', slug), /without a directory/);
+  }
+  assert.ok(readMdx('static_pages', 'terms-of-use').data.published);
+  assert.equal(isPublishedSlug('terms-of-use'), false);
+});
+
 test('an unpublished file is not a valid slug', () => {
+  const previous = process.cwd();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'slugs-'));
   try {
     for (const d of ['posts', 'snippets']) fs.mkdirSync(path.join(root, d));
     fs.writeFileSync(path.join(root, 'posts', 'live.mdx'), '---\npublished: true\n---\nbody');
     fs.writeFileSync(path.join(root, 'posts', 'draft.mdx'), '---\npublished: false\n---\nbody');
     fs.writeFileSync(path.join(root, 'snippets', 'notes.md'), '---\npublished: true\n---\nbody');
-    assert.deepEqual([...publishedSlugs(root)], ['live']);
+    process.chdir(root);
+    assert.deepEqual([...publishedSlugs()], ['live']);
   } finally {
+    process.chdir(previous);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

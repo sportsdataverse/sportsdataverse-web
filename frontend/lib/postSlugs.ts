@@ -1,36 +1,20 @@
-import path from "node:path";
-import { readdirSync, readFileSync } from "node:fs";
-import matter from "gray-matter";
+import { mdxSlugs, readMdx } from "./mdxFiles.ts";
 
-// The folders whose pages render <RegisterView> (blog and snippets).
-const FOLDERS = ["posts", "snippets"];
-
-const cache = new Map<string, Set<string>>();
-
-/**
- * Slugs of the published posts and snippets: the only slugs the views API counts.
- * Same slug rule as MDXContent (filename minus `.mdx`, frontmatter `published`), without
- * pulling the MDX compiler into the API route. Deployed content never changes, so
- * the set is read once per server instance (in `next dev`, restart to pick up a new post). The folders are traced into the
- * route bundle by `outputFileTracingIncludes` in next.config.ts.
- */
-export function publishedSlugs(root: string = process.cwd()): Set<string> {
-  const hit = cache.get(root);
-  if (hit) return hit;
+// Only blog posts and snippets render RegisterView. Keep the MDX compiler
+// and the static policy pages out of the view counter's publication rule.
+export function publishedSlugs(): Set<string> {
   const slugs = new Set<string>();
-  for (const folder of FOLDERS) {
-    const dir = path.join(root, folder);
-    for (const file of readdirSync(dir)) {
-      if (!file.endsWith(".mdx")) continue;
-      if (matter(readFileSync(path.join(dir, file))).data.published) {
-        slugs.add(file.slice(0, -".mdx".length));
-      }
+  for (const folder of ["posts", "snippets"] as const) {
+    for (const slug of mdxSlugs(folder)) {
+      if (readMdx(folder, slug).data.published) slugs.add(slug);
     }
   }
-  cache.set(root, slugs);
   return slugs;
 }
 
-export function isPublishedSlug(slug: string, root?: string): boolean {
-  return publishedSlugs(root).has(slug);
+// Content is immutable per deployment. Restart the dev server after adding a post.
+let published: Set<string> | undefined;
+export function isPublishedSlug(slug: string): boolean {
+  published ??= publishedSlugs();
+  return published.has(slug);
 }

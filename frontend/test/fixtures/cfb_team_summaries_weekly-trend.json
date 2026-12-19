@@ -1,0 +1,1010 @@
+{
+  "teams": [
+    "Alabama",
+    "Akron"
+  ],
+  "stat": "available_yards_pct_off",
+  "seasonAssets": [
+    "cfb_team_summaries_weekly_2025.parquet"
+  ],
+  "capture": [
+    {
+      "columns": [
+        "through_week",
+        "CAST(avg(available_yards_pct_off) FILTER (WHERE isfinite(CAST(available_yards_pct_off AS DOUBLE))) AS DOUBLE)",
+        "CAST(stddev_samp(available_yards_pct_off) FILTER (WHERE isfinite(CAST(available_yards_pct_off AS DOUBLE))) AS DOUBLE)",
+        "CAST(count(available_yards_pct_off) FILTER (WHERE isfinite(CAST(available_yards_pct_off AS DOUBLE))) AS INTEGER)",
+        "CAST(count(available_yards_pct_off) AS INTEGER)"
+      ],
+      "rows": [
+        [
+          "1",
+          "0.4549454599814311",
+          "0.15541975050628137",
+          "93",
+          "93"
+        ],
+        [
+          "2",
+          "0.46390334722411186",
+          "0.15193777075449263",
+          "135",
+          "135"
+        ],
+        [
+          "3",
+          "0.4686892492963924",
+          "0.1358001964517998",
+          "136",
+          "136"
+        ],
+        [
+          "4",
+          "0.4751204348817434",
+          "0.12071016647084896",
+          "136",
+          "136"
+        ],
+        [
+          "5",
+          "0.472228197584149",
+          "0.10642232389892178",
+          "136",
+          "136"
+        ],
+        [
+          "6",
+          "0.4731017516148563",
+          "0.1012404896410441",
+          "136",
+          "136"
+        ],
+        [
+          "7",
+          "0.47206531465257956",
+          "0.09742929560597735",
+          "136",
+          "136"
+        ],
+        [
+          "8",
+          "0.473439498733128",
+          "0.09007228191316036",
+          "136",
+          "136"
+        ],
+        [
+          "9",
+          "0.4731675305973977",
+          "0.08829242287813639",
+          "136",
+          "136"
+        ],
+        [
+          "10",
+          "0.47089045016901754",
+          "0.08777906548750158",
+          "136",
+          "136"
+        ],
+        [
+          "11",
+          "0.46927178120917123",
+          "0.08576011823174262",
+          "136",
+          "136"
+        ],
+        [
+          "12",
+          "0.4692237951202665",
+          "0.08424277875296089",
+          "136",
+          "136"
+        ],
+        [
+          "13",
+          "0.4696093290755372",
+          "0.08379687277263641",
+          "136",
+          "136"
+        ],
+        [
+          "14",
+          "0.470891945269022",
+          "0.0828479747383467",
+          "136",
+          "136"
+        ]
+      ],
+      "rowCount": 14
+    },
+    {
+      "columns": [
+        "pos_team",
+        "through_week",
+        "available_yards_pct_off",
+        "available_yards_pct_off_rank"
+      ],
+      "rows": [
+        [
+          "Akron",
+          "1",
+          "0.21551724137931033",
+          "89.0"
+        ],
+        [
+          "Alabama",
+          "1",
+          "0.4732394366197183",
+          "37.0"
+        ],
+        [
+          "Akron",
+          "2",
+          "0.21678681771369723",
+          "128.0"
+        ],
+        [
+          "Alabama",
+          "2",
+          "0.6861826697892272",
+          "12.0"
+        ],
+        [
+          "Akron",
+          "3",
+          "0.3026913666550157",
+          "124.0"
+        ],
+        [
+          "Alabama",
+          "3",
+          "0.6849593495934959",
+          "11.0"
+        ],
+        [
+          "Akron",
+          "4",
+          "0.3026913666550157",
+          "129.0"
+        ],
+        [
+          "Alabama",
+          "4",
+          "0.6849593495934959",
+          "11.0"
+        ],
+        [
+          "Akron",
+          "5",
+          "0.2810188989317995",
+          "133.0"
+        ],
+        [
+          "Alabama",
+          "5",
+          "0.6561922365988909",
+          "7.0"
+        ],
+        [
+          "Akron",
+          "6",
+          "0.33226764101393014",
+          "127.0"
+        ],
+        [
+          "Alabama",
+          "6",
+          "0.6679468242245199",
+          "5.0"
+        ],
+        [
+          "Akron",
+          "7",
+          "0.32778315585672796",
+          "127.0"
+        ],
+        [
+          "Alabama",
+          "7",
+          "0.6496386743084974",
+          "4.0"
+        ],
+        [
+          "Akron",
+          "8",
+          "0.3446492078887811",
+          "125.0"
+        ],
+        [
+          "Alabama",
+          "8",
+          "0.6353462837837838",
+          "6.0"
+        ],
+        [
+          "Akron",
+          "9",
+          "0.34661519371294636",
+          "126.0"
+        ],
+        [
+          "Alabama",
+          "9",
+          "0.6019981834695731",
+          "14.0"
+        ],
+        [
+          "Akron",
+          "10",
+          "0.34661519371294636",
+          "126.0"
+        ],
+        [
+          "Alabama",
+          "10",
+          "0.6019981834695731",
+          "15.0"
+        ],
+        [
+          "Akron",
+          "11",
+          "0.3729783528240856",
+          "116.0"
+        ],
+        [
+          "Alabama",
+          "11",
+          "0.5946859903381643",
+          "13.0"
+        ],
+        [
+          "Akron",
+          "12",
+          "0.39580075943712306",
+          "106.0"
+        ],
+        [
+          "Alabama",
+          "12",
+          "0.5778781038374717",
+          "16.0"
+        ],
+        [
+          "Akron",
+          "13",
+          "0.39545913218970735",
+          "108.0"
+        ],
+        [
+          "Alabama",
+          "13",
+          "0.5778781038374717",
+          "15.0"
+        ],
+        [
+          "Akron",
+          "14",
+          "0.39545913218970735",
+          "109.0"
+        ],
+        [
+          "Alabama",
+          "14",
+          "0.5611209738777581",
+          "21.0"
+        ]
+      ],
+      "rowCount": 28
+    },
+    {
+      "columns": [
+        "typeof(team_id)",
+        "typeof(season)",
+        "any_value(typeof(team_id))",
+        "any_value(typeof(season))",
+        "bool_and(regexp_full_match(CAST(team_id AS VARCHAR), '[0-9]+'))"
+      ],
+      "rows": [
+        [
+          "BIGINT",
+          "BIGINT",
+          "VARCHAR",
+          "INTEGER",
+          "true"
+        ]
+      ],
+      "rowCount": 1
+    },
+    {
+      "columns": [
+        "pos_team",
+        "conference_id",
+        "COALESCE(n.short_name, n.\"name\", gm.conference_id)"
+      ],
+      "rows": [
+        [
+          "Boston College",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Massachusetts",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Arizona",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Maryland",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Michigan State",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Michigan",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Minnesota",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Missouri",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Ole Miss",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Duke",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "East Carolina",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "NC State",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "North Carolina",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Wake Forest",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Nebraska",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Rutgers",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "New Mexico State",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "New Mexico",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Syracuse",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Bowling Green",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Miami (OH)",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Ohio State",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Ohio",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Oklahoma State",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Auburn",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Air Force",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Akron",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Oklahoma",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Tulsa",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "App State",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Arkansas State",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Oregon State",
+          "cfb:pac-12",
+          "Pac-12"
+        ],
+        [
+          "Ball State",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Buffalo",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "San Diego State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "UCF",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Central Michigan",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Penn State",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Cincinnati",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Temple",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Eastern Michigan",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Pittsburgh",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Florida Atlantic",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Florida International",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Georgia State",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Clemson",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Iowa",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "San Jos\u00e9 State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Kansas",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Kansas State",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Kent State",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Liberty",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Louisiana Tech",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Memphis",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Vanderbilt",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Baylor",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Miami",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Middle Tennessee",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Stanford",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Rice",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Navy",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Charlotte",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "UL Monroe",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "UNLV",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Nevada",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Texas A&M",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Northern Illinois",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Houston",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Oregon",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "North Texas",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "California",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Purdue",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Texas",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "BYU",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Sam Houston",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Utah",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "James Madison",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "SMU",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Southern Miss",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "South Carolina",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Virginia",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Virginia Tech",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "UCLA",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Missouri State",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "TCU",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Tennessee",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "UTSA",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "UTEP",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Washington",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Texas Tech",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Toledo",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Washington State",
+          "cfb:pac-12",
+          "Pac-12"
+        ],
+        [
+          "Troy",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Tulane",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Western Michigan",
+          "cfb:mac",
+          "Mid-American"
+        ],
+        [
+          "Wisconsin",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Wyoming",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Marshall",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "West Virginia",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Fresno State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Georgia Southern",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Old Dominion",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "USC",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Louisiana",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Coastal Carolina",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Texas State",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Utah State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Alabama",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Kennesaw State",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Mississippi State",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Army",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Illinois",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Colorado State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Colorado",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "UConn",
+          "cfb:fbs-independents",
+          "FBS Independents"
+        ],
+        [
+          "Delaware",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "UAB",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Florida State",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Jacksonville State",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "Florida",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "South Florida",
+          "cfb:american",
+          "American"
+        ],
+        [
+          "Georgia Tech",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "South Alabama",
+          "cfb:sun-belt",
+          "Sun Belt"
+        ],
+        [
+          "Georgia",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Hawai'i",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Iowa State",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Boise State",
+          "cfb:mountain-west",
+          "Mountain West"
+        ],
+        [
+          "Northwestern",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Arkansas",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Indiana",
+          "cfb:big-ten",
+          "Big Ten"
+        ],
+        [
+          "Notre Dame",
+          "cfb:fbs-independents",
+          "FBS Independents"
+        ],
+        [
+          "Arizona State",
+          "cfb:big-12",
+          "Big 12"
+        ],
+        [
+          "Kentucky",
+          "cfb:sec",
+          "SEC"
+        ],
+        [
+          "Louisville",
+          "cfb:acc",
+          "ACC"
+        ],
+        [
+          "Western Kentucky",
+          "cfb:cusa",
+          "Conference USA"
+        ],
+        [
+          "LSU",
+          "cfb:sec",
+          "SEC"
+        ]
+      ],
+      "rowCount": 136
+    }
+  ]
+}

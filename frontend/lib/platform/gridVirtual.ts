@@ -28,3 +28,13 @@ export function visibleRange({
   const end = Math.min(total, first + inView + overscan);
   return { start, end, padTop: start * rowHeight, padBottom: (total - end) * rowHeight };
 }
+
+/** Keep one roving tab stop mounted even when a wheel scroll leaves it
+ * outside the viewport. The grid inserts spacers between nonadjacent rows. */
+export function mountedRows({ start, end }: { start: number; end: number }, focusRow: number) {
+  const shown: number[] = [];
+  if (focusRow >= 0 && focusRow < start) shown.push(focusRow);
+  for (let r = start; r < end; r++) shown.push(r);
+  if (focusRow >= end) shown.push(focusRow);
+  return shown;
+}

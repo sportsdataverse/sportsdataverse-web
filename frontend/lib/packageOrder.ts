@@ -26,14 +26,17 @@ export function cranDoi(p: Listed): string | null {
   return onCran(p) ? `10.32614/CRAN.package.${String(p.title)}` : null;
 }
 
+export const isFlagship = (p: Listed) =>
+  String(p.title ?? "").toLowerCase().startsWith("sportsdataverse");
+
 /**
  * Directory order within a language section: the flagship sportsdataverse*
  * packages, then R packages on CRAN, then the rest; alphabetical within each.
  */
 export function packageOrder(a: Listed, b: Listed): number {
   const tier = (p: Listed) => {
-    const title = String(p.title ?? "");
-    if (title.toLowerCase().startsWith("sportsdataverse")) return 0;
+    if (p.repoType === "R" && p.title === "sportsdataverse") return -1;
+    if (isFlagship(p)) return 0;
     return onCran(p) ? 1 : 2;
   };
   return tier(a) - tier(b) || String(a.title ?? "").localeCompare(String(b.title ?? ""));

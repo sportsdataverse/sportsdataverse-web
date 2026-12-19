@@ -1,12 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@lib/utils";
 import { useAdmin } from "../AdminOverviewClient";
@@ -64,66 +58,63 @@ function rowKey(r: RequestRow): string {
   return `${r.ts}|${r.key_id ?? ""}|${r.path}`;
 }
 
-type TableMeta = { expandedKey: string | null; toggle: (key: string) => void };
+const columns = ["Time", "Method", "Path", "Status", "Duration", "Key", "IP"];
 
-const columnHelper = createColumnHelper<RequestRow>();
-const columns = [
-  columnHelper.accessor("ts", {
-    header: "Time",
-    cell: (c) => {
-      const meta = c.table.options.meta as TableMeta;
-      const key = rowKey(c.row.original);
-      const isExpanded = meta.expandedKey === key;
-      return (
-        <button
-          type="button"
-          onClick={() => meta.toggle(key)}
-          aria-expanded={isExpanded}
-          aria-label={isExpanded ? "Collapse request details" : "Expand request details"}
-          className="flex items-center gap-1.5 font-mono text-xs hover:text-primary"
+function KeyDetails({ r }: { r: RequestRow }) {
+  if (!r.key_id) return null;
+  return (
+    <div className="min-w-0">
+      <div className="font-mono text-xs">{r.key_id}</div>
+      {r.key_owner ? (
+        <div
+          className="max-w-56 truncate text-xs text-muted-foreground"
+          title={r.key_note ?? undefined}
         >
-          <ChevronRight className={cn("size-3 shrink-0 transition-transform", isExpanded && "rotate-90")} />
-          {c.getValue()}
-        </button>
-      );
-    },
-  }),
-  columnHelper.accessor("method", { header: "Method" }),
-  columnHelper.accessor("path", {
-    header: "Path",
-    cell: (c) => <span className="font-mono text-xs">{c.getValue()}</span>,
-  }),
-  columnHelper.accessor("status", {
-    header: "Status",
-    cell: (c) => <HttpStatusBadge status={c.getValue()} />,
-  }),
-  columnHelper.accessor("duration_ms", {
-    header: "Duration",
-    cell: (c) => `${Math.round(c.getValue())} ms`,
-  }),
-  columnHelper.accessor("key_id", {
-    header: "Key",
-    cell: (c) => {
-      const r = c.row.original;
-      if (!r.key_id) return null;
-      return (
-        <div className="min-w-0">
-          <div className="font-mono text-xs">{r.key_id}</div>
-          {r.key_owner ? (
-            <div
-              className="max-w-56 truncate text-xs text-muted-foreground"
-              title={r.key_note ?? undefined}
-            >
-              {r.key_owner}
-              {r.key_note ? ` · ${r.key_note}` : ""}
-            </div>
-          ) : null}
+          {r.key_owner}
+          {r.key_note ? ` · ${r.key_note}` : ""}
         </div>
-      );
-    },
-  }),
-  columnHelper.accessor("ip", { header: "IP" }),
-];
+      ) : null}
+    </div>
+  );
+}
+
+function TrafficRow({ row, isExpanded, toggle }: {
+  row: RequestRow;
+  isExpanded: boolean;
+  toggle: () => void;
+}) {
+  return (
+    <>
+      <tr className="border-t border-border hover:bg-secondary/50 [&>td]:px-4 [&>td]:py-2">
+        <td>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={isExpanded}
+            aria-label={isExpanded ? "Collapse request details" : "Expand request details"}
+            className="flex items-center gap-1.5 font-mono text-xs hover:text-primary"
+          >
+            <ChevronRight className={cn("size-3 shrink-0 transition-transform", isExpanded && "rotate-90")} />
+            {row.ts}
+          </button>
+        </td>
+        <td>{row.method}</td>
+        <td className="font-mono text-xs">{row.path}</td>
+        <td><HttpStatusBadge status={row.status} /></td>
+        <td>{Math.round(row.duration_ms)} ms</td>
+        <td><KeyDetails r={row} /></td>
+        <td>{row.ip}</td>
+      </tr>
+      {isExpanded ? (
+        <tr className="border-t border-border bg-secondary/30">
+          <td colSpan={columns.length} className="px-4 py-2">
+            <pre className="overflow-x-auto text-xs">{JSON.stringify(row, null, 2)}</pre>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
 
 export default function TrafficClient() {
   const [hours, setHours] = useState("24");
@@ -148,16 +139,6 @@ export default function TrafficClient() {
 
   const { data, error, isLoading } = useAdmin<{ rows: RequestRow[] }>("requests", qs);
   const rows = data?.rows ?? [];
-
-  const table = useReactTable({
-    data: rows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    meta: {
-      expandedKey,
-      toggle: (key: string) => setExpandedKey((cur) => (cur === key ? null : key)),
-    } satisfies TableMeta,
-  });
 
   return (
     <div className="space-y-4">
@@ -243,38 +224,22 @@ export default function TrafficClient() {
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left font-inter text-sm">
             <thead className="bg-muted text-xs uppercase text-muted-foreground">
-              {table.getHeaderGroups().map((hg) => (
-                <tr key={hg.id}>
-                  {hg.headers.map((h) => (
-                    <th key={h.id} className="px-4 py-2">
-                      {flexRender(h.column.columnDef.header, h.getContext())}
-                    </th>
-                  ))}
-                </tr>
-              ))}
+              <tr>
+                {columns.map((label) => (
+                  <th key={label} scope="col" className="px-4 py-2">{label}</th>
+                ))}
+              </tr>
             </thead>
             <tbody>
-              {table.getRowModel().rows.map((row) => {
-                const isExpanded = expandedKey === rowKey(row.original);
+              {rows.map((row, index) => {
+                const key = rowKey(row);
                 return (
-                  <Fragment key={row.id}>
-                    <tr className="border-t border-border hover:bg-secondary/50">
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-4 py-2">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
-                    </tr>
-                    {isExpanded ? (
-                      <tr className="border-t border-border bg-secondary/30">
-                        <td colSpan={columns.length} className="px-4 py-2">
-                          <pre className="overflow-x-auto text-xs">
-                            {JSON.stringify(row.original, null, 2)}
-                          </pre>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
+                  <TrafficRow
+                    key={key + "|" + index}
+                    row={row}
+                    isExpanded={expandedKey === key}
+                    toggle={() => setExpandedKey((cur) => (cur === key ? null : key))}
+                  />
                 );
               })}
               {rows.length === 0 ? (

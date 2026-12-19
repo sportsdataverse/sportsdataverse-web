@@ -76,6 +76,9 @@
   }
 }
 
+/* Uncommon glyphs still use the full display face. */
+@utility font-headline { font-family: var(--font-sdv-headline, var(--font-barlow-condensed)), var(--font-display); }
+
 /* Legacy font utilities kept during migration (reference next/font vars). */
 @utility font-inter { font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; }
 @utility font-barlow { font-family: var(--font-barlow), var(--font-inter), sans-serif; }
@@ -262,6 +265,22 @@ body,
 html {
   overflow-x: hidden;
   scroll-behavior: auto;
+}
+
+/* Public phone layouts keep the brand and headline faces, but use the
+   device UI font for body copy and card metadata. No late font swap. */
+@media (width < 48rem) {
+  .public-site {
+    --font-sans: ui-sans-serif, system-ui, sans-serif;
+    --font-inter: var(--font-sans);
+    --font-barlow: var(--font-sans);
+    font-family: var(--font-sans);
+  }
+}
+
+html:has(.public-site dialog:modal),
+body:has(.public-site dialog:modal) {
+  overflow: hidden;
 }
 
 /* Scrollbars follow the surface tokens. */

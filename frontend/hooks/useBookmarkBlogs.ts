@@ -1,59 +1,63 @@
-import { FrontMatter } from "@lib/types";
-import { useState, useEffect } from "react";
+import type { FrontMatter } from "@lib/types";
+import { useMemo, useSyncExternalStore } from "react";
 
-const useBookmarkBlogs = (key: string, defaultValue: []) => {
-  const [bookmarkedBlogs, setBookmarkedBlogs] = useState((): FrontMatter[] => {
-    let currentValue: FrontMatter[] = [];
+const KEY = "blogs";
+const CHANGE = "blog-bookmarks-changed";
 
-    try {
-      currentValue = JSON.parse(localStorage.getItem(key)!);
-    } catch (error) {
-      currentValue = defaultValue;
+function subscribe(refresh: () => void) {
+  // The browser only sends storage events to other tabs.
+  window.addEventListener("storage", refresh);
+  window.addEventListener(CHANGE, refresh);
+  return () => {
+    window.removeEventListener("storage", refresh);
+    window.removeEventListener(CHANGE, refresh);
+  };
+}
+
+function snapshot() {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parse(raw: string | null): FrontMatter[] {
+  if (!raw) return [];
+  try {
+    const posts: unknown = JSON.parse(raw);
+    if (!Array.isArray(posts)) return [];
+    const saved = new Map<string, FrontMatter>();
+    for (const post of posts) {
+      // Ignore partial and duplicate entries left by older clients.
+      if (typeof post?.slug !== "string" || saved.has(post.slug)) continue;
+      if (typeof post.title !== "string" || typeof post.image !== "string" ||
+          typeof post.date !== "string" || typeof post.readingTime?.text !== "string") continue;
+      saved.set(post.slug, post);
     }
-
-    return currentValue;
-  });
-
-  function getValue() {
-    const data = JSON.parse(localStorage.getItem(key)!);
-    if (data === null) {
-      localStorage.setItem(key, JSON.stringify([]));
-      return JSON.parse(localStorage.getItem(key)!);
-    }
-    return data;
+    return [...saved.values()];
+  } catch {
+    return [];
   }
+}
 
-  function addToBookmark(blogToBookmark: FrontMatter) {
-    const data = getValue();
-    if (!data.includes(blogToBookmark)) {
-      data.unshift(blogToBookmark); // add blog to the starting of the array
-      setBookmarkedBlogs(data);
-    }
+function save(posts: FrontMatter[]) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(posts));
+  } catch {
+    return; // Storage disabled or full. Keep showing the last saved state.
   }
+  window.dispatchEvent(new Event(CHANGE));
+}
 
-  function removeFromBookmark(blogToRemove: string) {
-    const data = getValue();
-    setBookmarkedBlogs(
-      data.filter((blog: FrontMatter) => blog.slug != blogToRemove)
-    );
-  }
-
-  function isAlreadyBookmarked(searchBySlug: string) {
-    return bookmarkedBlogs
-      ?.map((bookmarkedBlog: FrontMatter) => bookmarkedBlog.slug === searchBySlug)
-      .includes(true);
-  }
-
-  useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(bookmarkedBlogs));
-  }, [bookmarkedBlogs]);
-
+export default function useBookmarkBlogs() {
+  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
+  const bookmarkedBlogs = useMemo(() => parse(raw), [raw]);
+  const without = (slug: string) => parse(snapshot()).filter((post) => post.slug !== slug);
   return {
     bookmarkedBlogs,
-    addToBookmark,
-    removeFromBookmark,
-    isAlreadyBookmarked,
+    addToBookmark: (post: FrontMatter) => save([post, ...without(post.slug)]),
+    removeFromBookmark: (slug: string) => save(without(slug)),
+    isAlreadyBookmarked: (slug: string) => bookmarkedBlogs.some((post) => post.slug === slug),
   };
-};
-
-export default useBookmarkBlogs;
+}

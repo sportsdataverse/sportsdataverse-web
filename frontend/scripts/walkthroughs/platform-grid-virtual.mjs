@@ -50,6 +50,11 @@ const steps = async (page, base) => {
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
   await page.context().addCookies([{ name: 'authjs.session-token', value: process.env.SDV_SESSION_COOKIE, url: base }]);
   await page.goto(base + LINK, { waitUntil: 'domcontentloaded' });
+  await exerciseVirtualGrid(page);
+};
+
+// Also runnable against a mounted grid backed by a captured query result.
+export async function exerciseVirtualGrid(page) {
   const grid = page.getByRole('grid');
   await grid.locator('tbody tr[data-row]').first().waitFor({ timeout: 120_000 });
   const total = Number(await grid.getAttribute('aria-rowcount')) - 1;
@@ -134,6 +139,18 @@ const steps = async (page, base) => {
   assertFocus(home, 'Ctrl+Home', 0);
   await page.waitForTimeout(600);
 
+  assertFocus(await key('PageDown'), 'PageDown', 20);
+  assertFocus(await key('PageUp'), 'PageUp', 0);
+  await key('f');
+  const filter = grid.locator('thead input');
+  await filter.fill('0');
+  await filter.fill('');
+  if (!(await filter.evaluate((input) => document.activeElement === input))) {
+    throw new Error('The grid stole focus from the column filter');
+  }
+  await key('Escape');
+  await grid.locator('td[data-cell="0-0"]').focus();
+
   // ArrowDown past the bottom of the view: the grid scrolls just enough, so the focused row sits on
   // the box's bottom edge (a slip of the header's height, placing rows from the wrong top, shows here)
   for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowDown');
@@ -141,5 +158,5 @@ const steps = async (page, base) => {
   const down = await snapshot(page);
   if (Math.abs(down.bottomGap) > 1) throw new Error(`ArrowDown: row 25 sits ${down.bottomGap}px off the box's bottom edge`);
   await page.waitForTimeout(800);
-};
+}
 export default steps;

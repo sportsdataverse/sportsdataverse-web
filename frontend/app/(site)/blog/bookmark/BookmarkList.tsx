@@ -8,23 +8,23 @@ import PageHeader from "@components/site/PageHeader";
 import useBookmarkBlogs from "@hooks/useBookmarkBlogs";
 
 export default function BookmarkList() {
-  const { bookmarkedBlogs } = useBookmarkBlogs("blogs", []);
+  const { bookmarkedBlogs } = useBookmarkBlogs();
 
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-16 text-foreground">
       <PageHeader title="Bookmarks">
-        Here you can find article bookmarked by you for later use.
+        Articles you saved in this browser.
       </PageHeader>
 
       <section className="relative py-5 px-2 flex flex-col gap-2 min-h-[50vh]">
         <AnimatePresence>
-          {bookmarkedBlogs?.length != 0 ? (
+          {bookmarkedBlogs.length > 0 ? (
             <AnimatedDiv
               variants={FadeContainer}
               className="grid grid-cols-1 gap-4 mx-auto"
             >
-              {bookmarkedBlogs?.map((blog, index) => {
-                return <Blog key={index} blog={blog} />;
+              {bookmarkedBlogs.map((blog) => {
+                return <Blog key={blog.slug} blog={blog} />;
               })}
             </AnimatedDiv>
           ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { ArrowDown, ArrowUp, CircleMinus, CirclePlus, Flame, GripVertical, ListFilter, X } from "lucide-react";
 import { cn } from "@lib/utils";
@@ -8,32 +8,27 @@ import { apiRows } from "@lib/platform/queryRun";
 import { belowNote, belowQualifier, categoryOf, metricColumns, nSiblings, QUALIFIER_VOLUME, qualifierMin } from "@lib/platform/gridQualifier";
 import { formatValue } from "@lib/platform/trends";
 import { COLUMN_GLOSSARY, columnTip } from "@lib/platform/glossary";
-import { revealInScroller } from "@lib/platform/scroll";
-import { visibleRange, WINDOW_MIN } from "@lib/platform/gridVirtual";
-import { identityColumn, labelColumn, pinIdentity, transposePinned } from "@lib/platform/gridCompare";
-import { applyPreset, basesFor, groupStarts, headerLabels, presetsFor, rebase, validOrder, type Preset, type Rebased } from "@lib/platform/gridRegistry";
+import { useGridFocus } from "@hooks/useGridFocus";
+import { gridShortcut } from "@lib/platform/gridKeyboard";
+import { WINDOW_MIN } from "@lib/platform/gridVirtual";
 import {
-  asPercentile,
-  columnDomain,
-  gridShade,
-  nextTint,
-  effectiveTint,
-  pctSources,
-  pctTint,
-  type Domain,
-  type PctSource,
-  type TintMode,
-} from "@lib/platform/scales";
+  keepPins, missingNote, pinsOf, frozenColumn, keepPreset, orderFor,
+  presetNote, basisLabel, keepBasis, basisNote, notes,
+  originalRow, togglePinned, type Pins,
+} from "@lib/platform/gridState";
+import { labelColumn } from "@lib/platform/gridCompare";
+import { basesFor, groupStarts, headerLabels, presetsFor, rebase, validOrder } from "@lib/platform/gridRegistry";
+import { columnDomain, gridShade, nextTint, effectiveTint, pctSources, type Domain, type TintMode } from "@lib/platform/scales";
 import {
   EMPTY_GRID,
   formatCell,
   gridByIndex,
   gridByName,
-  MAX_PINS,
   viewRows,
   type GridPin,
   type GridView,
 } from "@lib/platform/viewState";
+import { HoverRail, PinTray, rowName } from "./GridComparison";
 
 /**
  * Keyboard-first results grid for the platform data surfaces.
@@ -135,66 +130,9 @@ export type GridProps = {
 };
 
 type Sort = { col: number; dir: "asc" | "desc" } | null;
-/** Pins by `col`'s value (the result's pinIdentity), or by original row index
- *  (as a string) when `col` is null. `keys` is in pin order. */
-type Pins = { col: string | null; keys: string[] };
-
-/** Pins re-pointed at a (new) result: kept by id while the same id column still
- *  names every row, less the ids no longer in it; else none. */
-function keepPins(p: Pins, columns: string[], rows: (string | null)[][]): Pins {
-  const id = pinIdentity(columns, rows);
-  const col = id < 0 ? null : columns[id];
-  if (col === null || col !== p.col) return { col, keys: [] };
-  const present = new Set(rows.map((r) => r[id]));
-  return { col, keys: p.keys.filter((k) => present.has(k)) };
-}
-
-/** Says how many id pins a new result lost (a shared link's, a re-run's), rather than dropping them unseen. */
-function missingNote(from: Pins, kept: Pins): string {
-  const n = from.col === null ? 0 : from.keys.length - (kept.col === from.col ? kept.keys.length : 0);
-  return n ? `${n} pinned ${n === 1 ? "row isn't" : "rows aren't"} in this result` : "";
-}
-
-const pinsOf = (v: GridView | undefined): Pins => ({ col: v?.pin?.col ?? null, keys: v?.pin?.values ?? [] });
-
-/** The column that stays put through horizontal scroll: the label (the name a reader knows the
- *  row by), else the identity column, else none (-1). A sticky player_id alone tells a reader
- *  nothing, which is why the label comes first. */
-const frozenColumn = (columns: string[]) => {
-  const label = labelColumn(columns);
-  return label >= 0 ? label : identityColumn(columns);
-};
-/** `preset` when the result offers it, else null. */
-const keepPreset = (preset: string | null, presets: Preset[]) => (preset !== null && presets.some((p) => p.family === preset) ? preset : null);
-/** The grid's `order` under `preset`: its columns behind the frozen one; without one, every column. */
-function orderFor(columns: string[], presets: Preset[], preset: string | null): number[] {
-  const p = presets.find((x) => x.family === preset);
-  return p ? applyPreset(columns, frozenColumn(columns), p) : columns.map((_, i) => i);
-}
-/** Says a preset the result lacks (a link from another table) was dropped, rather than dropping it unseen. */
-const presetNote = (from: string | null, kept: string | null) => (from !== null && kept === null ? `no ${from} preset for this result` : "");
-/** `per_play` → `per play`, as the toggle, the headers and the status bar say it. */
-const basisLabel = (basis: string) => basis.replace(/_/g, " ");
-/** `basis` when the result can serve it (one column at least would be sourced), else null: the native view. */
-const keepBasis = (basis: string | null, offered: string[]) => (basis !== null && offered.includes(basis) ? basis : null);
-/** Says a basis the result can't serve (a link from another table) was dropped, rather than dropping it unseen. */
-const basisNote = (from: string | null, kept: string | null) => (from !== null && kept === null ? `no ${basisLabel(from)} basis for this result` : "");
-const notes = (...parts: string[]) => parts.filter(Boolean).join(" · ");
-
-const PAGE = 20;
 const DENSITY = ["py-0.5", "py-1", "py-2"] as const;
 /** Exact row height (px) per density; the tallest content + padding + border fits in each. */
 const ROW_H = [24, 28, 36] as const;
-const OVERSCAN = 10;
-
-/** Scroll `box` just enough to show view row `r`, rendered or not: every row is
- *  `rowH` tall and the top spacer keeps the tbody's top at row 0's, so the tbody
- *  (which sits below the header) places any row. */
-function revealRow(box: HTMLElement, body: HTMLElement, r: number, rowH: number) {
-  const top = body.getBoundingClientRect().top + r * rowH;
-  revealInScroller(box, { getBoundingClientRect: () => ({ top, bottom: top + rowH }) });
-}
-
 export default function ResultsGrid({
   columns,
   rows,
@@ -210,7 +148,6 @@ export default function ResultsGrid({
   const [filters, setFilters] = useState<Record<number, string>>(start.filters);
   const [filterOpen, setFilterOpen] = useState<number | null>(null);
   const [sort, setSort] = useState<Sort>(start.sort);
-  const [focus, setFocus] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const [selectedRow, setSelectedRow] = useState<number | null>(null); // original index
   const [preset, setPreset] = useState<string | null>(() => keepPreset(start.preset, presetsFor(columns)));
   const [order, setOrder] = useState<number[]>(() => orderFor(columns, presetsFor(columns), start.preset));
@@ -220,24 +157,11 @@ export default function ResultsGrid({
   /** `q`'s intent, kept while the result has no gate (yet), like `tint`'s. */
   const [qualified, setQualified] = useState(start.qualified);
   const [density, setDensity] = useState(1);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewport, setViewport] = useState(512);
-  const scrollFrame = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
-  const focusPending = useRef(false);
-  /** A body cell has focus, or had it until its row unmounted (tbody onFocus/onBlur). */
-  const ownsFocus = useRef(false);
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const [pins, setPins] = useState<Pins>(() => keepPins(pinsOf(initialView), columns, rows));
   const [pinnedOnly, setPinnedOnly] = useState(false);
   /** The status bar's live message: a pin, an unpin, a refusal, pins a result lacks. */
   const [notice, setNotice] = useState(() => notes(missingNote(pinsOf(initialView), pins), presetNote(start.preset, preset), basisNote(start.basis, basis)));
-  /** A row the next view change keeps focused wherever it lands (`z`), by original index. */
-  const followRow = useRef<number | null>(null);
-  /** The focused cell's row, by original index (for the gate's arrival under `q`). */
-  const focusedOrig = useRef<number | null>(null);
   const showInRail = useRef<(orig: number | null) => void>(null);
 
   // Re-point the view whenever the columns change (a new query result), by NAME:
@@ -311,16 +235,9 @@ export default function ResultsGrid({
 
   function togglePin(orig: number) {
     const key = idCol < 0 ? String(orig) : rows[orig][idCol]!;
-    const n = pins.keys.length;
-    if (pins.keys.includes(key)) {
-      setPins({ ...pins, keys: pins.keys.filter((k) => k !== key) });
-      setNotice(`Unpinned ${nameOf(orig)}, ${n - 1} of ${MAX_PINS}`);
-    } else if (n >= MAX_PINS) {
-      setNotice(`${MAX_PINS} rows pinned, the most: unpin one first`);
-    } else {
-      setPins({ ...pins, keys: [...pins.keys, key] });
-      setNotice(`Pinned ${nameOf(orig)}, ${n + 1} of ${MAX_PINS}`);
-    }
+    const next = togglePinned(pins, key, nameOf(orig));
+    setPins(next.pins);
+    setNotice(next.notice);
   }
 
   /** The displayed columns by original index: every column (as dragged), or a preset's subset
@@ -360,8 +277,6 @@ export default function ResultsGrid({
     const next = orderFor(cols, presets, family);
     setPreset(family);
     setOrder(next);
-    // the focused column may be gone: the one tab stop must be a cell that exists
-    setFocus((f) => ({ ...f, c: Math.min(f.c, next.length - 1) }));
     setNotice("");
   }
 
@@ -466,157 +381,41 @@ export default function ResultsGrid({
     [data, filters, sort, keepOnly, onlyQualified, below, pinnedSet]
   );
 
-  const viewIndexByOrig = useMemo(() => {
-    const m = new Map<number, number>();
-    view.forEach((v, i) => m.set(v.orig, i));
-    return m;
-  }, [view]);
-
   const rowH = ROW_H[density];
-  const windowed = view.length > WINDOW_MIN;
-  const win = visibleRange({ scrollTop, viewport, rowHeight: rowH, total: view.length, overscan: OVERSCAN });
-  // The focused row (clamped: a filter can shrink the view under it) stays mounted outside the
-  // window, between split spacers, so wheeling it out of view never drops focus; it also holds the
-  // roving tab stop, so Tab can always enter the grid.
-  const focusRow = Math.min(focus.r, view.length - 1);
-  const focusCol = Math.min(focus.c, colOrder.length - 1);
-  const shown: number[] = [];
-  if (focusRow >= 0 && focusRow < win.start) shown.push(focusRow);
-  for (let r = win.start; r < win.end; r++) shown.push(r);
-  if (focusRow >= win.end) shown.push(focusRow);
-  const tail = view.length - (shown.at(-1) ?? -1) - 1; // rows below the last one rendered
-
-  /** Read the scroller into state. The sticky header covers the top of the box,
-   *  so rows show in what's left of it; and it covers exactly the rows scrolled
-   *  past, so the first row in view is still scrollTop / rowH. */
-  function syncScroll() {
-    const el = scrollerRef.current;
-    if (!el) return;
-    setScrollTop(el.scrollTop);
-    setViewport(el.clientHeight - (el.querySelector("thead")?.offsetHeight ?? 0));
-  }
-  // Becoming windowed (a filter cleared) moves no scrollbar, so no scroll event says where we are;
-  // and a resize (a grid mounted hidden, then shown; a filter box opening in the header) changes
-  // the room for rows without one either.
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!windowed || !el) return;
-    syncScroll();
-    const ro = new ResizeObserver(syncScroll);
-    ro.observe(el);
-    const head = el.querySelector("thead");
-    if (head) ro.observe(head);
-    return () => ro.disconnect();
-  }, [windowed]);
-
-  // Externally-driven highlight (chart hover): bring the row into view in the
-  // grid's own scroller, never the page, and render its window before paint.
-  useLayoutEffect(() => {
-    if (highlightIndex == null) return;
-    const vi = viewIndexByOrig.get(highlightIndex);
-    if (vi == null || !scrollerRef.current || !bodyRef.current) return;
-    revealRow(scrollerRef.current, bodyRef.current, vi, rowH);
-    if (windowed) syncScroll();
-  }, [highlightIndex, viewIndexByOrig, rowH, windowed]);
-
-  // Focus lands after the render that put its row in the window (see focusCell).
-  useEffect(() => {
-    if (!focusPending.current) return;
-    focusPending.current = false;
-    bodyRef.current?.querySelector<HTMLElement>(`[data-cell="${focus.r}-${focus.c}"]`)?.focus();
-  }, [focus]);
-
-  function focusCell(r: number, c: number) {
-    const nr = Math.max(0, Math.min(view.length - 1, r));
-    const nc = Math.max(0, Math.min(colOrder.length - 1, c));
-    // Scroll first, even to a row that isn't rendered, and render that window
-    // in the same pass as the focus change, so the cell exists when focused.
-    if (scrollerRef.current && bodyRef.current) revealRow(scrollerRef.current, bodyRef.current, nr, rowH);
-    if (windowed) syncScroll();
-    focusPending.current = true;
-    setFocus({ r: nr, c: nc });
-  }
-
-  // The gate landing under grid.q=1 drops rows: the focused row stays focused wherever it lands, as
-  // with q. Before the effect below, which reads followRow in the same commit.
-  const gateOn = below !== null;
-  useLayoutEffect(() => {
-    if (gateOn && qualified) followRow.current = focusedOrig.current;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the gate's arrival only
-  }, [gateOn]);
-
-  // New rows or row heights (a sort, a filter, a density step) while a cell has focus: keep the
-  // focused POSITION focused and in view. Rows are keyed by original index, so the focused row
-  // itself moves, and out of the window it unmounts, which drops focus to <body>.
-  // `z` names the row to keep instead: it stays focused wherever the new view puts it.
-  useLayoutEffect(() => {
-    const follow = followRow.current;
-    followRow.current = null;
-    if (ownsFocus.current && view.length) focusCell((follow == null ? undefined : viewIndexByOrig.get(follow)) ?? focus.r, focus.c);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a change of rows or height only, never a focus move
-  }, [view, rowH]);
+  const {
+    scrollerRef, bodyRef, onScroll, onBodyBlur, onCellFocus,
+    focusRow, focusCol, windowed, shown, tail,
+    navigate, scrollByViewport, hoveredRow, followFocusedRow,
+  } = useGridFocus({ view, columnCount: colOrder.length, rowH, highlightIndex, onlyQualified });
 
   function selectRow(viewRow: number | null) {
-    const orig = viewRow == null ? null : (view[viewRow]?.orig ?? null);
+    const orig = originalRow(view, viewRow);
     setSelectedRow(orig);
     onRowSelect?.(orig);
   }
 
-  function scrollByViewport(dir: -1 | 1) {
-    const el = scrollerRef.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
-  }
-
-  function onCellKeyDown(e: React.KeyboardEvent, r: number, c: number) {
-    const nav: Record<string, [number, number]> = {
-      ArrowDown: [r + 1, c],
-      ArrowUp: [r - 1, c],
-      ArrowRight: [r, c + 1],
-      ArrowLeft: [r, c - 1],
-      PageDown: [r + PAGE, c],
-      PageUp: [r - PAGE, c],
-    };
-    if (e.key in nav) {
-      e.preventDefault();
-      const [nr, nc] = nav[e.key];
-      focusCell(nr, nc);
-      selectRow(Math.max(0, Math.min(view.length - 1, nr)));
-      return;
-    }
-    if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const toRow = e.key === "Home" ? 0 : view.length - 1;
-      const toCol = e.key === "Home" ? 0 : colOrder.length - 1;
-      focusCell(e.ctrlKey ? toRow : r, toCol);
-      if (e.ctrlKey) selectRow(toRow);
-      return;
-    }
-    // The letter keys are bare: Ctrl/Cmd+C copies, +P prints, +F finds, +Z undoes.
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
+  function onCellKeyDown(e: React.KeyboardEvent<HTMLTableCellElement>, r: number, c: number) {
+    if (navigate(e, r, c, selectRow)) return;
+    const key = gridShortcut(e);
+    if (!key) return;
+    if (key !== "escape") e.preventDefault();
     if (key === "f") {
-      e.preventDefault();
-      setFilterOpen(colOrder[c]);
-      requestAnimationFrame(() => filterInputRef.current?.focus());
+      openFilter(colOrder[c]);
       return;
     }
     if (key === "s") {
-      e.preventDefault();
       cycleSort(colOrder[c]);
       return;
     }
     if (key === "a" || key === "d") {
-      e.preventDefault();
       scrollByViewport(key === "a" ? -1 : 1);
       return;
     }
     if (key === "h") {
-      e.preventDefault();
       setTint(nextTint(shownTint, hasPct));
       return;
     }
     if (key === "b") {
-      e.preventDefault();
       if (!offered.length) {
         setNotice("no other basis for this result: no column has a per game, per play or per drive sibling");
         return;
@@ -626,50 +425,45 @@ export default function ResultsGrid({
       return;
     }
     if (key === "p" || key === "c") {
-      e.preventDefault();
       // c: the row under the pointer now (a scroll moves rows under a still pointer)
-      const under = key === "c" ? bodyRef.current?.querySelector<HTMLElement>("tr[data-row]:hover") : null;
-      const orig = key === "p" ? view[r]?.orig : under ? view[Number(under.dataset.row)]?.orig : undefined;
+      const orig = key === "p" ? view[r]?.orig : hoveredRow();
       if (orig == null) {
         setNotice("c pins the row under the pointer: none is");
         return;
       }
       // pinned-only: an unpin drops the row, so keep the focused row if it stays
-      if (onlyPinned) followRow.current = view[r]?.orig ?? null;
+      if (onlyPinned) followFocusedRow(r);
       togglePin(orig);
       return;
     }
     if (key === "z") {
-      e.preventDefault();
       if (!pinned.length) {
         setNotice("nothing pinned: p pins the focused row");
         return;
       }
-      followRow.current = view[r]?.orig ?? null;
+      followFocusedRow(r);
       setPinnedOnly((v) => !v);
       setNotice("");
       return;
     }
     if (key === "q") {
-      e.preventDefault();
       if (below === null) {
         setNotice(qNote);
         return;
       }
-      followRow.current = view[r]?.orig ?? null;
+      followFocusedRow(r);
       setQualified((v) => !v);
       setNotice("");
       return;
     }
     if (key === "w" || key === "e") {
-      e.preventDefault();
       setDensity((d) => Math.max(0, Math.min(DENSITY.length - 1, d + (key === "e" ? 1 : -1))));
       return;
     }
-    if (e.key === "Escape") {
+    if (key === "escape") {
       if (filters[colOrder[c]]) setFilters((f) => ({ ...f, [colOrder[c]]: "" }));
       else if (selectedRow != null) selectRow(null);
-      else (e.target as HTMLElement).blur();
+      else e.currentTarget.blur();
     }
   }
 
@@ -681,10 +475,12 @@ export default function ResultsGrid({
 
   function headerClick(c: number) {
     if (filterOpen === c) cycleSort(c);
-    else {
-      setFilterOpen(c);
-      requestAnimationFrame(() => filterInputRef.current?.focus());
-    }
+    else openFilter(c);
+  }
+
+  function openFilter(c: number) {
+    setFilterOpen(c);
+    requestAnimationFrame(() => filterInputRef.current?.focus());
   }
 
   function dropOn(target: number) {
@@ -773,13 +569,7 @@ export default function ResultsGrid({
           ref={scrollerRef}
           className="scrollbar-visible max-h-[32rem] max-w-full rounded-t-lg border border-border/60 [overflow-anchor:none]"
           onMouseLeave={() => onRowHover?.(null)}
-          onScroll={() => {
-            if (!windowed || scrollFrame.current) return;
-            scrollFrame.current = requestAnimationFrame(() => {
-              scrollFrame.current = 0;
-              syncScroll();
-            });
-          }}
+          onScroll={onScroll}
         >
           {/* border-separate keeps cell borders painted under sticky headers,
               which border-collapse drops. */}
@@ -884,23 +674,7 @@ export default function ResultsGrid({
                 })}
               </tr>
             </thead>
-            <tbody
-              ref={bodyRef}
-              onFocus={() => (ownsFocus.current = true)}
-              onBlur={(e) => {
-                const from = e.target;
-                if (e.relatedTarget) {
-                  // the filter box counts as leaving: its keystrokes change the rows
-                  if (!e.currentTarget.contains(e.relatedTarget)) ownsFocus.current = false;
-                } else {
-                  // Focus went nowhere: a click on the page, another window; or the cell's row
-                  // unmounted, which the restore effect has handled by the time this runs.
-                  queueMicrotask(() => {
-                    if (from.isConnected) ownsFocus.current = false;
-                  });
-                }
-              }}
-            >
+            <tbody ref={bodyRef} onBlur={onBodyBlur}>
               {/* flatMap: one flat list keyed by original index (a nested array is keyed by its
                   position, which remounts every row on each scroll and drops focus) */}
               {shown.flatMap((r, i) => {
@@ -997,8 +771,7 @@ export default function ResultsGrid({
                           tabIndex={focusRow === r && focusCol === c ? 0 : -1}
                           onKeyDown={(e) => onCellKeyDown(e, r, c)}
                           onFocus={() => {
-                            focusedOrig.current = orig;
-                            setFocus({ r, c });
+                            onCellFocus(r, c, orig);
                             showInRail.current?.(orig);
                           }}
                           onClick={() => selectRow(isSelected ? null : r)}
@@ -1167,229 +940,3 @@ export default function ResultsGrid({
     </div>
   );
 }
-
-/** What heads a row in the tray and the rail: its label, else the id its pin is kept by
- *  (never an id that repeats); null when it has neither, and "Row N" stands alone. */
-const rowName = (cells: (string | null)[], label: number, id: number) => cells[label] ?? cells[id] ?? null;
-
-/** 38 → "38th". */
-const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
-
-/** The site's tables collapse borders, which the table paints: a sticky cell's own right border
- *  scrolls away under it. A shadow is the cell's own, so it stays at the edge. */
-const STICKY_EDGE = "shadow-[inset_-1px_0_0_var(--color-border)]";
-
-/**
- * The pinned rows side by side: a metric per row, a pinned row per column, in
- * pin order. A plain table (not role=grid), so the site's table rules draw it.
- * A metric with a producer percentile is shaded by it, as the grid's pct mode.
- */
-function PinTray({
-  columns,
-  rows,
-  shown,
-  basis,
-  pinned,
-  pcts,
-  colOrder,
-  heads,
-  nameOf,
-  whoOf,
-  onUnpin,
-}: {
-  columns: string[];
-  /** The rows as displayed (rebased on `basis`). */
-  rows: (string | null)[][];
-  shown: Rebased;
-  basis: string | null;
-  pinned: number[];
-  pcts: Map<number, PctSource>;
-  /** The grid's column order (dragged), which the metrics follow. */
-  colOrder: number[];
-  /** The label and pin-id columns: they head the tray, so they aren't metric rows. */
-  heads: [number, number];
-  nameOf: (orig: number) => string;
-  whoOf: (orig: number) => string;
-  onUnpin: (orig: number) => void;
-}) {
-  const place = new Map(colOrder.map((ci, i) => [columns[ci], i]));
-  // a column a preset hides keeps its row, after the displayed ones
-  const metrics = transposePinned(columns, rows, pinned, heads).sort(
-    (a, b) => (place.get(a.metric) ?? Number.MAX_SAFE_INTEGER) - (place.get(b.metric) ?? Number.MAX_SAFE_INTEGER)
-  );
-  const named = (orig: number) => rowName(rows[orig], heads[0], heads[1]) != null;
-  return (
-    <section aria-label="Pinned rows" className="mt-3 min-w-0">
-      <h3 className="mb-1.5 font-display text-sm font-bold uppercase text-muted-foreground">
-        Pinned {pinned.length} of {MAX_PINS}
-        {basis ? <span className="font-normal normal-case"> · {basisLabel(basis)}</span> : null}
-      </h3>
-      {/* relative: the sr-only percentile text is absolute, and would escape the clip to widen the page */}
-      <div className="scrollbar-visible relative max-h-[32rem] max-w-full overflow-auto rounded-lg">
-        <table className="w-max min-w-full text-xs">
-          <thead>
-            <tr>
-              <th scope="col" className={cn("sticky left-0 top-0 z-20 bg-muted font-mono uppercase text-muted-foreground", STICKY_EDGE)}>
-                metric
-              </th>
-              {pinned.map((orig) => (
-                <th key={orig} scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-muted text-right">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="font-display text-[13px]">{nameOf(orig)}</span>
-                    {named(orig) ? (
-                      <span className="font-mono text-[10px] font-normal text-muted-foreground">#{orig + 1}</span>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => onUnpin(orig)}
-                      aria-label={`Unpin ${whoOf(orig)}`}
-                      className="rounded-sm text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {metrics.map(({ metric, values }) => {
-              const blank = shown.blanked.has(metric);
-              // a rebased metric has no percentile: its X_pct is the native basis's
-              const src = blank || shown.sourced.has(metric) ? undefined : pcts.get(columns.indexOf(metric));
-              return (
-                <tr key={metric}>
-                  {/* the site rule pads and borders td only */}
-                  <th scope="row" className={cn("sticky left-0 z-10 border border-border bg-card p-2 text-left font-mono font-normal text-muted-foreground", STICKY_EDGE)}>
-                    {metric}
-                  </th>
-                  {values.map((v, j) => {
-                    const pct = src ? rows[pinned[j]][src.col] : null;
-                    const p = pct == null || pct === "" ? null : asPercentile(Number(pct), src!.scale);
-                    return (
-                      <td
-                        key={pinned[j]}
-                        style={src ? { backgroundColor: pctTint(pct, src.scale) } : undefined}
-                        className="max-w-48 truncate whitespace-nowrap text-right font-display text-[13px] tabular-nums"
-                        title={blank ? `no ${basisLabel(basis!)} variant` : p != null ? `${v ?? "∅"} · ${ordinal(p)} percentile` : (v ?? "")}
-                      >
-                        {blank ? "—" : (formatCell(v) ?? "∅")}
-                        {p != null ? <span className="sr-only">, {ordinal(p)} percentile</span> : null}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-/**
- * The hovered (or focused) row in full, beside the grid from `xl`: every value,
- * and each producer percentile as a bar diverging from the 50th (left toward
- * `neg`, right toward `pos`) with its number. Its own state, so a hover
- * re-renders this, not the grid. It keeps the last row when the pointer leaves.
- */
-const HoverRail = memo(function HoverRail({
-  ref,
-  columns,
-  colOrder,
-  rows,
-  result,
-  shown,
-  pcts,
-  label,
-  id,
-}: {
-  ref: React.Ref<(orig: number | null) => void>;
-  columns: string[];
-  colOrder: number[];
-  /** The rows as displayed (rebased), and the result they came from: a basis switch keeps the row. */
-  rows: (string | null)[][];
-  result: (string | null)[][];
-  shown: Rebased;
-  pcts: Map<number, PctSource>;
-  label: number;
-  id: number;
-}) {
-  const [orig, setOrig] = useState<number | null>(null);
-  const aside = useRef<HTMLElement>(null);
-  // below xl the rail is display:none (no offsetParent): a hover there re-renders nothing
-  useImperativeHandle(ref, () => (o: number | null) => {
-    if (aside.current?.offsetParent != null) setOrig(o);
-  }, []);
-  // a re-run: the index names another row now
-  const [seen, setSeen] = useState(result);
-  if (seen !== result) {
-    setSeen(result);
-    setOrig(null);
-  }
-  const cells = orig == null ? undefined : rows[orig];
-  // every value, as the rail promises: the displayed columns first, then the ones a preset hides (as the tray)
-  const order = useMemo(() => {
-    const seen = new Set(colOrder);
-    return [...colOrder, ...columns.flatMap((_, i) => (seen.has(i) ? [] : [i]))];
-  }, [colOrder, columns]);
-  return (
-    <aside
-      ref={aside}
-      aria-label="Row detail"
-      className="scrollbar-visible relative hidden max-h-[34rem] overflow-y-auto rounded-lg border border-border/60 bg-card p-3 xl:block"
-    >
-      {cells && orig != null ? (
-        <>
-          <div className="mb-2">
-            <p className="font-display text-base font-bold leading-tight">{rowName(cells, label, id) ?? `Row ${orig + 1}`}</p>
-            {rowName(cells, label, id) != null ? (
-              <p className="font-mono text-[10px] uppercase text-muted-foreground">row {orig + 1}</p>
-            ) : null}
-          </div>
-          <dl className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-xs">
-            {order.map((c) => {
-              const name = columns[c];
-              const blank = shown.blanked.has(name);
-              // a rebased value has no percentile bar: its X_pct is the native basis's
-              const src = blank || shown.sourced.has(name) ? undefined : pcts.get(c);
-              if (src?.col === c) return null; // an X_pct: drawn as its X's bar
-              const raw = src ? cells[src.col] : null;
-              const p = raw == null || raw === "" ? null : asPercentile(Number(raw), src!.scale);
-              return (
-                <Fragment key={name}>
-                  <dt className="truncate font-mono text-muted-foreground" title={name}>
-                    {name}
-                  </dt>
-                  <dd className="truncate text-right font-display text-[13px] tabular-nums" title={blank ? "no variant on this basis" : (cells[c] ?? "")}>
-                    {blank ? "—" : (formatCell(cells[c]) ?? "∅")}
-                  </dd>
-                  {src ? (
-                    <dd className="col-span-2 mb-1 flex items-center gap-2" title={`${columns[src.col]}: ${p == null ? "none" : ordinal(p)}`}>
-                      <span className="relative h-1.5 flex-1 rounded-full bg-chart-div-mid">
-                        {p != null ? (
-                          <span
-                            className={cn("absolute inset-y-0", p >= 50 ? "left-1/2 bg-chart-div-pos-3" : "right-1/2 bg-chart-div-neg-3")}
-                            style={{ width: `${Math.abs(Math.min(100, Math.max(0, p)) - 50)}%` }}
-                          />
-                        ) : null}
-                        <span className="absolute -inset-y-0.5 left-1/2 w-px bg-muted-foreground/60" />
-                      </span>
-                      <span className="w-14 text-right font-mono text-[10px] text-muted-foreground">
-                        {p == null ? "∅" : ordinal(p)}
-                        <span className="sr-only"> percentile</span>
-                      </span>
-                    </dd>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </dl>
-        </>
-      ) : (
-        <p className="font-inter text-xs text-muted-foreground">Hover a row, or move the focus to one, to see all its values.</p>
-      )}
-    </aside>
-  );
-});

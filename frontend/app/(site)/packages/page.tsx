@@ -1,10 +1,16 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connectToDatabase } from "@lib/mongodb";
-import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION } from "@lib/packageVisibility";
 import pageMeta from "@content/meta";
-import { packageOrder } from "@lib/packageOrder";
-import { loadEcosystemSummary, pipelinesByPackage } from "@lib/ecosystemStatus";
-import PackagesClient from "./PackagesClient";
+import PageHeader from "@components/site/PageHeader";
+import { loadDirectory } from "@lib/packageDirectory";
+import { isFlagship, packageOrder } from "@lib/packageOrder";
+import { loadEcosystemSummary, pipelinesByPackage, pipelinesForPackage } from "@lib/ecosystemStatus";
+import { Search } from "lucide-react";
+import { Input } from "@components/ui/input";
+import StaticPicture from "@components/StaticPicture";
+import sdvBlue from "@public/images/sdv-blue-banner.png";
+import PackagesClient, { type DirectorySection } from "./PackagesClient";
 
 export const metadata: Metadata = {
   title: pageMeta.packages.title,
@@ -16,51 +22,79 @@ export const metadata: Metadata = {
 // Mongo-backed, per-request (was getServerSideProps).
 export const dynamic = "force-dynamic";
 
-export default async function PackagesPage() {
+export default function PackagesPage() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-16">
+      <PageHeader title="Packages">
+        Every SportsDataverse library, by ecosystem — the flagship
+        sportsdataverse package leads each section. All open source, all free.
+      </PageHeader>
+      <Suspense fallback={
+        <div className="mt-8 min-h-screen" role="status">
+          <p className="text-muted-foreground">Loading packages…</p>
+        </div>
+      }>
+        <Directory />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Directory() {
   // The public status snapshot (fetch-cached for an hour; null → no badges),
-  // read once here and handed down as a plain map — never per card, never from the client.
+  // read once for all cards.
   const summary = loadEcosystemSummary();
-  // Same hardening as the old gSSP: a failed query renders empty sections
-  // rather than a 500.
-  let pkgs: any[] = [];
-  try {
-    const { db } = await connectToDatabase();
-    // `published` alone is not a visibility flag here — every legacy doc carries
-    // published: false and has always been shown. What must stay hidden is a
-    // visitor submission until a member approves it; see lib/packageVisibility.
-    pkgs = JSON.parse(
-      JSON.stringify(
-        await db
-          .collection("packages")
-          .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION })
-          .sort({ title: 1 })
-          .toArray()
-      )
+  const pkgs = await loadDirectory(connectToDatabase);
+  if (pkgs === null) {
+    return (
+      // Keep the fallback height so a timeout never pulls the footer into view.
+      <p className="mt-8 min-h-screen" role="status">
+        The package directory is temporarily unavailable.{" "}
+        <a className="underline" href="/packages">Try again</a>
+      </p>
     );
-  } catch {
-    pkgs = [];
   }
 
-  const pyPackages = pkgs
-    .filter((pkg: any) => pkg.repoType == "Python")
-    .sort(packageOrder);
-  const rPackages = pkgs
-    .filter((pkg: any) => pkg.repoType == "R" && pkg.title != "sportsdataverse")
-    .sort(packageOrder);
-  const rversePackages = pkgs.filter(
-    (pkg: any) => pkg.repoType == "R" && pkg.title == "sportsdataverse"
-  );
-  const jsPackages = pkgs
-    .filter((pkg: any) => pkg.repoType == "Node.js")
-    .sort(packageOrder);
+  const pipelines = pipelinesByPackage(await summary);
+  const sections: DirectorySection[] = [
+    { title: "Python", note: "pip / conda" },
+    { title: "R", note: "CRAN / r-universe" },
+    { title: "Node.js", note: "npm" },
+  ].map(({ title, note }) => ({
+    title,
+    note,
+    items: pkgs
+      .filter((pkg) => pkg.repoType === title)
+      .sort(packageOrder)
+      .map((pkg) => ({
+        flagship: isFlagship(pkg),
+        search: `${pkg.title} ${pkg.sports} ${pkg.content}`.toLowerCase(),
+        pkg,
+        pipelines: pipelinesForPackage(pipelines, pkg),
+      })),
+  }));
 
   return (
     <PackagesClient
-      rPackages={rPackages}
-      rversePackages={rversePackages}
-      pyPackages={pyPackages}
-      jsPackages={jsPackages}
-      pipelines={pipelinesByPackage(await summary)}
+      sections={sections}
+      search={
+        <>
+          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, sport, or description…"
+            className="pl-8"
+            aria-label="Search packages"
+          />
+        </>
+      }
+      banner={
+        <StaticPicture
+          src={sdvBlue}
+          alt="SportsDataverse banner"
+          className="hidden h-10 w-auto rounded md:block"
+          quality={75}
+        />
+      }
     />
   );
 }

@@ -1,227 +1,59 @@
-## [SportsDataverse.org](https://SportsDataverse.org)
+# SportsDataverse web application
 
-The homepage of the [SportsDataverse](https://github.com/sportsdataverse) ([Twitter](https://twitter.com/sportsdataverse))
+Start with the [root setup and verification commands](../README.md#local-development).
+The environment template is [.env.example](.env.example). Keep secrets out of
+`NEXT_PUBLIC_*` variables, which are bundled for browsers.
 
-<div align="center">
+## Where to work
 
-  ![Github stars](https://img.shields.io/github/stars/sportsdataverse/sportsdataverse-web?style=flat-square)
+| Area | Source | Setup |
+| --- | --- | --- |
+| Public site | `app/(site)`, `components/site`, `posts`, `snippets`, `static_pages` | MDX lives in this repository |
+| Package and project management | `app/api/packages`, `app/api/projects` | [MongoDB and GitHub login](SETUP-packages-auth.md) |
+| Membership and surveys | `lib/join.ts`, `lib/people.ts`, `lib/survey.ts` | [Community services](SETUP-community.md) |
+| Analytics | `app/(platform)`, `components/platform`, `lib/platform` | [Platform setup](SETUP-platform.md) |
+| Blog views | `app/api/views`, `lib/supabase.ts` | [Supabase schema](supabase/schema.sql) |
 
-</div>
+Public package reads must apply `PUBLIC_PACKAGE_FILTER`. Reads returning documents
+also need `PUBLIC_PACKAGE_PROJECTION`. Legacy entries can be public even when
+`published` is false. Only the member review page may list unapproved submissions.
+Run `npm run test:lib` after changing these queries.
 
-## Tools Used
+## Deploying the view counter
 
-* **Framework**: [Next.js](https://nextjs.org/)
+The old client writes an absolute count. A late write from it can overwrite
+an increment that the new client has already acknowledged. There is no event
+log to recover such a loss. Use this sequence for every deployment sharing
+the same Supabase project, including previews.
 
-* **Styling**: [Tailwind CSS](https://tailwindcss.com/)
+1. Pause POST requests to `/api/views/:slug` at ingress and stop any other
+   view writers. Wait for in-flight writes and retries to finish. Leave reads on.
+2. Confirm that the server uses a server-only service-role key. Apply
+   [schema.sql](supabase/schema.sql) as the database owner. The transaction
+   retires the old anonymous write policies and grants, installs
+   `increment_view(text)` and verifies effective permissions. If it fails,
+   investigate inherited grants before retrying. No backfill is needed.
+3. Deploy all writers. Route traffic away from older versions and disable old
+   preview writers. With public writes still paused, check that a controlled
+   request for a published slug returns 204 and increments the count once.
+   A missing RPC or insufficient privileges returns 500.
+4. Reopen POSTs only after all active writers use the RPC. If writes cannot
+   be drained, defer the rollout.
 
-* **Content**: [MDX](https://github.com/mdx-js/mdx)
+For rollback, pause and drain writes again before switching any version.
+Keep the RPC, service key and restricted grants. Prefer rolling back the UI
+while retaining the atomic writer. If restoring the legacy writer is unavoidable,
+retire all RPC writers first. Verify that the deployment taking traffic has
+the server-only service-role key. An older deployment using the anonymous key
+can still read counts but cannot write them. Redeploy it with the service-role
+key if necessary. With public writes still paused, send a controlled POST to
+that deployment for a published slug and confirm the stored count increases
+by exactly one before reopening writes. If the check fails, keep writes paused.
+The old counter can still lose concurrent updates.
 
-* **Database**: [Supabase](https://supabase.com/)
+## Contact form
 
-* **Animations**: [Framer Motion](https://framer.com/motion)
-
-* **Deployment**: [Vercel](https://vercel.com)
-
-* **Icons**: [React Icons](https://react-icons.github.io/react-icons/)
-
-* **Plugins**: [rehype](https://github.com/rehypejs/rehype)
-
-* **Analytics**: [Google Analytics](https://analytics.google.com/analytics/web/)
-
-* [SWR](https://swr.vercel.app/)
-
-* [Email.js](https://www.emailjs.com/)
-
-* [React Toastify](https://github.com/fkhadra/react-toastify)
-
-
-## Run Locally
-
-Clone the project:
-
-```bash
-git clone https://github.com/sportsdataverse/sportsdataverse-web.git
-```
-
-Go to the project directory:
-
-```bash
-cd sportsdataverse-web/frontend
-```
-
-Install dependencies
-
-```bash
-yarn
-# or
-npm install
-```
-
-Start the server:
-
-```bash
-yarn build && yarn dev
-# or
-npm run build && npm run dev
-```
-
-After that server should be running on [localhost:3000](http://localhost:3000)
-
-> I am using [yarn](https://yarnpkg.com/) but you can use [pnpm](https://pnpm.io/) or [npm](https://www.npmjs.com/)
-
-> Warning: You could run into errors if you don't populate the `.env.local` with the correct values
-
-## Directory Structure
-
-```
-├── components
-|  ├── Contact
-|  |  ├── Contact.tsx
-|  |  ├── ContactForm.tsx
-|  |  └── index.tsx
-|  ├── FramerMotion
-|  |  ├── AnimatedDiv.tsx
-|  |  ├── AnimatedHeading.tsx
-|  |  └── AnimatedText.tsx
-|  ├── Home
-|  |  ├── BlogsSection.tsx
-|  |  └── SkillSection.tsx
-|  ├── MDXComponents
-|  |  ├── Code.tsx
-|  |  ├── Codepen.tsx
-|  |  ├── CodeSandbox.tsx
-|  |  ├── CodeTitle.tsx
-|  |  ├── Danger.tsx
-|  |  ├── EmbedBlog.tsx
-|  |  ├── Figcaption.tsx
-|  |  ├── index.tsx
-|  |  ├── NextAndPreviousButton.tsx
-|  |  ├── Pre.tsx
-|  |  ├── Step.tsx
-|  |  ├── Tip.tsx
-|  |  ├── Warning.tsx
-|  |  └── YouTube.tsx
-|  ├── Stats
-|  |  ├── Artist.tsx
-|  |  ├── StatsCard.tsx
-|  |  └── Track.tsx
-|  ├── SVG
-|  |  ├── Ditto.tsx
-|  |  ├── Flameshot.tsx
-|  |  ├── Flux.tsx
-|  |  ├── index.tsx
-|  |  ├── Logo.tsx
-|  |  ├── MicrosoftToDo.tsx
-|  |  ├── MyLogo.tsx
-|  |  ├── RainDrop.tsx
-|  |  ├── ShareX.tsx
-|  |  ├── UPI.tsx
-|  |  └── Zip7.tsx
-|  ├── Blog.tsx
-|  ├── CreateAnIssue.tsx
-|  ├── Footer.tsx
-|  ├── MetaData.tsx
-|  ├── MovieCard.tsx
-|  ├── Newsletter.tsx
-|  ├── OgImage.tsx
-|  ├── Project.tsx
-|  ├── QRCodeContainer.tsx
-|  ├── ScrollProgressBar.tsx
-|  ├── ScrollToTopButton.tsx
-|  ├── ShareOnSocialMedia.tsx
-|  ├── SnippetCard.tsx
-|  ├── StaticPage.tsx
-|  ├── TableOfContents.tsx
-|  └── TopNavbar.tsx
-├── content                      ## General site data and utils
-|  ├── FramerMotionVariants.ts   ## Custom framer-motion actions/animations
-|  ├── meta.ts
-|  ├── skillsData.ts
-|  ├── socialMedia.ts
-|  ├── support.ts
-|  └── utilitiesData.ts
-├── context
-|  └── darkModeContext.tsx        ## Enable Dark Mode Configurations
-├── hooks
-|  ├── useBookmarkBlogs.ts        ## hook to store personal bookmarks in localStorage
-|  ├── useFetchWithSWR.ts         ## SWR hook
-|  ├── useScrollPercentage.ts     ## Percentage of article read highlight
-|  ├── useShare.ts                ## Checks whether user system can share content
-|  ├── useWindowLocation.ts       ## Media Query
-|  └── useWindowSize.ts           ## Media Query
-├── layout                        ## Site Layouts
-|  ├── BlogLayout.tsx
-|  ├── Layout.tsx
-|  └── SnippetLayout.tsx
-├── lib
-|  ├── devto.ts                   ## dev.to user stats
-|  ├── fetcher.ts                 ## Generic fetcher
-|  ├── generateRSS.ts             ## Generate RSS feed
-|  ├── github.ts                  ## GitHub user stats for pages/api/*
-|  ├── MDXContent.ts              ## Get ./posts tools and MDX/rehype/remark configuration
-|  ├── sitemap.ts                 ## Build sitemap
-|  ├── spotify.ts                 ## Tools for spotify
-|  ├── supabase.ts                ## Accessing supabase db
-|  ├── toc.ts
-|  ├── types.ts                   ## where all the types are
-|  └── windowsAnimation.ts
-├── pages
-|  ├── api
-|  |  ├── stats
-|  |  ├── views
-|  |  ├── ga.ts
-|  |  ├── mailchimp.ts            ## Mailchimp API Post route
-|  |  ├── now-playing.ts
-|  |  └── revalidate.ts
-|  ├── blog
-|  |  ├── bookmark.tsx
-|  |  ├── index.tsx
-|  |  └── [slug].tsx
-|  ├── snippets
-|  |  ├── index.tsx
-|  |  └── [slug].tsx
-|  ├── 404.tsx
-|  ├── about.tsx
-|  ├── index.tsx
-|  ├── privacy.tsx
-|  ├── projects.tsx
-|  ├── stats.tsx
-|  ├── utilities.tsx
-|  ├── _app.tsx
-|  └── _document.tsx
-├── posts                        ## where all the MDX posts are
-|  ├── intro-to-hoopR.mdx
-|  └── js-cheatsheet.mdx
-├── snippets
-|  ├── react-custom-hooks.mdx
-|  ├── supabase-policy.mdx
-|  └── supabase-webook.mdx
-├── static_pages
-|  ├── about.mdx
-|  └── privacy-policy.mdx
-├── styles
-|  └── globals.css
-├── utils
-|  ├── date.ts
-|  ├── functions.ts
-|  └── utils.ts
-├── LICENSE
-├── next-env.d.ts
-├── next.config.js
-├── package.json
-├── postcss.config.js
-├── README.md
-├── tailwind.config.js
-├── tsconfig.json
-├── vercel.json
-└── yarn.lock
-```
-
-## Setting up the Environment
-
-Rename [`.env.example`](/.env.example) to `.env.local` and then you need to populate that with the respective values.
-
-<details><summary>  More on environment setup </summary>
+The EmailJS form in `components/Contact/ContactForm.tsx` uses the following settings.
 
 * `NEXT_PUBLIC_YOUR_SERVICE_ID`: Go to the [Admin Panel](https://dashboard.emailjs.com/admin) of [emailjs.com](https://emailjs.com). If you haven't already added a service then Click on the **Add Service** Button as shown in the image
 
@@ -253,84 +85,3 @@ Rename [`.env.example`](/.env.example) to `.env.local` and then you need to popu
 * `NEXT_PUBLIC_YOUR_USER_ID`: To get your User ID, Go to [Account](https://dashboard.emailjs.com/admin/account) and then you will be able to see it:
 
     ![](https://i.imgur.com/oU3tBiY.png)
-
-* `NEXT_PUBLIC_BLOGS_API`: I am using [Dev.to API](https://developers.forem.com/api) to fetch all the blog stats. You can get this API at the bottom of the [Extensions](https://dev.to/settings/extensions) section.
-
-    ![](https://i.imgur.com/zh7V0ZB.png)
-
-* `NEXT_PUBLIC_GA_MEASUREMENT_ID`: You can follow this [guide](https://support.google.com/analytics/answer/9539598?hl=en) to get your Google Analytics ID and then you will be able to use Google Analytics in this project.
-
-* [**Supabase Integration**](https://supabase.com/): I am using Supabase with ISR to store all my projects and certificates for now. It provides an API that helps you to access the data. To access that data you need two things:
-
-  * `SUPABASE_URL`: Database URL.
-  * `SUPABASE_KEY`: It is safe to be used in a browser context.
-
-  **Steps-**
-
-  * To get these go to [Supabase](https://app.supabase.com/sign-in) and log in with your account.
-
-  * Click on **New Project** and fill all the fields.
-
-  * Click on **Create New Project**.
-
-  * Go to the [Settings](https://app.supabase.com/project/_/settings/general) page in the Dashboard.
-
-  * Click **API** in the sidebar.
-
-  * Find your API **URL** and **anon** key on this page.
-
-  * Now you can [Create table](https://app.supabase.com/project/_/editor) and start using it.
-
-    But before you use this there was one issue I had when I was using this it was returning the empty array ([]). It was because of project policies. By default, no-one has access to the data. To fix that you can do the following:
-
-  * Go to [Policies](https://app.supabase.com/project/_/auth/policies).
-
-  * Select your Project.
-
-  * Click on **New Policy**.
-
-    ![](https://i.imgur.com/RsGd8oW.png)
-
-  * You will be presented with two options. You can choose either one. I chose the 1st option:
-
-    ![](https://i.imgur.com/QDAePUQ.png)
-
-  * After that, you will have four options as shown in the following image. You can choose according to your need. I only need the read access so I went with 1st option.
-
-    ![](https://i.imgur.com/h1hSivF.png)
-
-  * Click on **Use this template**.
-
-  * Click on **Review**.
-
-  * Click on **Save Policy**
-
-    After that, you will be able to access the data using [@supabase/supabase-js](https://www.npmjs.com/package/@supabase/supabase-js). Install it and you just set up your project with Supabase.
-
-* `REVALIDATE_SECRET`: As I am using [Supabase](https://supabase.com/), It has a feature called [webhooks](https://supabase.com/docs/guides/database/webhooks) which allow you to send real-time data from your database to another system whenever a table event occurs. So I am using it to revalidate my `projects` and `certificates` page. For that I am providing a custom secret value to verify that request is coming from authenticated source. Let's create webhook:
-  * Go to [webhooks](https://app.supabase.com/project/_/database/hooks) page.
-  * Click on **Create a new hook**
-  * Enter the name of the function hook (example: `update_projects`)
-
-    ![](https://i.imgur.com/QAYIkKZ.png)
-
-  * Choose your table from the dropdown list
-
-    ![](https://i.imgur.com/Hspecbe.png)
-
-  * Select events which will trigger this function hook
-
-    ![](https://i.imgur.com/OYq1qcg.png)
-
-  * Now Choose POST method and enter the revalidate URL (request will be sent to this URL)
-
-    ![](https://i.imgur.com/9gVJ0pO.png)
-
-  *  Then add two HTTP Params `secret` and `revalidateUrl`
-
-    ![](https://i.imgur.com/Mw1Ia0o.png)
-
-  * Now add this secret to your `env.local` and it will update the page when you made some changes to your supabase database.
-  * `pages/api/revalidate.ts` is using `revalidateUrl` to update the page with new data.
-
-</details>

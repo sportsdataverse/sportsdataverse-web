@@ -13,7 +13,7 @@ const shot = async (page, name) => {
 
 const OWNER = 'email:kat@example.test'; // an invented customer in the seeded database
 
-export default async (page, base) => {
+const steps = async (page, base) => {
   // An org-admin session: a minted authjs.session-token (isOrgMember: true,
   // role: "admin", no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -100,3 +100,5 @@ export default async (page, base) => {
   await page.waitForTimeout(1_200);
   await shot(page, 'traffic-owner-filter');
 };
+
+export default steps;

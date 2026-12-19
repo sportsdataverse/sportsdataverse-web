@@ -1,7 +1,7 @@
 // /packages: a language chip narrows the directory to one section, the search box narrows it further
 // (the two combine), a search that empties the section says so, and "All" brings the other sections
 // back with the search still applied.
-export default async (page, base) => {
+const steps = async (page, base) => {
   await page.goto(base + '/packages', { waitUntil: 'networkidle', timeout: 90_000 });
   // rows below sm, cards from sm up: count whichever is displayed
   const names = () => page.locator('main h3:visible').allInnerTexts();
@@ -37,3 +37,5 @@ export default async (page, base) => {
   await page.getByLabel('Search packages').fill('');
   await page.waitForTimeout(1200);
 };
+
+export default steps;

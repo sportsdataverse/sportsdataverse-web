@@ -98,7 +98,7 @@ chalk (use `score-ink`), never a fill behind text.
 - **Display**: Barlow Condensed 600/700 (self-hosted) — condensed caps for
   headlines, section heads, league chips, scoreboard numerics. Tracking ≥
   -0.02em; hero ceiling 6rem.
-- **Body**: Inter (self-hosted variable). 65–75ch measure on prose.
+- **Body**: Inter (self-hosted variable). Public pages below 48rem use the device UI font to avoid a late text swap. 65–75ch measure on prose.
 - **Data**: mono stack — IDs, params, log lines, table numerics, the ticker.
 - **Wordmark only**: Sarina script. Never for headings or UI.
 

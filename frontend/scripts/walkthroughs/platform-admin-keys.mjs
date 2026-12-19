@@ -11,7 +11,7 @@ const shot = async (page, name) => {
   await page.screenshot({ path: `${process.env.WALKTHROUGH_SHOTS}/${name}-${w}-${dark ? 'dark' : 'light'}.png`, fullPage: true });
 };
 
-export default async (page, base) => {
+const steps = async (page, base) => {
   // An org-admin session: a cookie minted per memory sdv_web_admin_clip_recipe
   // (isOrgMember: true, role: "admin", no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -42,3 +42,5 @@ export default async (page, base) => {
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(1_000);
 };
+
+export default steps;

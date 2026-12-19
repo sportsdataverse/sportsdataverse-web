@@ -307,6 +307,11 @@ const trendsV2 = async (page, base) => {
   await urlTeams(['Ohio State']);
   const picked = page.locator('[data-testid="trends-panel"][data-team="Ohio State"]');
   await has(picked, 'In overlay');
+  const fits = await picked.evaluate((panel) => {
+    const value = panel.querySelector('[data-testid="trends-panel-title"]').nextElementSibling;
+    return value.scrollWidth <= value.clientWidth;
+  });
+  if (!fits) throw new Error('Selected value and overlay label exceed the panel width');
   if (!/^Ohio State \(-?\d+\.\d+\), in overlay$/.test(await picked.getAttribute('aria-label'))) {
     throw new Error(`picked panel label: ${await picked.getAttribute('aria-label')}`);
   }

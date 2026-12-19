@@ -21,8 +21,8 @@ export default function PageHeader({
       <h1
         className={
           compact
-            ? "font-display text-3xl font-bold uppercase leading-[1.05] tracking-tight md:text-4xl"
-            : "mt-2 font-display text-5xl font-bold uppercase leading-[0.95] tracking-tight sm:text-6xl"
+            ? "font-headline text-3xl font-bold uppercase leading-[1.05] tracking-tight md:text-4xl"
+            : "mt-2 font-headline text-5xl font-bold uppercase leading-[0.95] tracking-tight sm:text-6xl"
         }
       >
         <span className="relative inline-block">

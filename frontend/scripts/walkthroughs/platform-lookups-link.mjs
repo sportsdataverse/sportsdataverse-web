@@ -1,5 +1,5 @@
 // /platform/lookups: a shared search runs against the newest roster season.
-export default async (page, base) => {
+const steps = async (page, base) => {
   // /platform needs an org-member session: a cookie minted per memory
   // sdv_web_admin_clip_recipe (isOrgMember: true, no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -10,3 +10,5 @@ export default async (page, base) => {
   if ((await page.getByPlaceholder(/Search CFB players/).inputValue()) !== 'smith') throw new Error('search term not restored');
   await page.waitForTimeout(800);
 };
+
+export default steps;

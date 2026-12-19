@@ -36,7 +36,7 @@ export const ALLOWED: Record<string, { uses: number; what: string }> = {
   'components/site/Ticker.tsx': { uses: 1, what: 'the ticker separators' },
   'components/site/SiteNav.tsx': { uses: 2, what: 'the active-page marker (flat links, Learn trigger)' },
   'components/site/PageHeader.tsx': { uses: 1, what: 'the page underline' },
-  'components/site/HomeClient.tsx': { uses: 1, what: 'the home hero underline' },
+  'components/site/HomeContent.tsx': { uses: 1, what: 'the home hero underline' },
 };
 
 // A Tailwind colour utility on the score token, whatever its variant prefix (`after:`, `dark:`, `md:hover:`)

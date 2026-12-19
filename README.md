@@ -14,92 +14,67 @@
 </div>
 
 
-This is the code for the homepage of the [sportsdataverse](https://sportsdataverse.org).
+The Next.js application serves the public package directory, projects, MDX articles,
+community tools and the browser analytics platform. The Python collector is a
+separate manual job. Its local JSON outputs do not populate the live directory.
 
-Generally would describe the stack as Next.js, React.js using TypeScript.
+## Local development
 
-## Tools Used
+Use Node 24 and npm with the committed lockfile. From the repository root, run
 
-* **Framework**: [Next.js](https://nextjs.org/)
-
-* **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-
-* **Content**: [MDX](https://github.com/mdx-js/mdx)
-
-* **Database**: [Supabase](https://supabase.com/)
-
-* **Animations**: [Framer Motion](https://framer.com/motion)
-
-* **Deployment**: [Vercel](https://vercel.com)
-
-* **Icons**: [React Icons](https://react-icons.github.io/react-icons/)
-
-* **Plugins**: [rehype](https://github.com/rehypejs/rehype)
-
-* **Analytics**: [Google Analytics](https://analytics.google.com/analytics/web/)
-
-* [SWR](https://swr.vercel.app/)
-
-* [Email.js](https://www.emailjs.com/)
-
-* [React Toastify](https://github.com/fkhadra/react-toastify)
-
-
-## Run Locally
-
-Clone the project:
-
-```bash
-git clone https://github.com/sportsdataverse/sportsdataverse-web.git
+```sh
+cd frontend
+npm ci
 ```
 
-Go to the project directory:
+Copy [the environment template](frontend/.env.example) to `frontend/.env.local`
+and supply development credentials only. Set `MONGODB_URI` and `DB_NAME` for
+catalog pages and `SUPABASE_URL` and `SUPABASE_KEY` for view counts.
+See the [frontend guide](frontend/README.md) for feature-specific setup.
 
-```bash
-cd sportsdataverse-web/frontend
+```sh
+npm run dev
 ```
 
-Install dependencies
+Open [localhost:3000](http://localhost:3000). For a production-mode check,
+run `npm run build` followed by `npm start` from the same directory.
 
-```bash
-yarn
-# or
-npm install
+## Verification
+
+Run these from `frontend/`. The unit tests do not require live services.
+
+```sh
+npm run lint
+npm run tsc
+npm run test:lib
+npm run test:scripts
 ```
 
-Start the server:
-
-```bash
-yarn build && yarn dev
-# or
-npm run build && npm run dev
-```
-
-After that server should be running on [localhost:3000](http://localhost:3000)
-
-> I am using [yarn](https://yarnpkg.com/) but you can use [pnpm](https://pnpm.io/) or [npm](https://www.npmjs.com/)
-
-> Warning: You could run into errors if you don't populate the `.env.local` with the correct values
-
-> Database: the Supabase schema the app expects (the `views` table and the
-> `views_sum()` function) lives in [`frontend/supabase/schema.sql`](frontend/supabase/schema.sql).
-> Run it once in the Supabase SQL editor against your `SUPABASE_URL` project.
-> Packages and projects are stored in MongoDB (`MONGODB_URI` + `DB_NAME`), not Supabase.
+See the [maintainability review](docs/maintainability.md) for architectural boundaries,
+known failure modes and recommended follow-up tests.
 
 ### Backend (data fetcher)
 
 The Python data-fetcher in `python/` uses [uv](https://docs.astral.sh/uv/) for packaging
-and dependency management (requires uv 0.4+). Its `pyproject.toml` and `uv.lock` are at the
+and dependency management (requires Python 3.12 or later). Its `pyproject.toml` and `uv.lock` are at the
 repo root; uv finds them from `python/`:
 
 ```bash
 cd python
-uv sync
-uv run python data_fetcher.py
+uv sync --locked
+uv run --frozen python data_fetcher.py
+uv run --frozen python catalog.py
 ```
 
-Environment variable required at runtime: `TOKEN` (GitHub personal access token for
-authenticated API calls).
+Set `TOKEN` for authenticated GitHub API calls on a full run. Small public
+samples can run anonymously within the GitHub rate limit.
+
+The collector validates repository coverage and contributor references before
+writing `frontend/data/{projects,users}.json`. The second command checks these files
+against `data/input.txt` again and produces `frontend/data/inventory.csv` for
+maintainers to inspect versions and last-commit dates. These files stay local.
+The manual GitHub workflow does not deploy them or update MongoDB.
+Run `python -m unittest python.test_catalog` from the repository root for the offline checks.
 
 The lockfile (`uv.lock`, repo root) is committed for reproducible installs. To update deps:
 

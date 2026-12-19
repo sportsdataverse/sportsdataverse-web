@@ -1,6 +1,6 @@
 // /platform/wp: picking a game writes sport, season and game into the URL, and
 // reloading that URL redraws the same chart with no clicks.
-export default async (page, base) => {
+const steps = async (page, base) => {
   // /platform needs an org-member session: a cookie minted per memory
   // sdv_web_admin_clip_recipe (isOrgMember: true, no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -17,3 +17,5 @@ export default async (page, base) => {
   await chart.waitFor({ timeout: 120_000 });
   await page.waitForTimeout(800);
 };
+
+export default steps;

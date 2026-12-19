@@ -4,25 +4,17 @@ import {
   SiGooglechrome,
   SiVercel,
   SiPrettier,
-  SiPnpm,
   SiYarn,
-  SiFigma,
-  SiInsomnia,
-  SiBitwarden,
-  SiSpotify,
   SiObsstudio,
   SiGrammarly,
   SiGooglekeep,
-  SiNotepadplusplus,
-  SiPostman,
 } from "react-icons/si";
 import {
-  BsFillPaletteFill,
   BsFillTerminalFill,
   BsWindows,
   BsGithub,
 } from "react-icons/bs";
-import { FaGitAlt, FaSearch } from "react-icons/fa";
+import { FaGitAlt } from "react-icons/fa";
 import SVG from "@components/SVG";
 import { Utilities } from "@lib/types";
 

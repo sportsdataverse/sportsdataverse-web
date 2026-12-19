@@ -5,7 +5,7 @@ import { flagOn, type Viewer } from '../lib/flags.ts';
 import { PRICING_TABS, PRODUCT_FLAG, visibleTabs } from '../lib/pricingNav.ts';
 
 // Owner, 2026-12-11 23:25 ET: packs and the kit get their own flag, so the Data API's pricing can launch
-// without showing pack prices. Every combination of the two flags, for a signed-out visitor:
+// without showing pack prices. Raw flag combinations before the additional membership guard in flagGate.ts:
 // which /pricing tabs show and which /products pages render.
 const VISITOR: Viewer = {};
 const API_TABS = ['/pricing', '/pricing/compare', '/products/api'];
@@ -43,7 +43,7 @@ test('each product tab and its page check the same flag', () => {
 });
 
 // The component has no filtering of its own: it renders exactly what visibleTabs returns for isFlagOn,
-// so the combinations above are what it shows.
+// which also enforces the membership guard covered in pricingGate.test.ts.
 test('the tabs component renders visibleTabs(isFlagOn) and nothing else', () => {
   const src = readFileSync('components/site/PricingTabs.tsx', 'utf8');
   assert.match(src, /const tabs = await visibleTabs\(isFlagOn\);/);

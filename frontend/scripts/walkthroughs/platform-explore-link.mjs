@@ -2,7 +2,7 @@
 // runs the filtered preview, and editing the filter rewrites the address bar.
 // /platform is behind org sign-in, so this is recorded locally (see the PR's
 // Walkthrough clip) and is NOT listed on the PR's `Walkthrough steps:` line.
-export default async (page, base) => {
+const steps = async (page, base) => {
   // /platform needs an org-member session: a cookie minted per memory
   // sdv_web_admin_clip_recipe (isOrgMember: true, no accessToken).
   if (!process.env.SDV_SESSION_COOKIE) throw new Error('set SDV_SESSION_COOKIE to a minted authjs.session-token');
@@ -19,3 +19,5 @@ export default async (page, base) => {
   await page.waitForFunction(() => new URL(location.href).searchParams.get('w.week') === '2', null, { timeout: 5_000 });
   await page.waitForTimeout(800);
 };
+
+export default steps;

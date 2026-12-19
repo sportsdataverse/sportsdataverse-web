@@ -1,29 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-// Next.js API route support: https://nextjs.org/docs/api-routes/introduction
+import { parseBody, storageFailure } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
+import { mutateProject } from "@lib/projectMutation";
 import { auth } from "@lib/auth";
 import { projectSchema, projectUpdateSchema } from "@lib/projectSchema";
-
-/**
- * Coerce a request body to a plain object. Next parses JSON bodies into objects
- * when `Content-Type: application/json`; tolerate a stringified body too.
- */
-function parseBody(body: unknown): Record<string, any> {
-  if (body == null) return {};
-  if (typeof body === "string") {
-    try {
-      const parsed = JSON.parse(body);
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  if (typeof body === "object") return body as Record<string, any>;
-  return {};
-}
 
 // Writes require an authenticated sportsdataverse GitHub org member.
 async function requireWriter(): Promise<
@@ -31,7 +14,7 @@ async function requireWriter(): Promise<
   | { actor: null; isAdmin: false; deny: NextResponse }
 > {
   const session = await auth();
-  if (!session?.isOrgMember) {
+  if (!session?.isOrgMember || !session.login) {
     return {
       actor: null,
       isAdmin: false,
@@ -46,7 +29,7 @@ async function requireWriter(): Promise<
     };
   }
   return {
-    actor: session.login ?? "unknown",
+    actor: session.login,
     isAdmin: session.role === "admin",
     deny: null,
   };
@@ -84,14 +67,11 @@ async function getProjects() {
       .sort({ createdAt: -1 })
       .toArray();
     return NextResponse.json({
-      message: JSON.parse(JSON.stringify(projects)),
+      message: projects,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
@@ -126,34 +106,14 @@ async function addProject(rawBody: unknown, actor: string) {
       id: result.insertedId,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
-/** Fetch a project and authorize the actor as owner or admin. */
-async function authorizeMutation(
-  db: Awaited<ReturnType<typeof connectToDatabase>>["db"],
-  id: string,
-  actor: string,
-  isAdmin: boolean
-): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
-  const existing = await db
-    .collection("projects")
-    .findOne({ _id: new ObjectId(id) });
-  if (!existing) return { ok: false, status: 404, message: "Project not found." };
-  const isOwner = existing.createdBy && existing.createdBy === actor;
-  if (!isOwner && !isAdmin) {
-    return {
-      ok: false,
-      status: 403,
-      message: "You can only modify projects you created.",
-    };
-  }
-  return { ok: true };
+function mutationError(status: 403 | 404) {
+  const message = status === 404 ? "Project not found." : "You can only modify projects you created.";
+  return NextResponse.json({ message, success: false }, { status });
 }
 
 // Updating a project by _id (owner or admin; validated fields only).
@@ -187,20 +147,11 @@ async function updateProject(rawBody: unknown, actor: string, isAdmin: boolean) 
   }
   try {
     const { db } = await connectToDatabase();
-    const auth = await authorizeMutation(db, _id, actor, isAdmin);
-    if (!auth.ok) {
-      return NextResponse.json({ message: auth.message, success: false }, { status: auth.status });
-    }
-    await db.collection("projects").updateOne(
-      { _id: new ObjectId(_id) },
-      { $set: { ...parsed.data, updatedBy: actor, updatedAt: new Date().toISOString() } }
-    );
+    const status = await mutateProject(db, _id, actor, isAdmin, { kind: "update", fields: parsed.data });
+    if (status !== 200) return mutationError(status);
     return NextResponse.json({ message: "Project updated successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
@@ -219,16 +170,10 @@ async function deleteProject(rawBody: unknown, actor: string, isAdmin: boolean) 
   }
   try {
     const { db } = await connectToDatabase();
-    const auth = await authorizeMutation(db, id, actor, isAdmin);
-    if (!auth.ok) {
-      return NextResponse.json({ message: auth.message, success: false }, { status: auth.status });
-    }
-    await db.collection("projects").deleteOne({ _id: new ObjectId(id) });
+    const status = await mutateProject(db, id, actor, isAdmin, { kind: "delete" });
+    if (status !== 200) return mutationError(status);
     return NextResponse.json({ message: "Project deleted successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }

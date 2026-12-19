@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import KeyRevealCard, { type MintedKey } from "@components/platform/KeyRevealCard";
+import { Toaster } from "@components/ui/sonner";
 import { Button } from "@components/ui/button";
 import { MAX_NOTE } from "@lib/accountKeys";
 import { fmtCalls } from "@lib/tiers";
@@ -118,6 +119,8 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
       <p role="status" className="sr-only">
         {status}
       </p>
+      {/* KeyRevealCard also runs outside the platform layout here. */}
+      <Toaster richColors position="top-right" />
       {minted ? <KeyRevealCard minted={minted} lost="get a new token for it" /> : null}
 
       {rows.length ? (

@@ -1,7 +1,7 @@
 // /status on any device: a link to a collapsed producer group (/status#<producer>, what the package
 // cards use) lands on that group open; the release-tag filter still narrows the stacked rows; a producer
 // link in the release table opens its closed group through a hash change; a malformed hash is harmless.
-export default async (page, base) => {
+const steps = async (page, base) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base + '/status', { waitUntil: 'networkidle', timeout: 90_000 });
@@ -49,3 +49,5 @@ export default async (page, base) => {
   await page.waitForTimeout(500);
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`);
 };
+
+export default steps;

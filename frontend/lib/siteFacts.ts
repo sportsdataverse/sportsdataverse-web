@@ -1,3 +1,4 @@
+import { optionalRead } from "./optionalRead.ts";
 import { unstable_cache } from "next/cache";
 import { listDbStatuses } from "@lib/platform/dbStatus";
 import { listRepoReleases } from "@lib/platform/github";
@@ -35,8 +36,8 @@ const cachedReleaseTags = unstable_cache(
 
 export async function warehouseSnapshot(): Promise<WarehouseSnapshot> {
   const [status, releaseTags] = await Promise.all([
-    cachedStatus().catch(() => null),
-    cachedReleaseTags().catch(() => null),
+    optionalRead("Warehouse heartbeat", 3000, () => cachedStatus()),
+    optionalRead("Release tags", 3000, () => cachedReleaseTags()),
   ]);
   return { status, releaseTags };
 }

@@ -1,7 +1,7 @@
 // Example: open the packages directory, read down it, then flip the theme and back
 // (the nav's "Toggle theme" button). The flip-back matters: the recorder asserts the page
 // ends in the scheme it was asked to record.
-export default async (page, base) => {
+const steps = async (page, base) => {
   await page.goto(base + '/packages', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   await page.evaluate(() => window.scrollTo({ top: 600, behavior: 'smooth' }));
@@ -16,3 +16,5 @@ export default async (page, base) => {
     await page.waitForTimeout(900);
   }
 };
+
+export default steps;

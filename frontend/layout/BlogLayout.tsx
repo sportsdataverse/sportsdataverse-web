@@ -8,7 +8,7 @@ import Newsletter from "@components/Newsletter";
 import Link from "next/link";
 import useWindowLocation from "@hooks/useWindowLocation";
 import ScrollProgressBar from "@components/ScrollProgressBar";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { opacityVariant } from "@content/FramerMotionVariants";
 import AnimatedDiv from "@components/FramerMotion/AnimatedDiv";
 import useBookmarkBlogs from "@hooks/useBookmarkBlogs";
@@ -34,15 +34,11 @@ export default function BlogLayout({
 }) {
   const { currentURL } = useWindowLocation();
   const [isTOCActive, setIsTOCActive] = useState(false);
-  const [alreadyBookmarked, setAlreadyBookmarked] = useState(false);
 
   const { isAlreadyBookmarked, addToBookmark, removeFromBookmark } =
-    useBookmarkBlogs("blogs", []);
+    useBookmarkBlogs();
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- isAlreadyBookmarked reads localStorage; deferred to avoid a hydration mismatch
-    setAlreadyBookmarked(isAlreadyBookmarked(post.meta.slug));
-  }, [isAlreadyBookmarked, post.meta.slug]);
+  const alreadyBookmarked = isAlreadyBookmarked(post.meta.slug);
   const authorName = post.meta.author?.name  ? post.meta.author.name : "SportsDataverse Contributor";
   const authorPicture = post.meta.author?.picture ? post.meta.author.picture : homeProfileImage;
 
@@ -103,11 +99,11 @@ export default function BlogLayout({
             </Link>
             <button
               title="Save for Later"
+              aria-pressed={alreadyBookmarked}
               className="transition active:scale-75"
               onClick={() => {
-                alreadyBookmarked
-                  ? removeFromBookmark(post.meta.slug)
-                  : addToBookmark(post.meta);
+                if (alreadyBookmarked) removeFromBookmark(post.meta.slug);
+                else addToBookmark(post.meta);
               }}
             >
               {alreadyBookmarked ? (

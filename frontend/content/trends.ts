@@ -112,7 +112,7 @@ export const TREND_SPORTS: TrendSport[] = [
   { key: "wnba", label: "WNBA", tag: "espn_wnba_team_season_stats", assetPrefix: "team_season_stats_", format: "long", xAxis: "season", cols: HOOPS_COLS, groups: groupsOf("wnba", "conference_id", ESPN_ID) },
   // Weekly frames. Columns from DESCRIBE on each release's newest file
   // (2026; 2025 identical), 2026-09-28:
-  // team_id, pos_team (the school), division, conference, fbs_class VARCHAR;
+  // team_id (now BIGINT), pos_team (the school), division, conference, fbs_class VARCHAR;
   // season BIGINT; through_week INTEGER (W = through week W); and 535 numeric
   // columns: `*_off`, `*_def`, their `_pass`/`_rush` splits, `*_margin`, 144
   // `_n` sample sizes (not charted) and 186 `_rank` columns. playsgame_off_n
@@ -127,7 +127,7 @@ export const TREND_SPORTS: TrendSport[] = [
     cols: { team: "pos_team", season: "season", week: "through_week", games: "playsgame_off_n" },
     weekLabel: "Through week",
     groupStats: true,
-    // team_id is the ESPN id as digits; 136/136 teams join in 2025, every season 2004-2026.
+    // Legacy text ids must be digits. BIGINT releases also join as text (136/136 in 2025, 138/138 in 2026).
     groups: groupsOf("cfb", "conference_id", { col: "team_id", kind: "digits" }),
   },
   // team_id VARCHAR of digits (the ESPN id, NOT a bigint), season BIGINT,
