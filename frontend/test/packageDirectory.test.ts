@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { Db } from "mongodb";
 import { test } from "node:test";
 import { optionalRead } from "../lib/optionalRead.ts";
-import { loadDirectory } from "../lib/packageDirectory.ts";
+import { loadDirectory, publicLogo } from "../lib/packageDirectory.ts";
 
 test("a failed connection is distinguishable from an empty directory", async (t) => {
   t.mock.method(console, "error", () => {});
@@ -21,7 +21,9 @@ test("a stalled shared connection cannot stall the page or start a late read", a
 });
 
 test("optional reads preserve a real zero and cancel stalled work", async (t) => {
-  t.mock.method(console, "error", () => {});
+  const log = t.mock.method(console, "error", () => {});
+  assert.equal(await optionalRead("optional", 1000, async () => null), null);
+  assert.equal(log.mock.calls.length, 0);
   assert.equal(await optionalRead("count", 1000, async () => 0), 0);
   let aborted = false;
   const stalled = await optionalRead("count", 10, (signal) =>
@@ -34,4 +36,14 @@ test("optional reads preserve a real zero and cancel stalled work", async (t) =>
   );
   assert.equal(aborted, true);
   assert.equal(stalled, null);
+});
+
+test("only the retired sdv-py logo URLs follow the asset into docs", () => {
+  const root = "https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-py";
+  const current = `${root}/main/docs/static/img/sdv-py-logo.png`;
+  assert.equal(publicLogo(`${root}/main/sdv-py-logo.png`), current);
+  assert.equal(publicLogo(`${root}/master/sdv-py-logo.png`), current);
+  assert.equal(publicLogo(current), current);
+  const other = "https://raw.githubusercontent.com/sportsdataverse/sdvplot/main/docs/static/img/sdvplot-logo.png";
+  assert.equal(publicLogo(other), other);
 });

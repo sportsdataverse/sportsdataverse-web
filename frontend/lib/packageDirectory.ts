@@ -17,6 +17,14 @@ type StoredPackage = Omit<PublicPackage, "_id" | "createdAt" | "updatedAt"> & {
 
 const asISO = (v: Date | string) => v instanceof Date ? v.toISOString() : v;
 
+// The CMS still references the old repository-root logo. Respect any later edit.
+const SDV_PY_RAW = "https://raw.githubusercontent.com/sportsdataverse/sportsdataverse-py";
+export function publicLogo(url: string) {
+  return url === `${SDV_PY_RAW}/main/sdv-py-logo.png` || url === `${SDV_PY_RAW}/master/sdv-py-logo.png`
+    ? `${SDV_PY_RAW}/main/docs/static/img/sdv-py-logo.png`
+    : url;
+}
+
 /** Preserve the API's publication ordering and the directory's alphabetical ordering. */
 export async function publicPackages(db: Db, order: "directory" | "api", signal?: AbortSignal): Promise<PublicPackage[]> {
   const docs = await db
@@ -26,6 +34,7 @@ export async function publicPackages(db: Db, order: "directory" | "api", signal?
     .toArray();
   return docs.map(({ _id, createdAt, updatedAt, ...fields }) => ({
     ...fields,
+    ...(fields.logoHref ? { logoHref: publicLogo(fields.logoHref) } : {}),
     _id: String(_id),
     ...(createdAt === undefined ? {} : { createdAt: asISO(createdAt) }),
     ...(updatedAt === undefined ? {} : { updatedAt: asISO(updatedAt) }),
