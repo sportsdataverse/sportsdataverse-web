@@ -213,7 +213,7 @@ export default function ExploreClient({ datasets, error, initial, initialGrid }:
       ) : null}
 
       <ExploreQuery
-        key={JSON.stringify([revision, picked])}
+        key={JSON.stringify([revision, resolved.table, resolved.season])}
         repo={DATA_REPO}
         picked={picked}
         initial={resolved}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { mutate } from "swr";
+import { toast } from "sonner";
 import { Bookmark, Download, Play, Plus, X } from "lucide-react";
 import ResultsGrid from "@components/platform/ResultsGrid";
 import { Button } from "@components/ui/button";
@@ -26,25 +27,20 @@ type Props = {
 type Engine = typeof import("@lib/platform/duckdb");
 type Preview = QueryResult & { source: ReturnType<typeof exploreSource> };
 
-/** One instance per selection. A new file or bookmark gets fresh query state
- * and invalidates all work on the previous files, including delayed imports. */
-export default function ExploreQuery({ repo, picked, initial, setLimit, initialGrid, setTint }: Props) {
+// A release refresh can replace CSV with parquet for the same season.
+// Keep the user's draft and grid controls independent of file-specific state.
+function useExploreDraft({ initial, initialGrid, setTint }: Props) {
   const { tag, table, season, limit } = initial;
-  const [columns, setColumns] = useState<{ name: string; type: string }[]>([]);
   const [filters, setFilters] = useState<Filter[]>(() => initial.filters.length
     ? initial.filters.map(f => ({ ...f, op: SQL_OP_BY_SUFFIX[f.op] }))
     : [{ column: "", op: "=", value: "" }]);
   const [sql, setSql] = useState(initial.sql);
   const [sqlMode, setSqlMode] = useState(Boolean(initial.sql));
-  const [busy, setBusy] = useState<string | null>(null);
-  const [queryError, setQueryError] = useState<string | null>(null);
-  const [result, setResult] = useState<Preview | null>(null);
   const [gridView, setGridView] = useState(initialGrid);
   const onViewChange = useCallback((view: GridView) => {
     setGridView(view);
     setTint(view.tint);
   }, [setTint]);
-  const revision = useRef(0);
 
   const pageParams = exploreViewParams({
     tag, table, season, limit,
@@ -55,6 +51,23 @@ export default function ExploreQuery({ repo, picked, initial, setLimit, initialG
   });
   gridViewParams(gridView, pageParams);
   useUrlMirror(pageParams);
+  return { filters, setFilters, sql, setSql, sqlMode, setSqlMode, gridView, onViewChange };
+}
+
+export default function ExploreQuery(props: Props) {
+  const draft = useExploreDraft(props);
+  if (!props.picked.length) return null;
+  return <FileQuery key={JSON.stringify(props.picked)} {...props} draft={draft} />;
+}
+
+function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: ReturnType<typeof useExploreDraft> }) {
+  const { tag, table, limit } = initial;
+  const { filters, setFilters, sql, setSql, sqlMode, setSqlMode, gridView, onViewChange } = draft;
+  const [columns, setColumns] = useState<{ name: string; type: string }[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [result, setResult] = useState<Preview | null>(null);
+  const revision = useRef(0);
 
   // DuckDB workers require absolute proxy URLs. Keep asset last so sourceFor
   // can infer the file format from the extension.
@@ -98,7 +111,7 @@ export default function ExploreQuery({ repo, picked, initial, setLimit, initialG
 
   // Auto-preview once on mount. Shared and saved SQL always require Run.
   const startPreview = useEffectEvent(() => {
-    if (picked.length && !sqlMode) void loadSchema();
+    if (!sqlMode) void loadSchema();
   });
   useEffect(() => {
     // Defer until after the mount commits. A discarded Strict Mode mount
@@ -125,13 +138,22 @@ export default function ExploreQuery({ repo, picked, initial, setLimit, initialG
     const name = window.prompt("Name this query:");
     if (!name) return;
     return withEngine("Saving…", async engine => {
-      const res = await fetch("/api/platform/bookmarks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, tag, assets: picked, sql: statement(engine) }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Save failed");
+      // A submitted save outlives this file. Report failure through the
+      // platform toaster even if the member has since changed selection.
+      try {
+        const res = await fetch("/api/platform/bookmarks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, tag, assets: picked, sql: statement(engine) }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || "Save failed");
+      } catch (error) {
+        toast.error(`Could not save “${name}”`, {
+          description: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
       await mutate("/api/platform/bookmarks");
     });
   }
@@ -152,7 +174,6 @@ export default function ExploreQuery({ repo, picked, initial, setLimit, initialG
     });
   }
 
-  if (!picked.length) return null;
   return (
     <>
       <h2 className="mb-2 font-barlow text-lg font-semibold">3 · Query &amp; export</h2>

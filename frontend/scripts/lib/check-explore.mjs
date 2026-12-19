@@ -59,4 +59,25 @@ export async function checkExplore(page) {
   assert.equal(await first.count(), 0, "saved SQL should wait for Run");
   await run.click();
   await first.filter({ hasText: "Massachusetts" }).waitFor();
+
+  // A failed save must still be visible after leaving its original file.
+  const pending = Promise.withResolvers();
+  await page.route("**/api/platform/bookmarks", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    await pending.promise;
+    await route.abort();
+  });
+  try {
+    page.once("dialog", dialog => dialog.accept("Interrupted save"));
+    await Promise.all([
+      page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/api/platform/bookmarks")),
+      page.getByRole("button", { name: "Save query", exact: true }).click(),
+    ]);
+    await page.getByRole("combobox", { name: "Season" }).selectOption("2026");
+    await first.filter({ hasText: "Boston College" }).waitFor();
+  } finally {
+    pending.resolve();
+  }
+  await page.getByText("Could not save “Interrupted save”").first().waitFor();
+  assert.match(await first.innerText(), /Boston College/);
 }
