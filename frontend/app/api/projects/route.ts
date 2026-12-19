@@ -1,29 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-// Next.js API route support: https://nextjs.org/docs/api-routes/introduction
+import { parseBody, storageFailure } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { auth } from "@lib/auth";
 import { projectSchema, projectUpdateSchema } from "@lib/projectSchema";
-
-/**
- * Coerce a request body to a plain object. Next parses JSON bodies into objects
- * when `Content-Type: application/json`; tolerate a stringified body too.
- */
-function parseBody(body: unknown): Record<string, any> {
-  if (body == null) return {};
-  if (typeof body === "string") {
-    try {
-      const parsed = JSON.parse(body);
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  if (typeof body === "object") return body as Record<string, any>;
-  return {};
-}
 
 // Writes require an authenticated sportsdataverse GitHub org member.
 async function requireWriter(): Promise<
@@ -84,14 +66,11 @@ async function getProjects() {
       .sort({ createdAt: -1 })
       .toArray();
     return NextResponse.json({
-      message: JSON.parse(JSON.stringify(projects)),
+      message: projects,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
@@ -126,11 +105,8 @@ async function addProject(rawBody: unknown, actor: string) {
       id: result.insertedId,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
@@ -196,11 +172,8 @@ async function updateProject(rawBody: unknown, actor: string, isAdmin: boolean) 
       { $set: { ...parsed.data, updatedBy: actor, updatedAt: new Date().toISOString() } }
     );
     return NextResponse.json({ message: "Project updated successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }
 
@@ -225,10 +198,7 @@ async function deleteProject(rawBody: unknown, actor: string, isAdmin: boolean) 
     }
     await db.collection("projects").deleteOne({ _id: new ObjectId(id) });
     return NextResponse.json({ message: "Project deleted successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("projects", error);
   }
 }

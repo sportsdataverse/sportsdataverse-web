@@ -4,7 +4,7 @@ import Contact from "@components/Contact";
 import PageHeader from "@components/site/PageHeader";
 import SupportCallout from "@components/site/SupportCallout";
 import { connectToDatabase } from "@lib/mongodb";
-import { PUBLIC_PACKAGE_FILTER } from "@lib/packageVisibility";
+import { packageCount } from "@lib/packageDirectory";
 import { PROSE_MEASURE } from "@lib/prose";
 import { getSiteFacts } from "@lib/siteFacts";
 import { aboutOpenData, leagueLabels } from "@lib/warehouseFigures";
@@ -14,15 +14,6 @@ export const metadata: Metadata = {
   description:
     "The SportsDataverse is an open-source sports data initiative: free packages in R, Python, and Node.js, open play-by-play data, and models anyone can use.",
 };
-
-async function packageCount(): Promise<number | null> {
-  try {
-    const { db } = await connectToDatabase();
-    return await db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER);
-  } catch {
-    return null;
-  }
-}
 
 // The open-data figures come from the snapshot /stats reads (lib/siteFacts); never hard-coded here.
 const PILLARS = (openData: string) => [
@@ -47,7 +38,7 @@ const PILLARS = (openData: string) => [
 ];
 
 export default async function AboutPage() {
-  const [count, facts] = await Promise.all([packageCount(), getSiteFacts()]);
+  const [count, facts] = await Promise.all([packageCount(connectToDatabase), getSiteFacts()]);
   const leagues = facts.leagues ? leagueLabels(facts.leagues) : null;
   return (
     <div className="mx-auto max-w-4xl px-4">

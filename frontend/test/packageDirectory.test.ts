@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import type { Db } from "mongodb";
+import { test } from "node:test";
+import { optionalRead } from "../lib/optionalRead.ts";
+import { loadDirectory } from "../lib/packageDirectory.ts";
+
+test("a failed connection is distinguishable from an empty directory", async (t) => {
+  t.mock.method(console, "error", () => {});
+  assert.equal(await loadDirectory(async () => { throw new Error(); }), null);
+});
+
+test("a stalled shared connection cannot stall the page or start a late read", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { promise, resolve } = Promise.withResolvers<{ db: Db }>();
+  const result = await loadDirectory(() => promise, 10);
+  assert.equal(result, null);
+  let queried = false;
+  resolve({ get db(): never { queried = true; throw new Error(); } });
+  await promise;
+  assert.equal(queried, false);
+});
+
+test("optional reads preserve a real zero and cancel stalled work", async (t) => {
+  t.mock.method(console, "error", () => {});
+  assert.equal(await optionalRead("count", 1000, async () => 0), 0);
+  let aborted = false;
+  const stalled = await optionalRead("count", 10, (signal) =>
+    new Promise<number>((resolve) => {
+      signal.addEventListener("abort", () => {
+        aborted = true;
+        resolve(99);
+      });
+    })
+  );
+  assert.equal(aborted, true);
+  assert.equal(stalled, null);
+});

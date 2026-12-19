@@ -5,21 +5,12 @@
  * the snapshot /stats reads. A figure that does not load is left out, never guessed.
  */
 import { connectToDatabase } from "@lib/mongodb";
-import { PUBLIC_PACKAGE_FILTER } from "@lib/packageVisibility";
+import { packageCount } from "@lib/packageDirectory";
 import { getSiteFacts } from "@lib/siteFacts";
 import { tickerFacts } from "@lib/warehouseFigures";
 
-async function packageCount(): Promise<number | null> {
-  try {
-    const { db } = await connectToDatabase();
-    return await db.collection("packages").countDocuments(PUBLIC_PACKAGE_FILTER);
-  } catch {
-    return null;
-  }
-}
-
 export default async function Ticker() {
-  const [count, facts] = await Promise.all([packageCount(), getSiteFacts()]);
+  const [count, facts] = await Promise.all([packageCount(connectToDatabase), getSiteFacts()]);
   const items = [
     ...(count != null ? [`${count} open-source packages`] : []),
     "R · Python · Node.js",

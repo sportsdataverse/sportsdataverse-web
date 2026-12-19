@@ -3,7 +3,7 @@ import Link from "next/link";
 import pageMeta from "@content/meta";
 import PageHeader from "@components/site/PageHeader";
 import { connectToDatabase } from "@lib/mongodb";
-import { PUBLIC_PACKAGE_FILTER } from "@lib/packageVisibility";
+import { packageCount } from "@lib/packageDirectory";
 import { warehouseSnapshot } from "@lib/siteFacts";
 import { warehouseFigures } from "@lib/warehouseFigures";
 import StatsCard from "@components/Stats/StatsCard";
@@ -20,22 +20,11 @@ export const metadata: Metadata = {
 /** Re-read the live sources at most once an hour. */
 export const revalidate = 3600;
 
-async function packageCount(): Promise<number | null> {
-  try {
-    const { db } = await connectToDatabase();
-    return await db
-      .collection("packages")
-      .countDocuments(PUBLIC_PACKAGE_FILTER);
-  } catch {
-    return null;
-  }
-}
-
 export default async function StatsPage() {
   // The same snapshot the ticker, the home hero and /about read (lib/siteFacts), so they cannot disagree.
   const [{ status, releaseTags: tags }, pkgs] = await Promise.all([
     warehouseSnapshot(),
-    packageCount(),
+    packageCount(connectToDatabase),
   ]);
   const { tiles, asOf } = warehouseFigures({ status, releaseTags: tags, packages: pkgs });
 

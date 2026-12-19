@@ -1,6 +1,6 @@
 name: unit-tests
 
-# The frontend's lint (`npm run lint`) and unit tests (`npm run test:lib`),
+# The frontend's lint, typecheck and unit tests (`npm run test:lib`),
 # including the reader scan that keeps unapproved package submissions off
 # every public page.
 #
@@ -32,6 +32,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: frontend
       - run: npm run lint
+        working-directory: frontend
+      - run: npm run tsc
+        if: ${{ !cancelled() }}
         working-directory: frontend
       - run: npm run test:lib
         if: ${{ !cancelled() }}

@@ -1,31 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-// Next.js API route support: https://nextjs.org/docs/api-routes/introduction
+import { parseBody, storageFailure } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { auth } from "@lib/auth";
 import { packageSchema, packageUpdateSchema } from "@lib/packageSchema";
 import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION } from "@lib/packageVisibility";
-
-/**
- * Coerce a request body to a plain object. Next parses JSON bodies into objects
- * when `Content-Type: application/json`; older callers sent a stringified body.
- * Either way we end up with an object (or `{}` on garbage).
- */
-function parseBody(body: unknown): Record<string, any> {
-  if (body == null) return {};
-  if (typeof body === "string") {
-    try {
-      const parsed = JSON.parse(body);
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-  if (typeof body === "object") return body as Record<string, any>;
-  return {};
-}
 
 // Writes require an authenticated sportsdataverse GitHub org member.
 async function requireWriter(): Promise<
@@ -81,14 +62,11 @@ async function getPkgs() {
       .sort({ published: -1 })
       .toArray();
     return NextResponse.json({
-      message: JSON.parse(JSON.stringify(pkgs)),
+      message: pkgs,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("packages", error);
   }
 }
 
@@ -123,11 +101,8 @@ async function addPkg(rawBody: unknown, actor: string) {
       id: result.insertedId,
       success: true,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("packages", error);
   }
 }
 
@@ -173,11 +148,8 @@ async function updatePkg(rawBody: unknown, actor: string) {
       );
     }
     return NextResponse.json({ message: "Package updated successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("packages", error);
   }
 }
 
@@ -211,10 +183,7 @@ async function deletePkg(rawBody: unknown) {
       );
     }
     return NextResponse.json({ message: "Package deleted successfully", success: true });
-  } catch (error: any) {
-    return NextResponse.json(
-      { message: new Error(error).message, success: false },
-      { status: 500 }
-    );
+  } catch (error) {
+    return storageFailure("packages", error);
   }
 }
