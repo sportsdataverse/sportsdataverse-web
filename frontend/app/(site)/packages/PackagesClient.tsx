@@ -62,7 +62,7 @@ function Section({
   return (
     <section className="mt-12">
       <div className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
-        <h2 className="font-display text-3xl font-bold uppercase tracking-wide">
+        <h2 className="font-headline text-3xl font-bold uppercase tracking-wide">
           {title}
         </h2>
         <p className="font-mono text-xs text-muted-foreground">
@@ -152,7 +152,7 @@ export default function PackagesClient({
               aria-pressed={language === l}
               onClick={() => setLanguage(l)}
               className={cn(
-                "inline-flex min-h-8 items-center rounded-full border px-3 font-display text-sm font-semibold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "inline-flex min-h-8 items-center rounded-full border px-3 font-headline text-sm font-bold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 language === l
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"

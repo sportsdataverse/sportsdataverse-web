@@ -27,7 +27,7 @@ export default function HomeContent({
       >
         <div className="flex flex-col gap-6">
           <h1
-            className="font-display text-6xl font-bold uppercase leading-[0.95] tracking-tight sm:text-7xl lg:text-8xl"
+            className="font-headline text-6xl font-bold uppercase leading-[0.95] tracking-tight sm:text-7xl lg:text-8xl"
           >
             Every play.
             <br />
@@ -64,7 +64,7 @@ export default function HomeContent({
                 key={l.label}
                 className="rounded-md border border-border bg-card px-3 py-2"
               >
-                <span className="font-display text-lg font-bold text-primary">
+                <span className="font-headline text-lg font-bold text-primary">
                   {l.label}
                 </span>
                 <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">
