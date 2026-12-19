@@ -2,7 +2,7 @@
 // Each case is a real measurement from game-on-paper-app, where these rules were tuned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregate, verdicts } from './lighthouse-verdicts.mjs';
+import { aggregate, mobileLcpFailures, verdicts } from './lighthouse-verdicts.mjs';
 
 const run = (m, failing = []) => ({
   performance: 0.6, accessibility: 0.86, bestPractices: 0.96, seo: 1,
@@ -58,4 +58,13 @@ test('a handicapped base (production-only Plausible) drops timing improvements b
   assert.ok(!out.includes('FCP'), out);
   assert.ok(out.includes('Regression, mobile TBT'), out);
   assert.ok(out.includes('Regression, mobile JS transfer'), out);
+});
+
+// PR #211, GitHub Actions run 50454273299. The comparison ranges overlapped.
+test('an over-budget sample fails even when relative verdicts report no regression', () => {
+  const runs = [2113.4155, 2591.1455, 2742.555].map(lcp => ({ lcp }));
+  assert.equal(mobileLcpFailures('/packages', runs).length, 2);
+  assert.equal(mobileLcpFailures('/', [runs[0]]).length, 0);
+  assert.equal(mobileLcpFailures('/', [{ lcp: 2500 }, { lcp: null }]).length, 2);
+  assert.equal(mobileLcpFailures('/blog', runs).length, 0);
 });

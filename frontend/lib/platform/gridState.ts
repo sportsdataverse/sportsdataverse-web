@@ -1,6 +1,6 @@
 import { identityColumn, labelColumn, pinIdentity } from "./gridCompare.ts";
-import { applyPreset, type Preset } from "./gridRegistry.ts";
-import { MAX_PINS, type GridView } from "./viewState.ts";
+import { applyPreset, basesFor, presetsFor, type Preset } from "./gridRegistry.ts";
+import { gridByIndex, gridByName, MAX_PINS, type GridIndexState, type GridView } from "./viewState.ts";
 
 /** Pins by `col`'s value (the result's pinIdentity), or by original row index
  *  (as a string) when `col` is null. `keys` is in pin order. */
@@ -20,6 +20,33 @@ export function keepPins(p: Pins, columns: string[], rows: (string | null)[][]):
 export function missingNote(from: Pins, kept: Pins): string {
   const n = from.col === null ? 0 : from.keys.length - (kept.col === from.col ? kept.keys.length : 0);
   return n ? `${n} pinned ${n === 1 ? "row isn't" : "rows aren't"} in this result` : "";
+}
+
+/** Reconcile one result once. A row-only refresh preserves drag order. When
+ * both rows and columns change, report all losses in the same announcement. */
+export function reconcileResult(
+  previous: string[],
+  columns: string[],
+  rows: (string | null)[][],
+  rowsChanged: boolean,
+  view: GridIndexState,
+  pins: Pins,
+) {
+  const changed = previous.length !== columns.length || previous.some((name, i) => name !== columns[i]);
+  if (!changed && !rowsChanged) return null;
+  const kept = keepPins(pins, columns, rows);
+  const missing = missingNote(pins, kept);
+  if (!changed) return { pins: kept, notice: missing, schema: null };
+
+  const { sort, filters } = gridByIndex(gridByName(view, previous), columns);
+  const presets = presetsFor(columns);
+  const preset = keepPreset(view.preset, presets);
+  const basis = keepBasis(view.basis, basesFor(columns));
+  return {
+    pins: kept,
+    notice: notes(missing, presetNote(view.preset, preset), basisNote(view.basis, basis)),
+    schema: { sort, filters, preset, basis, order: orderFor(columns, presets, preset) },
+  };
 }
 
 export const pinsOf = (v: GridView | undefined): Pins => ({ col: v?.pin?.col ?? null, keys: v?.pin?.values ?? [] });

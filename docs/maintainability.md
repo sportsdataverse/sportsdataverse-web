@@ -2,7 +2,26 @@
 
 Reviewed 2026-12-18 against 661d928. Paths below are relative to frontend unless marked otherwise.
 This is a risk-based review of tracked sources, workflows, tests and selected runtime paths.
-No live database audit, analytics accuracy certification or production migration was performed.
+The original review preceded the production rollout. See the
+[counter runbook](../frontend/README.md#deploying-the-view-counter) for the
+applied migration and persistent host restriction.
+
+## Post-merge follow-up, 2026-12-19
+
+- The streamed directory could disappear mid-tap while a lazy card loaded.
+  Load the card with the directory and preserve early input with native controls.
+  PR evidence compares filtered cards against the public API on a cold phone.
+- Public catalog reads share a deadline and exclude CMS editor identities.
+  The view list selects only slug and count.
+- Grid result changes reconcile pins and schema once. Trend option reads stop
+  scheduling queries after a switch. Retest releases with both long and wide data.
+- All six mobile Lighthouse samples on the home and packages pages must be
+  under 2.5 seconds. The platform CI job exercises local Auth.js sessions,
+  the member query grid and sign-out. Live GitHub login and warehouse access
+  still need a separate integration check.
+- Use the [database timing guide](../frontend/README.md#investigating-slow-database-reads)
+  to distinguish shared connection waits, checkout pressure and slow reads.
+  Collect a representative production baseline before setting latency alerts.
 
 ## Follow-up implementation
 
@@ -10,7 +29,7 @@ The table below records the baseline. The branch now includes the following work
 
 - The view counter uses a single PostgreSQL upsert. Deploy the SQL first, following
   the frontend README. A disposable PostgreSQL 16 database counted all 640 calls
-  from 16 clients. No hosted database was changed.
+  from 16 clients. That rehearsal used local data only.
 - Project writes include the owner condition in the write and inspect the affected
   count. A local MongoDB 8 replay used three public project records. Sixteen
   simultaneous deletes produced one success and fifteen missing-record responses.

@@ -7,17 +7,16 @@ boundary is org membership — any active org member can add/edit/delete entries
 
 ## How it works
 
-- `pages/api/auth/[...nextauth].ts` + `lib/auth.ts` — NextAuth GitHub provider.
-  On sign-in we call `GET /user/memberships/orgs/sportsdataverse` with the
-  user's own `read:org` token; `state === "active"` ⇒ the session is marked
-  `isOrgMember`. No separate server PAT is needed.
-- `pages/api/packages.ts` — `GET` is public; `POST/PUT/DELETE` require an
-  org-member session (`getServerSession`) and validate the body against
-  `lib/packageSchema.ts` (zod). Server stamps `createdBy/updatedBy/updatedAt`;
-  client-supplied `_id`/metadata are ignored.
-- `pages/packages/manage.tsx` — the gated CMS UI (list + add/edit/delete).
-- The `/packages` page renders live via `getServerSideProps`, so edits appear on
-  the next load — no revalidation step.
+- `app/api/auth/[...nextauth]/route.ts` and `lib/auth.ts` handle GitHub login.
+  The user's `read:org` token checks active membership on sign-in. The JWT
+  caches the decision for up to 30 minutes.
+- `app/api/packages/route.ts` serves the public list. Writes require an
+  org-member session via `auth()`. The server validates input with
+  `lib/packageSchema.ts` and stamps editor metadata. Public reads omit
+  editor identities, submitter IDs and tier requests.
+- `app/(site)/packages/manage/page.tsx` gates the CMS and reads the full records.
+- `app/(site)/packages/page.tsx` renders on each request. The directory
+  and API use the same visibility filter, projection and read deadline.
 
 ## One-time setup
 

@@ -1,0 +1,74 @@
+[
+  {
+    "team_id": 2005,
+    "pos_team": "Air Force",
+    "EPAplay_off": 0.3195220106737871,
+    "EPAplay_def": 0.529889267562209
+  },
+  {
+    "team_id": 2006,
+    "pos_team": "Akron",
+    "EPAplay_off": -0.21039606509513634,
+    "EPAplay_def": 0.19924130809626409
+  },
+  {
+    "team_id": 333,
+    "pos_team": "Alabama",
+    "EPAplay_off": 0.23431338219722705,
+    "EPAplay_def": 0.0005429798254260311
+  },
+  {
+    "team_id": 2026,
+    "pos_team": "App State",
+    "EPAplay_off": -0.0787604619781005,
+    "EPAplay_def": 0.032419228116879285
+  },
+  {
+    "team_id": 12,
+    "pos_team": "Arizona",
+    "EPAplay_off": 0.09462586877309731,
+    "EPAplay_def": -0.12068905952649239
+  },
+  {
+    "team_id": 9,
+    "pos_team": "Arizona State",
+    "EPAplay_off": 0.11740435129159117,
+    "EPAplay_def": -0.017451649199622547
+  },
+  {
+    "team_id": 8,
+    "pos_team": "Arkansas",
+    "EPAplay_off": 0.28573050498380326,
+    "EPAplay_def": 0.24416934829992307
+  },
+  {
+    "team_id": 2032,
+    "pos_team": "Arkansas State",
+    "EPAplay_off": -0.06751022165020307,
+    "EPAplay_def": 0.15784232856656208
+  },
+  {
+    "team_id": 349,
+    "pos_team": "Army",
+    "EPAplay_off": 0.07640110306978763,
+    "EPAplay_def": 0.05834784098560848
+  },
+  {
+    "team_id": 2,
+    "pos_team": "Auburn",
+    "EPAplay_off": 0.09436608869466723,
+    "EPAplay_def": -0.05873603383108366
+  },
+  {
+    "team_id": 252,
+    "pos_team": "BYU",
+    "EPAplay_off": 0.096626352793292,
+    "EPAplay_def": -0.14589025623895027
+  },
+  {
+    "team_id": 2050,
+    "pos_team": "Ball State",
+    "EPAplay_off": -0.09810255460950158,
+    "EPAplay_def": 0.27584653343703297
+  }
+]

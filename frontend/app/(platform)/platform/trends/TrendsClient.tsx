@@ -1,35 +1,32 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { Plus, TrendingUp, X } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { TREND_SPORTS } from "@content/trends";
 import { trendsViewParams, type TrendsView } from "@lib/platform/viewState";
 import { loadSequencer } from "@lib/platform/wp";
-import { apiRows, releaseAssetsFetcher } from "@lib/platform/queryRun";
+import { releaseAssetsFetcher } from "@lib/platform/queryRun";
 import {
   MAX_TRENDS_TEAMS,
   addTeam,
   bandWithin,
   capPanels,
   displayDecimals,
-  lastPlayedWeek,
   loadGroupList,
   loadLeague,
   pickGroup,
   pickSlots,
   rankColumn,
-  releaseKey,
   removeTeam,
-  statColumns,
   statGroups,
-  teamNameLookup,
   type BandPoint,
   type TeamGroup,
   type TrendPicks,
 } from "@lib/platform/trends";
-import { qi, trendQueries } from "@lib/platform/trendQueries";
+import { loadTrendOptions } from "@lib/platform/trendOptions";
+import { trendQueries } from "@lib/platform/trendQueries";
 import useUrlMirror from "@hooks/useUrlMirror";
 import {
   BandSwatch, ContextSwatch, SmallMultiples, TrendChart, TrendsLegend, xText,
@@ -46,6 +43,9 @@ import {
  * the producer's rank where the row carries one. Small multiples draw one
  * panel per team of a conference or division, on one y scale.
  */
+
+type TrendOptions = Awaited<ReturnType<typeof loadTrendOptions>>;
+const EMPTY_OPTIONS: TrendOptions = { teams: [], stats: [], lookup: null, lastWeek: Infinity };
 
 const DATA_REPO = "sportsdataverse/sportsdataverse-data";
 
@@ -76,12 +76,8 @@ function proxyUrl(release: { tag: string }, asset: string): string {
 
 export default function TrendsClient({ initial }: { initial: TrendsView }) {
   const [sportKey, setSportKey] = useState(initial.sport);
-  const [teamOptions, setTeamOptions] = useState<string[]>([]);
-  const [stats, setStats] = useState<{ name: string; label: string }[]>([]);
-  // Release team-key cell → name, for a source whose team column is an id.
-  const [nameOf, setNameOf] = useState<Map<string, string> | null>(null);
-  // A weekly file's last played week: later weeks are a forward-filled tail.
-  const [lastWeek, setLastWeek] = useState(Infinity);
+  const [options, setOptions] = useState(EMPTY_OPTIONS);
+  const { teams: teamOptions, stats, lookup: nameOf, lastWeek } = options;
   const [season, setSeason] = useState(initial.season);
   // Picks by position = colour slot (see lib/platform/trends.ts). The ref is
   // the live value for a chart that lands after a removal made while loading.
@@ -151,88 +147,46 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
   const groupsKey = `${sport.key}|${listAsset}`;
   const levelName = sport.groups.level === "division_id" ? "Division" : "Conference";
 
-  // Populate team + stat dropdowns from the newest (or the chosen) season file.
+  const checkLinkedPicks = useEffectEvent((teams: string[], statList: typeof stats) => {
+    // A link or a season switch whose picks are all missing from this file
+    // (a season they did not play): name them rather than leave the chart
+    // empty. Otherwise the effect below charts once these lists land.
+    const picks = pickedRef.current.filter((t): t is string => t !== null);
+    const shown = statList.find((x) => x.name === stat);
+    if (autoRun.current && stat && !shown) {
+      // the chosen stat is not in this season's file: say so, don't chart blank
+      autoRun.current = false;
+      setNote({ absentStat: stat });
+    } else if (autoRun.current && view === "overlay" && shown && picks.length && !picks.some((t) => teams.includes(t))) {
+      autoRun.current = false;
+      setNote({ label: shown.label, missing: picks });
+    }
+  });
+
   useEffect(() => {
     if (!listAsset) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     (async () => {
-      const { runQuery } = await import("@lib/platform/duckdb");
-      setBusy("Loading teams & stats…");
-      setError(null);
       try {
-        const src = `read_parquet('${proxyUrl(sport, listAsset)}')`;
-        const c = sport.cols;
-        let teams: string[];
-        let statList: { name: string; label: string }[];
-        let lookup: Map<string, string> | null = null;
-        let last = Infinity;
-        if (sport.format === "long") {
-          const [teamRes, statRes] = [
-            await runQuery(`SELECT DISTINCT ${qi(c.team)} FROM ${src} WHERE ${qi(c.team)} IS NOT NULL ORDER BY 1`, 1000),
-            await runQuery(`SELECT DISTINCT ${qi(c.stat ?? "stat_name")}, stat_display_name FROM ${src} ORDER BY 2`, 300),
-          ];
-          teams = teamRes.rows.map((r) => r[0] ?? "").filter(Boolean);
-          statList = statRes.rows.map((r) => ({ name: r[0] ?? "", label: r[1] ?? r[0] ?? "" })).filter((s) => s.name);
-        } else {
-          const [keyRes, described] = [
-            await runQuery(`SELECT DISTINCT ${qi(c.team)} FROM ${src} WHERE ${qi(c.team)} IS NOT NULL ORDER BY 1`, 1000),
-            await runQuery(`DESCRIBE SELECT * FROM ${src}`, 2000),
-          ];
-          const [n, t] = [described.columns.indexOf("column_name"), described.columns.indexOf("column_type")];
-          statList = statColumns(described.rows.map((r) => ({ name: r[n] ?? "", type: r[t] ?? "" })), c).map((name) => ({ name, label: name }));
-          if (c.week && c.games) {
-            // sum() is a HUGEINT, which DuckDB-WASM hands back as an object: cast it.
-            const played = await runQuery(
-              `SELECT ${qi(c.week)} w, CAST(sum(${qi(c.games)}) AS BIGINT) g FROM ${src} GROUP BY 1`,
-              100
-            );
-            last = lastPlayedWeek(played.rows.map((r) => ({ week: Number(r[0]), gamesTotal: Number(r[1]) })));
-          }
-          // Keys stay the release's own strings in SQL; a number key must be
-          // all digits before it joins the Data API's numeric ids.
-          const keys = keyRes.rows.map((r) => r[0] ?? "").filter(Boolean);
-          if (sport.names) {
-            const { schema, table, key, name, keyType } = sport.names;
-            const rows = await apiRows({ schema, table, select: `${key},${name}`, limit: "5000" });
-            const ids = keys.map((k) => releaseKey(k, keyType));
-            const byId = teamNameLookup(ids, rows, sport.names);
-            lookup = new Map(keys.map((k, i) => [k, byId.get(ids[i]) ?? k]));
-            teams = [...lookup.values()];
-          } else teams = keys;
-          teams.sort((a, b) => a.localeCompare(b));
-        }
-        if (cancelled) return;
-        setTeamOptions(teams);
-        setStats(statList);
-        setNameOf(lookup);
-        setLastWeek(last);
-        // A link or a season switch whose picks are all missing from this file
-        // (a season they did not play): name them rather than leave the chart
-        // empty. Otherwise the effect below charts once these lists land.
-        const picks = pickedRef.current.filter((t): t is string => t !== null);
-        const shown = statList.find((x) => x.name === stat);
-        if (autoRun.current && stat && !shown) {
-          // the chosen stat is not in this season's file: say so, don't chart blank
-          autoRun.current = false;
-          setNote({ absentStat: stat });
-        } else if (autoRun.current && view === "overlay" && shown && picks.length && !picks.some((t) => teams.includes(t))) {
-          autoRun.current = false;
-          setNote({ label: shown.label, missing: picks });
-        }
+        setBusy("Loading teams & stats…");
+        setError(null);
+        const { runQuery } = await import("@lib/platform/duckdb");
+        const loaded = await loadTrendOptions(sport, proxyUrl(sport, listAsset), runQuery, signal);
+        if (signal.aborted) return;
+        setOptions(loaded);
+        checkLinkedPicks(loaded.teams, loaded.stats);
       } catch (e) {
-        if (!cancelled) {
+        if (!signal.aborted) {
           setError(e instanceof Error ? e.message : String(e));
-          autoRun.current = false; // the list load failed: nothing to chart
+          autoRun.current = false;
         }
       } finally {
-        if (!cancelled) setBusy(null);
+        if (!signal.aborted) setBusy(null);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listAsset, sport.tag]);
+    return () => controller.abort();
+  }, [listAsset, sport]);
 
   useUrlMirror(trendsViewParams({ sport: sportKey, teams: picked, stat, season: weekly ? activeSeason || season : "", view, group }));
 
@@ -393,7 +347,7 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     }
   }
 
-  useEffect(() => {
+  const chartLoadedOptions = useEffectEvent(() => {
     if (!teamOptions.length || !stats.length) return;
     const armed = autoRun.current;
     autoRun.current = false;
@@ -401,8 +355,11 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     // it); they chart too when the stat is in this file.
     if (view === "multiples") void run();
     else if (armed && picked.some((t) => t !== null && teamOptions.includes(t)) && stats.some((s) => s.name === stat)) void run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when the lists arrive
-  }, [teamOptions, stats]);
+  });
+
+  useEffect(() => {
+    chartLoadedOptions();
+  }, [options]);
 
   /** Switch between the overlay and the panels; each charts what it can. */
   function switchView(next: TrendsView["view"]) {
@@ -436,10 +393,7 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
     runs.next();
     setBusy(null);
     setSeason(next);
-    setTeamOptions([]);
-    setStats([]);
-    setNameOf(null);
-    setLastWeek(Infinity);
+    setOptions(EMPTY_OPTIONS);
     setChart(null);
     setPanels(null);
     setNote(null);
@@ -509,15 +463,13 @@ export default function TrendsClient({ initial }: { initial: TrendsView }) {
             <button
               key={s.key}
               onClick={() => {
+                if (s.key === sportKey) return;
                 autoRun.current = false;
                 runs.next();
                 setBusy(null);
                 setSportKey(s.key);
                 setSeason("");
-                setTeamOptions([]);
-                setStats([]);
-                setNameOf(null);
-                setLastWeek(Infinity);
+                setOptions(EMPTY_OPTIONS);
                 setPicks([]);
                 setPending("");
                 setStat("");

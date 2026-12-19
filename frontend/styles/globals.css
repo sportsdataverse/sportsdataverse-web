@@ -267,6 +267,16 @@ html {
   scroll-behavior: auto;
 }
 
+/* The public headline subset shares the main stylesheet so it does not
+   introduce a separate render-blocking CSS request. Preloaded by SiteLayout. */
+@font-face {
+  font-family: "SDV Headline";
+  src: url("/fonts/BarlowCondensed/SDVHeadline.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+.public-site { --font-sdv-headline: "SDV Headline"; }
+
 /* Public phone layouts keep the brand and headline faces, but use the
    device UI font for body copy and card metadata. No late font swap. */
 @media (width < 48rem) {

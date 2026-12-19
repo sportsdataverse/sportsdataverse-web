@@ -17,9 +17,64 @@ The environment template is [.env.example](.env.example). Keep secrets out of
 Public package reads must apply `PUBLIC_PACKAGE_FILTER`. Reads returning documents
 also need `PUBLIC_PACKAGE_PROJECTION`. Legacy entries can be public even when
 `published` is false. Only the member review page may list unapproved submissions.
-Run `npm run test:lib` after changing these queries.
+Run `npm run test:lib` after changing these queries. The public API and directory
+share an eight-second connection and query budget. An unavailable read returns
+the API's existing 500 error or the page's retry prompt. Check slow-read logs
+for connection, query and ecosystem summary timings. Public packages omit
+`createdBy` and `updatedBy`. View list rows contain only `slug` and `views`.
+
+PR evidence publishes media on the orphan `pr-previews` branch. The workflow
+writes a branch-specific Vercel opt-out in that branch's `frontend/vercel.json`.
+Check that the screenshots resolve and the actual PR head still deploys.
+
+## Verifying a release
+
+PR evidence requires three mobile Lighthouse runs each on `/` and `/packages`.
+Every preview LCP must be below 2500 ms. Inspect the per-run reports in the
+GitHub Actions artifact when a median hides an outlier. Check the LCP element,
+blocking requests and preview-only scripts before changing loading behavior.
+
+For the platform smoke test, use the `platform` job in
+[unit-tests.yml](../.github/workflows/unit-tests.yml) or run `npm run build`
+then `node scripts/check-platform.mjs` here with a disposable MongoDB 8 on
+127.0.0.1:27017, playwright-core and Chrome (`VISUAL_CHECK_EXECUTABLE`).
+Use a clean checkout without production environment files. The test starts
+its own Next server, issues short-lived Auth.js sessions with a random secret
+and serves captured CFB rows locally. It checks access control, query results,
+keyboard state after reload and sign-out. The live GitHub OAuth handshake,
+org membership lookup and remote Data API are outside its scope. The empty
+test database has no warehouse heartbeat, so the public figures may be absent.
+
+## Investigating slow database reads
+
+Filter server logs on `event = db.latency` and group by `operation` and
+`outcome`. Check timeouts and errors first. Compare slow package reads with
+`client.connect` and `pool.checkout` in the same time window.
+
+- `connectMs` measures the caller's wait for the shared client. `queryMs` is
+  the remaining elapsed time, including pool waits, network and decoding.
+  A checkout may include opening a socket. Do not sum these overlapping times.
+- `budgetMs` is the caller deadline. A timeout can leave shared work running.
+  `warehouse.status` measures the Mongo read of heartbeat records, independent
+  of the freshness or query latency reported by the warehouse itself.
+- All errors, timeouts and slow events (checkout ≥100 ms, others ≥1000 ms)
+  are logged, along with 5% of other successes. Weight each event by
+  `1 / sampleRate` when estimating counts or percentile distributions.
+  For example, estimate a timeout rate per operation by dividing timeout
+  count by the sum of those weights. Raw log percentiles overstate latency.
 
 ## Deploying the view counter
+
+Production applied migration `20261219050410` (sdv_web_atomic_view_counter)
+during the PR #210 rollout. A persistent Vercel rule denies counter POSTs
+outside `sportsdataverse.org` and `www.sportsdataverse.org`. Preview and old
+deployment URLs share the database. Expect a 403 for their counter POSTs and
+leave GETs available. Keep this restriction when removing a temporary pause.
+
+For a migration rehearsal, apply the schema to a disposable database. Run
+concurrent increments against both a new and an existing slug. Check exact
+deltas and verify that anon and authenticated roles cannot execute the RPC
+or write the table. Never point a load test at production.
 
 The old client writes an absolute count. A late write from it can overwrite
 an increment that the new client has already acknowledged. There is no event
@@ -36,6 +91,9 @@ the same Supabase project, including previews.
 3. Deploy all writers. Route traffic away from older versions and disable old
    preview writers. With public writes still paused, check that a controlled
    request for a published slug returns 204 and increments the count once.
+   Restrict any temporary exception to the verified new deployment, tester,
+   method and path. Remove it before reopening production and confirm a
+   non-production POST with an invalid slug receives the ingress denial.
    A missing RPC or insufficient privileges returns 500.
 4. Reopen POSTs only after all active writers use the RPC. If writes cannot
    be drained, defer the rollout.

@@ -92,7 +92,9 @@ jobs:
           line="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Evidence routes:[[:space:]]*//Ip' | head -1 | tr -d '`\r')"
           # keep only path-shaped tokens (at most 4), so nothing else reaches a command line
           routes="$(printf '%s\n' "${line:-$DEFAULT_ROUTES}" | tr ' ,' '\n\n' | grep -E '^/[A-Za-z0-9/_.-]*$' | head -4 | tr '\n' ' ' || true)"
-          echo "routes=${routes:-$DEFAULT_ROUTES}" >> "$GITHUB_OUTPUT"
+          # A custom evidence list still exercises both budgeted entry points.
+          routes="$(printf '%s\n' $DEFAULT_ROUTES $routes | awk '!seen[$0]++' | paste -sd' ' -)"
+          echo "routes=$routes" >> "$GITHUB_OUTPUT"
           echo "routes: ${routes:-$DEFAULT_ROUTES}"
           # optional scripted flows: only committed files under scripts/walkthroughs/ (at most 4)
           sline="$(printf '%s\n' "$body" | sed -n 's/^[[:space:]]*Walkthrough steps:[[:space:]]*//Ip' | head -1 | tr -d '`\r')"
@@ -187,6 +189,15 @@ jobs:
           for f in $STEPS; do node scripts/walkthrough.mjs --steps "$f" || rc=$?; done
           echo "exit=$rc" >> "$GITHUB_OUTPUT"
 
+      - name: First mobile tap and package search
+        if: always() && steps.deploys.outcome == 'success'
+        working-directory: frontend
+        env:
+          BASE: ${{ steps.deploys.outputs.head_url }}
+          VISUAL_CHECK_EXECUTABLE: /usr/bin/google-chrome
+          VISUAL_CHECK_NO_SANDBOX: '1'
+        run: node scripts/check-directory.mjs
+
       - name: Keep raw reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -216,11 +227,15 @@ jobs:
             git -C "$wt" checkout --orphan pr-previews
             git -C "$wt" rm -rfq .
           fi
+          # This orphan branch has no app checkout. Put the opt-out in the
+          # Vercel project root on the branch that actually receives the push.
+          mkdir -p "$wt/frontend"
+          echo '{"git":{"deploymentEnabled":{"pr-previews":false}}}' > "$wt/frontend/vercel.json"
           mkdir -p "$wt/$dest"
           cp "$shots"/*.jpg "$wt/$dest/" 2>/dev/null || true
           # mp4 when the conversion ran, else the webm (browsers play both from a raw link)
           for w in "$clips"/*.webm; do [ -f "$w" ] || continue; [ -f "${w%.webm}.mp4" ] && cp "${w%.webm}.mp4" "$wt/$dest/" || cp "$w" "$wt/$dest/"; done
-          git -C "$wt" add "$dest"
+          git -C "$wt" add "$dest" frontend/vercel.json
           # a re-run of the same commit can reproduce identical images: nothing to commit, still publish
           if ! git -C "$wt" diff --cached --quiet; then
             git -C "$wt" commit -qm "chore(previews): PR #$PR @ ${PR_HEAD_SHA:0:7}"
@@ -266,7 +281,7 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$body" --jq .html_url
           fi
 
-      - name: Fail when the comparison or a walkthrough did not complete
+      - name: Enforce complete evidence and the mobile LCP budget
         if: steps.compare.outputs.exit != '0' || steps.walkthrough.outputs.exit != '0'
         run: |
           echo "lighthouse-compare exited '${{ steps.compare.outputs.exit }}', walkthrough exited '${{ steps.walkthrough.outputs.exit }}'; the posted comment lists what failed."

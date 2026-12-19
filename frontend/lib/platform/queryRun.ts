@@ -4,8 +4,8 @@ import { API_MAX_ROWS } from "./wp.ts";
 
 /** One `GET /v1/{schema}/{table}` through the member-gated /api/platform/query/run
  *  proxy (the Query page's call shape): the rows, or the API's error message. */
-export async function apiRows(params: Record<string, string>): Promise<Record<string, unknown>[]> {
-  const res = await fetch(`/api/platform/query/run?${new URLSearchParams(params)}`);
+export async function apiRows(params: Record<string, string>, signal?: AbortSignal): Promise<Record<string, unknown>[]> {
+  const res = await fetch(`/api/platform/query/run?${new URLSearchParams(params)}`, { signal });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`);

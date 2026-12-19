@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { connectToDatabase } from "@lib/mongodb";
 import pageMeta from "@content/meta";
 import PageHeader from "@components/site/PageHeader";
-import { loadDirectory } from "@lib/packageDirectory";
+import { timedRead } from "@lib/optionalRead";
+import { loadPackages } from "@lib/packageDirectory";
 import { isFlagship, packageOrder } from "@lib/packageOrder";
 import { loadEcosystemSummary, pipelinesByPackage, pipelinesForPackage } from "@lib/ecosystemStatus";
 import { Search } from "lucide-react";
@@ -43,8 +44,8 @@ export default function PackagesPage() {
 async function Directory() {
   // The public status snapshot (fetch-cached for an hour; null → no badges),
   // read once for all cards.
-  const summary = loadEcosystemSummary();
-  const pkgs = await loadDirectory(connectToDatabase);
+  const summary = timedRead("Ecosystem summary", loadEcosystemSummary);
+  const pkgs = await loadPackages(connectToDatabase, "directory");
   if (pkgs === null) {
     return (
       // Keep the fallback height so a timeout never pulls the footer into view.
@@ -83,6 +84,7 @@ async function Directory() {
           <Input
             placeholder="Search by name, sport, or description…"
             className="pl-8"
+            name="package-search"
             aria-label="Search packages"
           />
         </>
