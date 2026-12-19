@@ -10,8 +10,13 @@ import { formatValue } from "@lib/platform/trends";
 import { COLUMN_GLOSSARY, columnTip } from "@lib/platform/glossary";
 import { revealInScroller } from "@lib/platform/scroll";
 import { visibleRange, WINDOW_MIN } from "@lib/platform/gridVirtual";
-import { identityColumn, labelColumn, pinIdentity, transposePinned } from "@lib/platform/gridCompare";
-import { applyPreset, basesFor, groupStarts, headerLabels, presetsFor, rebase, validOrder, type Preset, type Rebased } from "@lib/platform/gridRegistry";
+import {
+  keepPins, missingNote, pinsOf, frozenColumn, keepPreset, orderFor,
+  presetNote, basisLabel, keepBasis, basisNote, notes,
+  originalRow, togglePinned, type Pins,
+} from "@lib/platform/gridState";
+import { labelColumn, transposePinned } from "@lib/platform/gridCompare";
+import { basesFor, groupStarts, headerLabels, presetsFor, rebase, validOrder, type Rebased } from "@lib/platform/gridRegistry";
 import {
   asPercentile,
   columnDomain,
@@ -135,52 +140,6 @@ export type GridProps = {
 };
 
 type Sort = { col: number; dir: "asc" | "desc" } | null;
-/** Pins by `col`'s value (the result's pinIdentity), or by original row index
- *  (as a string) when `col` is null. `keys` is in pin order. */
-type Pins = { col: string | null; keys: string[] };
-
-/** Pins re-pointed at a (new) result: kept by id while the same id column still
- *  names every row, less the ids no longer in it; else none. */
-function keepPins(p: Pins, columns: string[], rows: (string | null)[][]): Pins {
-  const id = pinIdentity(columns, rows);
-  const col = id < 0 ? null : columns[id];
-  if (col === null || col !== p.col) return { col, keys: [] };
-  const present = new Set(rows.map((r) => r[id]));
-  return { col, keys: p.keys.filter((k) => present.has(k)) };
-}
-
-/** Says how many id pins a new result lost (a shared link's, a re-run's), rather than dropping them unseen. */
-function missingNote(from: Pins, kept: Pins): string {
-  const n = from.col === null ? 0 : from.keys.length - (kept.col === from.col ? kept.keys.length : 0);
-  return n ? `${n} pinned ${n === 1 ? "row isn't" : "rows aren't"} in this result` : "";
-}
-
-const pinsOf = (v: GridView | undefined): Pins => ({ col: v?.pin?.col ?? null, keys: v?.pin?.values ?? [] });
-
-/** The column that stays put through horizontal scroll: the label (the name a reader knows the
- *  row by), else the identity column, else none (-1). A sticky player_id alone tells a reader
- *  nothing, which is why the label comes first. */
-const frozenColumn = (columns: string[]) => {
-  const label = labelColumn(columns);
-  return label >= 0 ? label : identityColumn(columns);
-};
-/** `preset` when the result offers it, else null. */
-const keepPreset = (preset: string | null, presets: Preset[]) => (preset !== null && presets.some((p) => p.family === preset) ? preset : null);
-/** The grid's `order` under `preset`: its columns behind the frozen one; without one, every column. */
-function orderFor(columns: string[], presets: Preset[], preset: string | null): number[] {
-  const p = presets.find((x) => x.family === preset);
-  return p ? applyPreset(columns, frozenColumn(columns), p) : columns.map((_, i) => i);
-}
-/** Says a preset the result lacks (a link from another table) was dropped, rather than dropping it unseen. */
-const presetNote = (from: string | null, kept: string | null) => (from !== null && kept === null ? `no ${from} preset for this result` : "");
-/** `per_play` → `per play`, as the toggle, the headers and the status bar say it. */
-const basisLabel = (basis: string) => basis.replace(/_/g, " ");
-/** `basis` when the result can serve it (one column at least would be sourced), else null: the native view. */
-const keepBasis = (basis: string | null, offered: string[]) => (basis !== null && offered.includes(basis) ? basis : null);
-/** Says a basis the result can't serve (a link from another table) was dropped, rather than dropping it unseen. */
-const basisNote = (from: string | null, kept: string | null) => (from !== null && kept === null ? `no ${basisLabel(from)} basis for this result` : "");
-const notes = (...parts: string[]) => parts.filter(Boolean).join(" · ");
-
 const PAGE = 20;
 const DENSITY = ["py-0.5", "py-1", "py-2"] as const;
 /** Exact row height (px) per density; the tallest content + padding + border fits in each. */
@@ -311,16 +270,9 @@ export default function ResultsGrid({
 
   function togglePin(orig: number) {
     const key = idCol < 0 ? String(orig) : rows[orig][idCol]!;
-    const n = pins.keys.length;
-    if (pins.keys.includes(key)) {
-      setPins({ ...pins, keys: pins.keys.filter((k) => k !== key) });
-      setNotice(`Unpinned ${nameOf(orig)}, ${n - 1} of ${MAX_PINS}`);
-    } else if (n >= MAX_PINS) {
-      setNotice(`${MAX_PINS} rows pinned, the most: unpin one first`);
-    } else {
-      setPins({ ...pins, keys: [...pins.keys, key] });
-      setNotice(`Pinned ${nameOf(orig)}, ${n + 1} of ${MAX_PINS}`);
-    }
+    const next = togglePinned(pins, key, nameOf(orig));
+    setPins(next.pins);
+    setNotice(next.notice);
   }
 
   /** The displayed columns by original index: every column (as dragged), or a preset's subset
@@ -557,7 +509,7 @@ export default function ResultsGrid({
   }, [view, rowH]);
 
   function selectRow(viewRow: number | null) {
-    const orig = viewRow == null ? null : (view[viewRow]?.orig ?? null);
+    const orig = originalRow(view, viewRow);
     setSelectedRow(orig);
     onRowSelect?.(orig);
   }

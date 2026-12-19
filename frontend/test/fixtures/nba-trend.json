@@ -1,0 +1,253 @@
+{
+  "teams": [
+    "Atlanta Hawks",
+    "Boston Celtics"
+  ],
+  "stat": "avgRebounds",
+  "seasonAssets": [
+    "team_season_stats_2025.parquet",
+    "team_season_stats_2026.parquet"
+  ],
+  "capture": [
+    {
+      "columns": [
+        "season",
+        "CAST(avg(t.\"value\") FILTER (WHERE isfinite(CAST(t.\"value\" AS DOUBLE))) AS DOUBLE)",
+        "CAST(stddev_samp(t.\"value\") FILTER (WHERE isfinite(CAST(t.\"value\" AS DOUBLE))) AS DOUBLE)",
+        "CAST(count(t.\"value\") FILTER (WHERE isfinite(CAST(t.\"value\" AS DOUBLE))) AS INTEGER)",
+        "CAST(count(t.\"value\") AS INTEGER)"
+      ],
+      "rows": [
+        [
+          "2025",
+          "44.11219493333333",
+          "1.7818847930522799",
+          "30",
+          "30"
+        ],
+        [
+          "2026",
+          "42.327668700000004",
+          "2.754306390762105",
+          "30",
+          "30"
+        ]
+      ],
+      "rowCount": 2
+    },
+    {
+      "columns": [
+        "team_display_name",
+        "season",
+        "value",
+        "display_value"
+      ],
+      "rows": [
+        [
+          "Atlanta Hawks",
+          "2025",
+          "44.5",
+          "44.5"
+        ],
+        [
+          "Boston Celtics",
+          "2025",
+          "45.317074",
+          "45.3"
+        ],
+        [
+          "Atlanta Hawks",
+          "2026",
+          "36.833332",
+          "36.8"
+        ],
+        [
+          "Boston Celtics",
+          "2026",
+          "46.857143",
+          "46.9"
+        ]
+      ],
+      "rowCount": 4
+    },
+    {
+      "columns": [
+        "typeof(team_id)",
+        "typeof(season)",
+        "any_value(typeof(team_id))",
+        "any_value(typeof(season))",
+        "bool_and(regexp_full_match(CAST(team_id AS VARCHAR), '[0-9]+'))"
+      ],
+      "rows": [
+        [
+          "INTEGER",
+          "INTEGER",
+          "VARCHAR",
+          "INTEGER",
+          "true"
+        ]
+      ],
+      "rowCount": 1
+    },
+    {
+      "columns": [
+        "team_display_name",
+        "conference_id",
+        "COALESCE(n.short_name, n.\"name\", gm.conference_id)"
+      ],
+      "rows": [
+        [
+          "Atlanta Hawks",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Houston Rockets",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Indiana Pacers",
+          "nba:east",
+          "East"
+        ],
+        [
+          "LA Clippers",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Los Angeles Lakers",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Miami Heat",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Milwaukee Bucks",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Minnesota Timberwolves",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Brooklyn Nets",
+          "nba:east",
+          "East"
+        ],
+        [
+          "New York Knicks",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Orlando Magic",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Boston Celtics",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Philadelphia 76ers",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Phoenix Suns",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Portland Trail Blazers",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Sacramento Kings",
+          "nba:west",
+          "West"
+        ],
+        [
+          "San Antonio Spurs",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Oklahoma City Thunder",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Utah Jazz",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Washington Wizards",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Toronto Raptors",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Memphis Grizzlies",
+          "nba:west",
+          "West"
+        ],
+        [
+          "New Orleans Pelicans",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Charlotte Hornets",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Chicago Bulls",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Cleveland Cavaliers",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Dallas Mavericks",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Denver Nuggets",
+          "nba:west",
+          "West"
+        ],
+        [
+          "Detroit Pistons",
+          "nba:east",
+          "East"
+        ],
+        [
+          "Golden State Warriors",
+          "nba:west",
+          "West"
+        ]
+      ],
+      "rowCount": 30
+    }
+  ]
+}
