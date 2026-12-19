@@ -63,10 +63,17 @@ repo root; uv finds them from `python/`:
 cd python
 uv sync --locked
 uv run --frozen python data_fetcher.py
+uv run --frozen python catalog.py
 ```
 
-Environment variable required at runtime: `TOKEN` (GitHub personal access token for
-authenticated API calls).
+Set `TOKEN` for authenticated GitHub API calls on a full run. Small public
+samples can run anonymously within the GitHub rate limit.
+
+The collector validates repository coverage and contributor references before
+writing `frontend/data/{projects,users}.json`. The second command checks these files
+against `data/input.txt` again and produces `frontend/data/inventory.csv` for
+maintainers to inspect versions and last-commit dates. These files stay local.
+The manual GitHub workflow does not deploy them or update MongoDB.
 
 The lockfile (`uv.lock`, repo root) is committed for reproducible installs. To update deps:
 

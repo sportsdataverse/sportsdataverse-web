@@ -2,7 +2,8 @@ import json
 import os
 import re
 import time
-import urllib.error
+from io import BytesIO
+from urllib.parse import urlparse
 from datetime import datetime
 
 import marko
@@ -14,7 +15,14 @@ import luigi
 import luigi.format
 
 
+if __package__:
+    from .catalog import validate_catalog, is_project_modified
+else:
+    from catalog import validate_catalog, is_project_modified
+
+
 BASE_DIR = "data"
+HTTP_TIMEOUT = (10, 30)
 
 
 def download_to(url, fp):
@@ -22,10 +30,10 @@ def download_to(url, fp):
         'User-Agent': 'SportsDataverse https://sportsdataverse.org / sportsdataverse@gmail.com',
     }
 
-    if 'github.com' in url:
+    if urlparse(url).hostname == 'api.github.com' and os.environ.get('TOKEN'):
         headers['Authorization'] = f"token {os.environ['TOKEN']}"
 
-    data = requests.get(url, headers=headers)
+    data = requests.get(url, headers=headers, timeout=HTTP_TIMEOUT)
     if data.status_code == 404:
         fp.write('404')
     elif data.status_code == 200:
@@ -95,13 +103,14 @@ class FetchPyPiInfo(luigi.Task):
                     # TODO: fix
                     package_name = self.repository.split("/")[1]
 
-                response = requests.get(f"https://pypi.org/pypi/{package_name}/json")
+                response = requests.get(f"https://pypi.org/pypi/{package_name}/json", timeout=HTTP_TIMEOUT)
                 if response.status_code == 404:
                     package_info = dict(
                         status="not_found",
                         name=package_name
                     )
                 else:
+                    response.raise_for_status()
                     data = response.json()
                     package_info = dict(
                         status="found",
@@ -177,14 +186,17 @@ class FetchCRANInfo(luigi.Task):
                 )
 
                 CRAN_URL = "https://cran.r-project.org/package={}"
-                CRAN_URL_SCRAPE = "https://mirror.lyrahosting.com/CRAN/web/packages/{}/index.html"
+                CRAN_URL_SCRAPE = "https://cloud.r-project.org/web/packages/{}/index.html"
 
                 url = CRAN_URL.format(name)
                 try:
                     scrape_url = CRAN_URL_SCRAPE.format(name)
-                    df = pd.read_html(scrape_url)
-                except urllib.error.HTTPError:
-                    pass
+                    response = requests.get(scrape_url, timeout=HTTP_TIMEOUT)
+                    response.raise_for_status()
+                    df = pd.read_html(BytesIO(response.content))
+                except requests.HTTPError as error:
+                    if error.response.status_code != 404:
+                        raise
                 except ValueError:
                     # https://cran.r-project.org/web/packages/mlbgameday/index.html
                     # "Package ‘mlbgameday’ was removed from the CRAN repository."
@@ -201,7 +213,7 @@ class FetchCRANInfo(luigi.Task):
                 if 'MIT' in package_info['license']:
                     package_info['license'] = 'MIT'
 
-            if package_info['license'] == 'file LICENSE':
+            if package_info.get('license') == 'file LICENSE':
                 del package_info['license']
 
             json.dump(package_info, fp)
@@ -569,16 +581,6 @@ class CollectProjectInfo(luigi.Task):
             json.dump(data, fp, indent=4)
 
 
-def is_project_modified(project, prev_project):
-    for k, v in project.items():
-        if k == 'dates':
-            continue
-
-        if k not in prev_project or prev_project[k] != v:
-            return True
-    return False
-
-
 class CollectAll(luigi.Task):
     run_id = luigi.Parameter()
     input_file = luigi.Parameter()
@@ -610,7 +612,9 @@ class CollectAll(luigi.Task):
             "model": "Model/Calculations"
         }
 
-        for repository in self.input().open('r'):
+        with self.input().open('r') as fp:
+            repositories = [line.strip() for line in fp if line.strip()]
+        for repository in repositories:
             print(repository)
             project_categories, repository = repository.strip().split(",")
 
@@ -638,14 +642,15 @@ class CollectAll(luigi.Task):
             with self.output()['projects'].open('r') as fp:
                 previous_data = json.load(fp)
 
+            previous = {row['urls']['github']: row for row in previous_data}
             for project in projects:
-                for prev_project in previous_data:
-                    if prev_project['name'] == project['name']:
-                        if not is_project_modified(prev_project, project):
-                            project['dates']['updated'] = prev_project['dates']['updated']
-                        project['dates']['created'] = prev_project['dates']['created']
-                        break
+                old = previous.get(project['urls']['github'])
+                if old:
+                    if not is_project_modified(project, old):
+                        project['dates']['updated'] = old['dates']['updated']
+                    project['dates']['created'] = old['dates']['created']
 
+        validate_catalog(projects, list(users.values()), repositories)
         with self.output()['projects'].open('w') as fp:
             json.dump(projects, fp, indent=4)
 

@@ -4,6 +4,24 @@ Reviewed 2026-12-18 against 661d928. Paths below are relative to frontend unless
 This is a risk-based review of tracked sources, workflows, tests and selected runtime paths.
 No live database audit, analytics accuracy certification or production migration was performed.
 
+## Follow-up implementation
+
+The table below records the baseline. The branch now includes the following work.
+
+- The view counter uses a single PostgreSQL upsert. Deploy the SQL first, following
+  the frontend README. A disposable PostgreSQL 16 database counted all 640 calls
+  from 16 clients. No hosted database was changed.
+- Project writes include the owner condition in the write and inspect the affected
+  count. A local MongoDB 8 replay used three public project records. Sixteen
+  simultaneous deletes produced one success and fifteen missing-record responses.
+- Both public package lists use the same field allowlist. The directory and API
+  preserved the 29 captured public records. Pending and internal fields stayed hidden.
+- Trend queries and grid state transitions now live in lib/platform. NBA 2025-26
+  and CFB 2025 releases exercised actual DuckDB queries. The CFB groups join
+  now handles the verified BIGINT key alongside legacy decimal text.
+- The manual Python collector now validates the manifest and user inventory. A local
+  CSV consumer ran on hoopR and sportypy. The full manifest remains unverified.
+
 ## Decision
 
 Keep one Next.js application. Its strongest design is the separation of pure domain
@@ -13,7 +31,7 @@ data boundaries and client components that coordinate queries, navigation and re
 The manual Python job has a separate lifecycle. Splitting the site into services would
 add deployments without addressing either problem.
 
-## Prioritized work
+## Original prioritized work
 
 | Priority | Evidence and user impact | Change and acceptance test |
 | --- | --- | --- |

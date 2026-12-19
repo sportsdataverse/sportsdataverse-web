@@ -19,6 +19,15 @@ also need `PUBLIC_PACKAGE_PROJECTION`. Legacy entries can be public even when
 `published` is false. Only the member review page may list unapproved submissions.
 Run `npm run test:lib` after changing these queries.
 
+## Deploying the view counter
+
+Before deploying this release, run the [schema](supabase/schema.sql) in the
+target Supabase project and verify that the server uses a service-role key.
+The new `increment_view(text)` RPC handles both initial and subsequent writes.
+A missing RPC or insufficient privileges will return HTTP 500 for view writes.
+No data backfill is required. The previous application can still read the table
+if rolled back. Keep the function installed until all new clients are retired.
+
 ## Contact form
 
 The EmailJS form in `components/Contact/ContactForm.tsx` uses the following settings.
