@@ -77,7 +77,7 @@ export default function PackageCard({ pkg, pipelines = [] }: {
   return (
     <div className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border border-border bg-card p-3 text-card-foreground sm:flex sm:h-full sm:flex-col sm:gap-3 sm:overflow-hidden sm:rounded-xl sm:border-transparent sm:bg-card/90 sm:p-6 sm:shadow-sm sm:backdrop-blur sm:transition-all sm:duration-300 sm:hover:-translate-y-1 sm:hover:border-primary/40 sm:hover:shadow-xl">
       <span className="absolute inset-x-0 top-0 hidden h-0.5 bg-primary/60 sm:block" />
-      <h3 className="col-start-2 row-start-1 truncate font-barlow text-lg font-semibold leading-6 sm:whitespace-normal sm:text-2xl sm:leading-snug sm:tracking-tight">
+      <h3 className="col-start-2 row-start-1 min-w-0 wrap-anywhere font-barlow text-lg font-semibold leading-6 max-[24rem]:col-span-2 sm:text-2xl sm:leading-snug sm:tracking-tight">
         {pkg.repoType === "R" ? `{${pkg.title}}` : pkg.title}
       </h3>
       {logo && pkg.docsHref ? (
@@ -110,7 +110,7 @@ export default function PackageCard({ pkg, pipelines = [] }: {
           {pkg.content}
         </p>
       ) : null}
-      <div className="col-start-3 row-start-1 flex items-center justify-center gap-1 sm:mt-auto sm:pt-2">
+      <div className="col-start-3 row-start-1 flex items-center justify-center gap-1 max-[24rem]:col-span-2 max-[24rem]:col-start-2 max-[24rem]:row-start-4 max-[24rem]:mt-1 max-[24rem]:justify-start sm:mt-auto sm:pt-2">
         {pkg.docsHref ? (
           <a href={pkg.docsHref} aria-label={`${pkg.title} documentation`} className={cardIcon}>
             <FileText />

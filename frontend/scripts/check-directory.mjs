@@ -74,7 +74,16 @@ try {
   await logo.scrollIntoViewIfNeeded();
   await logo.evaluate(img => img.decode());
   assert.equal(await page.evaluate(() => performance.getEntriesByName("directory-disappeared").length), 0);
-  console.log("First tap, catalog parity, search and sdv-py logo passed");
+  await page.getByRole("textbox", { name: "Search packages" }).fill("");
+  await page.getByText("All", { exact: true }).and(page.locator("main label span")).click();
+  await page.waitForFunction(count => document.querySelectorAll("main section h3").length === count, packages.length);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.evaluate(() => document.fonts.ready);
+  assert.deepEqual(await cards.evaluateAll(nodes => nodes
+    .filter(el => el.scrollWidth > el.clientWidth + 1)
+    .map(el => el.textContent)), [], "clipped package names on narrow phones");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log("First tap, catalog parity, search, logo and narrow layout passed");
 } finally {
   await browser.close();
 }
