@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import {
@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import fetcher from "@lib/fetcher";
-import type { QueryResult as SqlResult } from "@lib/platform/duckdb";
+import useQueryExecution from "@hooks/useQueryExecution";
 import { Button } from "@components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@components/ui/card";
 import { Input } from "@components/ui/input";
@@ -79,13 +79,6 @@ const FILTER_TAGS = [
 
 type Filter = ApiFilter;
 
-interface QueryResult {
-  schema_name: string;
-  table: string;
-  count: number;
-  data: Record<string, unknown>[];
-}
-
 function toCells(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "object") return JSON.stringify(v);
@@ -113,17 +106,13 @@ export default function QueryBuilder({
   const [select, setSelect] = useState<string[]>(initial.select);
   const [order, setOrder] = useState(initial.order);
   const [limit, setLimit] = useState(initial.limit);
-  const [result, setResult] = useState<QueryResult | null>(null);
-  const [running, setRunning] = useState(false);
-  /** The latest run's id: a response from an earlier run, or from before a schema/table switch, is dropped. */
-  const runId = useRef(0);
+  const execution = useQueryExecution();
+  const { result, running, sqlBusy, sqlResult } = execution;
   const [copied, setCopied] = useState(false);
 
   // --- SQL-on-result (DuckDB over the fetched rows) ---
   const [sql, setSql] = useState("");
   const [sqlOpen, setSqlOpen] = useState(false);
-  const [sqlBusy, setSqlBusy] = useState(false);
-  const [sqlResult, setSqlResult] = useState<SqlResult | null>(null);
 
   const { data: tablesPayload } = useSWR<{
     schema_name: string;
@@ -168,13 +157,10 @@ export default function QueryBuilder({
   // useEffect keyed on [schema, table] — same reset, no extra render cycle.
   // (That effect would also fire on mount and wipe a shared link's restored filters.)
   function resetQueryState() {
-    runId.current++; // a run still in flight is for the old table
-    setRunning(false);
+    execution.reset();
     setFilters([]);
     setSelect([]);
     setOrder("");
-    setResult(null);
-    setSqlResult(null);
     setSqlOpen(false);
     setColSearch("");
     // A linked-in sort/filter belongs to the table it came with; the tint is the reader's.
@@ -188,6 +174,9 @@ export default function QueryBuilder({
   gridViewParams(gridView, pageParams);
   useUrlMirror(pageParams);
 
+  const run = () => execution.run(schema, table, params);
+  const runSql = () => execution.runSql(sql);
+
   // A shared link runs its query once.
   useEffect(() => {
     if (initial.table) void run();
@@ -200,46 +189,6 @@ export default function QueryBuilder({
     return p.toString();
   })()}`;
   const curl = `curl -H "Authorization: Bearer $SDV_API_KEY" \\\n  "${apiUrl}"`;
-
-  async function run() {
-    if (!schema || !table) return;
-    // the names this run asked for: the response carries none, and the builder may move on before it lands
-    const asked = { id: ++runId.current, schema, table };
-    setRunning(true);
-    try {
-      const res = await fetch(`/api/platform/query/run?${params}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`);
-      }
-      const body = (await res.json()) as QueryResult;
-      if (asked.id !== runId.current) return;
-      setResult({ ...body, schema_name: asked.schema, table: asked.table });
-      setSqlResult(null);
-    } catch (err) {
-      if (asked.id !== runId.current) return;
-      toast.error("Query failed", {
-        description: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      if (asked.id === runId.current) setRunning(false);
-    }
-  }
-
-  async function runSql() {
-    if (!result?.data?.length) return;
-    setSqlBusy(true);
-    try {
-      const { queryOverRows } = await import("@lib/platform/duckdb");
-      setSqlResult(await queryOverRows(result.data, sql));
-    } catch (err) {
-      toast.error("SQL failed", {
-        description: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setSqlBusy(false);
-    }
-  }
 
   async function downloadCsv() {
     const p = new URLSearchParams(params);
@@ -656,7 +605,7 @@ export default function QueryBuilder({
                   className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs"
                 />
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={runSql} disabled={sqlBusy} className="gap-2">
+                  <Button size="sm" onClick={runSql} disabled={sqlBusy || running} className="gap-2">
                     {sqlBusy ? (
                       <Loader2 className="size-3.5 animate-spin" />
                     ) : (
@@ -668,7 +617,8 @@ export default function QueryBuilder({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setSqlResult(null)}
+                      onClick={execution.showRaw}
+                      disabled={sqlBusy}
                       className="font-mono text-xs"
                     >
                       back to raw rows

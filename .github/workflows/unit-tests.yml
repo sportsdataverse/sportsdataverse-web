@@ -82,7 +82,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm install -g --no-audit --no-fund playwright-core@1
       - run: npm run build
-      - run: node scripts/check-platform.mjs
+      - name: Check membership gates, SQL race, grid state and sign-out
+        run: node scripts/check-platform.mjs
         env:
           VISUAL_CHECK_EXECUTABLE: /usr/bin/google-chrome
           VISUAL_CHECK_NO_SANDBOX: '1'
