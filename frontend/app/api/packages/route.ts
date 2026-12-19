@@ -6,7 +6,7 @@ import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { auth } from "@lib/auth";
 import { packageSchema, packageUpdateSchema } from "@lib/packageSchema";
-import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION } from "@lib/packageVisibility";
+import { publicPackages } from "@lib/packageDirectory";
 
 // Writes require an authenticated sportsdataverse GitHub org member.
 async function requireWriter(): Promise<
@@ -56,11 +56,7 @@ export async function DELETE(req: Request) {
 async function getPkgs() {
   try {
     const { db } = await connectToDatabase();
-    const pkgs = await db
-      .collection("packages")
-      .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION })
-      .sort({ published: -1 })
-      .toArray();
+    const pkgs = await publicPackages(db, "api");
     return NextResponse.json({
       message: pkgs,
       success: true,

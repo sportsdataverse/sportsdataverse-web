@@ -53,13 +53,13 @@ export async function POST(req: Request, ctx: Ctx) {
   if (process.env.NODE_ENV === "production") {
     const limited = await rateLimited(`views:${clientIp(req)}:${slug}`, LIMITS.views);
     if (limited) return limited;
-    const supabaseResponse = await addView(slug);
+    const status = await addView(slug).catch(() => 500);
     // Supabase answers a successful write with 204, which cannot carry a body
     // (`NextResponse.json` throws), and reports a failed request as status 0.
-    const reply = viewsReply(supabaseResponse?.status);
+    const reply = viewsReply(status);
     if (!reply.hasBody) return new NextResponse(null, { status: reply.status });
     return NextResponse.json(
-      supabaseResponse ?? { message: "View could not be recorded." },
+      { message: "View could not be recorded." },
       { status: reply.status }
     );
   } else {

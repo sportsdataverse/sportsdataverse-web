@@ -6,29 +6,10 @@ export const supabase = createClient(
   process.env.SUPABASE_KEY!
 );
 
-/**
- * This function is used to add a view to the specified blog post. It first retrieves the blog post from the database
- * by its slug value. If the post exists, it increments the view count by 1 and updates it in the database.
- * If the post does not exist, it creates a new record with the slug and views set to 1.
- */
+/** One transaction handles first and concurrent views. Never retry a write here. */
 export async function addView(slug: string) {
-  try {
-    const blogSlug = await getViewBySlug(slug);
-
-    if (blogSlug !== undefined) {
-      return await supabase
-        .from("views")
-        .update({ views: blogSlug.views + 1 })
-        .eq("slug", slug);
-    } else {
-      return await supabase.from("views").insert({
-        slug: slug,
-        views: 1,
-      });
-    }
-  } catch (err) {
-    console.error(err);
-  }
+  const { error } = await supabase.rpc("increment_view", { post_slug: slug });
+  return error ? 500 : 204;
 }
 
 /**

@@ -11,13 +11,12 @@
 --   * `views_sum()`— total view count, used by /api/views (getAllViews).
 --
 -- NOTE: the projects showcase no longer lives in Supabase — it moved to the
--- MongoDB `projects` collection (see frontend/pages/api/projects.ts), which is
+-- MongoDB `projects` collection (see frontend/app/api/projects/route.ts), which is
 -- the same store the packages CMS uses and supports org-member self-service.
 --
 -- Key choice: SUPABASE_KEY is server-only (used in API routes, never shipped to
 -- the client). Set it to the project's **service_role** key so writes bypass
--- RLS with no policies required. If you instead use the **anon** key, uncomment
--- the RLS section at the bottom.
+-- RLS with no policies required.
 -- ---------------------------------------------------------------------------
 
 -- Per-post view counter -----------------------------------------------------
@@ -27,6 +26,21 @@ create table if not exists public.views (
   created_at timestamptz not null default now()
 );
 
+-- Install before deploying the web client. Server-side service role only.
+begin;
+create or replace function public.increment_view(post_slug text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  insert into public.views as current_views (slug, views) values (post_slug, 1)
+  on conflict (slug) do update set views = current_views.views + 1;
+$$;
+revoke execute on function public.increment_view(text) from public, anon, authenticated;
+grant execute on function public.increment_view(text) to service_role;
+commit;
+
 -- Total-views RPC (getAllViews) ---------------------------------------------
 create or replace function public.views_sum()
 returns bigint
@@ -35,16 +49,5 @@ stable
 as $$ select coalesce(sum(views), 0) from public.views; $$;
 
 -- ---------------------------------------------------------------------------
--- RLS — ONLY needed if SUPABASE_KEY is the anon (public) key. With the
--- service_role key these are unnecessary (RLS is bypassed). Uncomment to use:
--- ---------------------------------------------------------------------------
--- alter table public.views enable row level security;
---
--- create policy "views readable"   on public.views for select using (true);
--- create policy "views insertable" on public.views for insert with check (true);
--- create policy "views updatable"  on public.views for update using (true);
---
--- Policies gate row access, but the roles still need table-level privileges or
--- PostgREST returns a permission error even with policies in place:
--- grant select, insert, update on public.views to anon, authenticated;
--- grant execute on function public.views_sum() to anon, authenticated;
+-- The service role bypasses RLS. Do not expose this key in client bundles.
+-- Keep direct writes restricted to the server. Do not grant the RPC to anon.

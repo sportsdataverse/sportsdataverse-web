@@ -1,7 +1,7 @@
 import { optionalRead } from "./optionalRead.ts";
 import type { Db } from "mongodb";
 import type { PackageDoc } from "./packageSchema.ts";
-import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION } from "./packageVisibility.ts";
+import { PUBLIC_PACKAGE_FILTER, PUBLIC_PACKAGE_PROJECTION, type PublicPackage } from "./packageVisibility.ts";
 
 type Connect = () => Promise<{ db: Db }>;
 
@@ -11,16 +11,19 @@ export function packageCount(connect: Connect, timeoutMs = 3000) {
   );
 }
 
+/** Preserve the API's publication ordering and the directory's alphabetical ordering. */
+export async function publicPackages(db: Db, order: "directory" | "api", signal?: AbortSignal): Promise<PublicPackage[]> {
+  const docs = await db
+    .collection<Omit<PackageDoc, "_id">>("packages")
+    .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, signal })
+    .sort(order === "directory" ? { title: 1 } : { published: -1 })
+    .toArray();
+  // BSON dates and ObjectIds need the same wire representation for both callers.
+  return JSON.parse(JSON.stringify(docs)) as PublicPackage[];
+}
+
 export function loadDirectory(connect: Connect, timeoutMs = 8000) {
-  return packageRead(connect, timeoutMs, async (db, signal) => {
-    const docs = await db
-      .collection<Omit<PackageDoc, "_id">>("packages")
-      .find(PUBLIC_PACKAGE_FILTER, { projection: PUBLIC_PACKAGE_PROJECTION, signal })
-      .sort({ title: 1 })
-      .toArray();
-    // Preserve legacy BSON date and ObjectId serialization for the client.
-    return JSON.parse(JSON.stringify(docs)) as PackageDoc[];
-  });
+  return packageRead(connect, timeoutMs, (db, signal) => publicPackages(db, "directory", signal));
 }
 
 // Limit this request's wait without cancelling the shared Mongo connection.

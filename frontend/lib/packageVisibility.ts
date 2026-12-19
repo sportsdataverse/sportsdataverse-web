@@ -1,3 +1,5 @@
+import type { PackageDoc } from "./packageSchema.ts";
+
 /**
  * Which `packages` documents the public may see.
  *
@@ -31,4 +33,11 @@ export function isPubliclyVisible(pkg: { submittedBy?: unknown; published?: bool
  * approving the listing does not grant); neither belongs in a public payload.
  * Projection only: PUBLIC_PACKAGE_FILTER still reads `submittedBy`.
  */
-export const PUBLIC_PACKAGE_PROJECTION = { submittedBy: 0, orgTierRequested: 0 } as const;
+export type PublicPackage = Omit<PackageDoc, "submittedBy" | "orgTierRequested">;
+
+// New database fields stay private until explicitly included here.
+export const PUBLIC_PACKAGE_PROJECTION = {
+  _id: 1, title: 1, repoType: 1, sports: 1, content: 1, sourceHref: 1,
+  docsHref: 1, logoHref: 1, dataRepoHref: 1, published: 1,
+  createdBy: 1, updatedBy: 1, createdAt: 1, updatedAt: 1,
+} as const satisfies Record<keyof PublicPackage, 1>;

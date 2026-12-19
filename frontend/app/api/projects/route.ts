@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseBody, storageFailure } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
+import { mutateProject } from "@lib/projectMutation";
 import { auth } from "@lib/auth";
 import { projectSchema, projectUpdateSchema } from "@lib/projectSchema";
 
@@ -13,7 +14,7 @@ async function requireWriter(): Promise<
   | { actor: null; isAdmin: false; deny: NextResponse }
 > {
   const session = await auth();
-  if (!session?.isOrgMember) {
+  if (!session?.isOrgMember || !session.login) {
     return {
       actor: null,
       isAdmin: false,
@@ -28,7 +29,7 @@ async function requireWriter(): Promise<
     };
   }
   return {
-    actor: session.login ?? "unknown",
+    actor: session.login,
     isAdmin: session.role === "admin",
     deny: null,
   };
@@ -110,26 +111,9 @@ async function addProject(rawBody: unknown, actor: string) {
   }
 }
 
-/** Fetch a project and authorize the actor as owner or admin. */
-async function authorizeMutation(
-  db: Awaited<ReturnType<typeof connectToDatabase>>["db"],
-  id: string,
-  actor: string,
-  isAdmin: boolean
-): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
-  const existing = await db
-    .collection("projects")
-    .findOne({ _id: new ObjectId(id) });
-  if (!existing) return { ok: false, status: 404, message: "Project not found." };
-  const isOwner = existing.createdBy && existing.createdBy === actor;
-  if (!isOwner && !isAdmin) {
-    return {
-      ok: false,
-      status: 403,
-      message: "You can only modify projects you created.",
-    };
-  }
-  return { ok: true };
+function mutationError(status: 403 | 404) {
+  const message = status === 404 ? "Project not found." : "You can only modify projects you created.";
+  return NextResponse.json({ message, success: false }, { status });
 }
 
 // Updating a project by _id (owner or admin; validated fields only).
@@ -163,14 +147,8 @@ async function updateProject(rawBody: unknown, actor: string, isAdmin: boolean) 
   }
   try {
     const { db } = await connectToDatabase();
-    const auth = await authorizeMutation(db, _id, actor, isAdmin);
-    if (!auth.ok) {
-      return NextResponse.json({ message: auth.message, success: false }, { status: auth.status });
-    }
-    await db.collection("projects").updateOne(
-      { _id: new ObjectId(_id) },
-      { $set: { ...parsed.data, updatedBy: actor, updatedAt: new Date().toISOString() } }
-    );
+    const status = await mutateProject(db, _id, actor, isAdmin, { kind: "update", fields: parsed.data });
+    if (status !== 200) return mutationError(status);
     return NextResponse.json({ message: "Project updated successfully", success: true });
   } catch (error) {
     return storageFailure("projects", error);
@@ -192,11 +170,8 @@ async function deleteProject(rawBody: unknown, actor: string, isAdmin: boolean) 
   }
   try {
     const { db } = await connectToDatabase();
-    const auth = await authorizeMutation(db, id, actor, isAdmin);
-    if (!auth.ok) {
-      return NextResponse.json({ message: auth.message, success: false }, { status: auth.status });
-    }
-    await db.collection("projects").deleteOne({ _id: new ObjectId(id) });
+    const status = await mutateProject(db, id, actor, isAdmin, { kind: "delete" });
+    if (status !== 200) return mutationError(status);
     return NextResponse.json({ message: "Project deleted successfully", success: true });
   } catch (error) {
     return storageFailure("projects", error);
