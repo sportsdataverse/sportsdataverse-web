@@ -29,7 +29,7 @@ jobs:
       - name: Get current date
         id: date
         run: echo "date=$(date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
-      - uses: stefanzweifel/git-auto-commit-action@v7.2.1 # v6
+      - uses: stefanzweifel/git-auto-commit-action@v7.3.1 # v6
         with:
           commit_message: Update ${{ steps.date.outputs.date }}
           commit_author: Auto fetch <actions@github.com> # defaults to author of the commit that triggered the run
