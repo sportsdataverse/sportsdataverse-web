@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import SiteNav from "@components/site/SiteNav";
 import SiteFooter from "@components/site/SiteFooter";
 import Ticker from "@components/site/Ticker";
@@ -12,7 +13,14 @@ export default function SiteLayout({
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteNav />
-      <Ticker />
+      {/* Keep the ticker's line height, padding and border while its optional reads run. */}
+      <Suspense fallback={
+        <div aria-hidden="true" className="border-b border-border bg-card py-1.5 text-[11px] leading-[1.5]">
+          &nbsp;
+        </div>
+      }>
+        <Ticker />
+      </Suspense>
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
       <SiteFooter />
       {/* part of the paid launch: hidden until customer accounts are on */}

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connectToDatabase } from "@lib/mongodb";
 import pageMeta from "@content/meta";
@@ -17,19 +18,35 @@ export const metadata: Metadata = {
 // Mongo-backed, per-request (was getServerSideProps).
 export const dynamic = "force-dynamic";
 
-export default async function PackagesPage() {
+export default function PackagesPage() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-16">
+      <PageHeader title="Packages">
+        Every SportsDataverse library, by ecosystem — the flagship
+        sportsdataverse package leads each section. All open source, all free.
+      </PageHeader>
+      <Suspense fallback={
+        <div className="mt-8 min-h-screen" role="status">
+          <p className="text-muted-foreground">Loading packages…</p>
+        </div>
+      }>
+        <Directory />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Directory() {
   // The public status snapshot (fetch-cached for an hour; null → no badges),
   // read once here and handed down as a plain map — never per card, never from the client.
   const summary = loadEcosystemSummary();
   const pkgs = await loadDirectory(connectToDatabase);
   if (pkgs === null) {
     return (
-      <div className="mx-auto max-w-6xl px-4 pb-16">
-        <PageHeader title="Packages">
-          The package directory is temporarily unavailable.{" "}
-          <a className="underline" href="/packages">Try again</a>
-        </PageHeader>
-      </div>
+      <p className="mt-8" role="status">
+        The package directory is temporarily unavailable.{" "}
+        <a className="underline" href="/packages">Try again</a>
+      </p>
     );
   }
 

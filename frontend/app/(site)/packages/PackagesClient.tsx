@@ -5,7 +5,6 @@ import Image from "next/image";
 import { Search } from "lucide-react";
 import sdvBlue from "@public/images/sdv-blue-banner.png";
 import PackageCard from "@components/PackageCard";
-import PageHeader from "@components/site/PageHeader";
 import { Input } from "@components/ui/input";
 import { pipelinesForPackage, type PipelineLink } from "@lib/ecosystemStatus";
 import type { PublicPackage } from "@lib/packageVisibility";
@@ -133,12 +132,7 @@ export default function PackagesClient({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16">
-      <PageHeader title="Packages">
-        Every SportsDataverse library, by ecosystem — the flagship
-        sportsdataverse package leads each section. All open source, all free.
-      </PageHeader>
-
+    <>
       <div className="mt-8 flex flex-wrap items-center gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -181,6 +175,6 @@ export default function PackagesClient({
         .map((s) => (
           <Section key={s.title} {...s} query={query} pipelines={pipelines} />
         ))}
-    </div>
+    </>
   );
 }
