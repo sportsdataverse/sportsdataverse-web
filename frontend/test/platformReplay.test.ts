@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { TREND_SPORTS } from "../content/trends.ts";
 import { trendQueries } from "../lib/platform/trendQueries.ts";
 import type { QueryResult } from "../lib/platform/duckdb.ts";
-import { keepPins, originalRow, togglePinned } from "../lib/platform/gridState.ts";
+import { presetsFor } from "../lib/platform/gridRegistry.ts";
+import { keepPins, orderFor, originalRow, togglePinned } from "../lib/platform/gridState.ts";
 
 // DuckDB captures from sportsdataverse-data releases on 2026-12-18.
 // NBA team_season_stats 2025+2026, CFB weekly summaries 2025 through week 14,
@@ -55,4 +56,19 @@ test("week 5 CFB rows keep pins by id and selection by original index", () => {
   assert.equal(originalRow(reversed, null), null);
   assert.deepEqual(keepPins(pin, cols, rows.slice(2)).keys, []);
   assert.deepEqual(togglePinned(pin, "2006", "Akron").pins.keys, []);
+});
+
+
+test("all seven CFB presets preserve the frozen column and drop no siblings", () => {
+  const columns: string[] = JSON.parse(
+    readFileSync(new URL("./fixtures/cfb-team_summaries-2025-columns.json", import.meta.url), "utf8")
+  );
+  const presets = presetsFor(columns);
+  assert.equal(presets.length, 7);
+  for (const preset of presets) {
+    const indices = orderFor(columns, presets, preset.family);
+    const names = indices.map((i) => columns[i]);
+    assert.deepEqual(names, ["pos_team", ...preset.columns]);
+    assert.equal(new Set(indices).size, indices.length);
+  }
 });

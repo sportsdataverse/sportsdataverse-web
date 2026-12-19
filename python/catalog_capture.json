@@ -1,0 +1,56 @@
+[
+  {
+    "name": "hoopR",
+    "language": "R",
+    "latestVersion": "3.1.0",
+    "lastCommit": {
+      "date": "2026-12-15T17:44:16Z"
+    },
+    "urls": {
+      "github": "https://github.com/sportsdataverse/hoopR"
+    },
+    "contributors": [
+      "saiemgilani",
+      "shufinskiy",
+      "rossdrucker",
+      "andreweatherman",
+      "john-b-edwards",
+      "akeaswaran",
+      "jpatak16"
+    ],
+    "categories": [
+      "Scraper/API",
+      "Model/Calculations"
+    ],
+    "dates": {
+      "created": "2026-12-19T01:17:36Z",
+      "updated": "2026-12-19T01:17:36Z",
+      "lastChecked": "2026-12-19T01:17:36Z"
+    }
+  },
+  {
+    "name": "sportypy",
+    "language": "Python",
+    "latestVersion": "1.3.0",
+    "lastCommit": {
+      "date": "2026-12-07T07:57:22Z"
+    },
+    "urls": {
+      "github": "https://github.com/sportsdataverse/sportypy"
+    },
+    "contributors": [
+      "rossdrucker",
+      "saiemgilani",
+      "sportypy-release-bot[bot]",
+      "dependabot[bot]"
+    ],
+    "categories": [
+      "Visualization"
+    ],
+    "dates": {
+      "created": "2026-12-19T01:17:41Z",
+      "updated": "2026-12-19T01:17:41Z",
+      "lastChecked": "2026-12-19T01:17:41Z"
+    }
+  }
+]

@@ -74,6 +74,7 @@ writing `frontend/data/{projects,users}.json`. The second command checks these f
 against `data/input.txt` again and produces `frontend/data/inventory.csv` for
 maintainers to inspect versions and last-commit dates. These files stay local.
 The manual GitHub workflow does not deploy them or update MongoDB.
+Run `python -m unittest python.test_catalog` from the repository root for the offline checks.
 
 The lockfile (`uv.lock`, repo root) is committed for reproducible installs. To update deps:
 

@@ -20,7 +20,10 @@ The table below records the baseline. The branch now includes the following work
   and CFB 2025 releases exercised actual DuckDB queries. The CFB groups join
   now handles the verified BIGINT key alongside legacy decimal text.
 - The manual Python collector now validates the manifest and user inventory. A local
-  CSV consumer ran on hoopR and sportypy. The full manifest remains unverified.
+  CSV consumer ran on hoopR and sportypy. The full 26-repository manifest replayed
+  with GitHub CLI captures, CRAN and PyPI, yielding 85 distinct contributors.
+  A standalone Chromium exercise on 136 week-five CFB rows verified focus,
+  original selection, pinning, sorting and the pinned-only toggle.
 
 ## Decision
 
@@ -69,8 +72,8 @@ when it coincides with several reasons for a file to change.
 
 - Node 24 and the npm lockfile are the reproducible frontend baseline. This branch
   removes all three explicit-any lint exceptions and runs the existing typecheck
-  in the PR job. TypeScript still trusts the legacy BSON round trip. Treat that
-  as a runtime contract to verify with captured records.
+  in the PR job. The public reader converts BSON identifiers and dates explicitly.
+  Recheck it against captured records after a schema change.
 - Triage the remaining lint warnings by behavior first. The bookmark effect
   and grid compiler warning deserve inspection before mechanical cleanup of
   unused imports and anonymous walkthrough exports. Keep the existing rules.

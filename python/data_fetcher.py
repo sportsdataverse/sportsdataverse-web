@@ -1,10 +1,9 @@
 import json
 import os
 import re
-import time
 from io import BytesIO
 from urllib.parse import urlparse
-from datetime import datetime
+from datetime import datetime, timezone
 
 import marko
 from bs4 import BeautifulSoup
@@ -538,7 +537,7 @@ class CollectProjectInfo(luigi.Task):
         if repository_info['homepage']:
             urls['website'] = repository_info['homepage']
 
-        now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         package_name = package_info.get('name', os.path.basename(self.repository))
         data = {
@@ -668,5 +667,5 @@ if __name__ == "__main__":
         )
     ]
     if not luigi.build(tasks, local_scheduler=True):
-        print("Error: Not a local Luigi Scheduled Task")
+        print("Collector failed. See the Luigi task errors above.")
         exit(1)
