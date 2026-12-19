@@ -426,9 +426,9 @@ export function SmallMultiples({
                 onClick={() => {
                   if (!slot) onAdd(team);
                 }}
-                // self-start: a button centres its content, which would drop a
-                // shorter panel (no x ticks) below its row's taller neighbours.
-                className={`min-w-0 self-start rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                // Share title, value and plot rows. A wrapped overlay label must
+                // move all plots in this row down together, including on phones.
+                className={`row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid items-start gap-y-0 rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   slot ? "cursor-default" : "hover:bg-muted/60"
                 }`}
               >
@@ -441,15 +441,15 @@ export function SmallMultiples({
                   {team}
                 </span>
                 <span
-                  className="flex items-center gap-1 whitespace-nowrap font-inter text-xs tabular-nums text-muted-foreground"
+                  className="flex min-w-0 flex-wrap items-center gap-x-1 font-inter text-xs tabular-nums text-muted-foreground"
                   style={{ paddingLeft: ox }}
                 >
                   {value}
                   {slot ? (
-                    <>
+                    <span className="inline-flex items-center gap-1 text-foreground">
                       <Swatch slot={slot} />
-                      <span className="text-foreground">In overlay</span>
-                    </>
+                      In overlay
+                    </span>
                   ) : null}
                 </span>
                 <svg
