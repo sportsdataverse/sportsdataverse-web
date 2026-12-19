@@ -8,8 +8,9 @@ import { apiRows } from "@lib/platform/queryRun";
 import { belowNote, belowQualifier, categoryOf, metricColumns, nSiblings, QUALIFIER_VOLUME, qualifierMin } from "@lib/platform/gridQualifier";
 import { formatValue } from "@lib/platform/trends";
 import { COLUMN_GLOSSARY, columnTip } from "@lib/platform/glossary";
-import { revealInScroller } from "@lib/platform/scroll";
-import { visibleRange, WINDOW_MIN } from "@lib/platform/gridVirtual";
+import { useGridFocus } from "@hooks/useGridFocus";
+import { gridShortcut } from "@lib/platform/gridKeyboard";
+import { WINDOW_MIN } from "@lib/platform/gridVirtual";
 import {
   keepPins, missingNote, pinsOf, frozenColumn, keepPreset, orderFor,
   presetNote, basisLabel, keepBasis, basisNote, notes,
@@ -129,20 +130,9 @@ export type GridProps = {
 };
 
 type Sort = { col: number; dir: "asc" | "desc" } | null;
-const PAGE = 20;
 const DENSITY = ["py-0.5", "py-1", "py-2"] as const;
 /** Exact row height (px) per density; the tallest content + padding + border fits in each. */
 const ROW_H = [24, 28, 36] as const;
-const OVERSCAN = 10;
-
-/** Scroll `box` just enough to show view row `r`, rendered or not: every row is
- *  `rowH` tall and the top spacer keeps the tbody's top at row 0's, so the tbody
- *  (which sits below the header) places any row. */
-function revealRow(box: HTMLElement, body: HTMLElement, r: number, rowH: number) {
-  const top = body.getBoundingClientRect().top + r * rowH;
-  revealInScroller(box, { getBoundingClientRect: () => ({ top, bottom: top + rowH }) });
-}
-
 export default function ResultsGrid({
   columns,
   rows,
@@ -158,7 +148,6 @@ export default function ResultsGrid({
   const [filters, setFilters] = useState<Record<number, string>>(start.filters);
   const [filterOpen, setFilterOpen] = useState<number | null>(null);
   const [sort, setSort] = useState<Sort>(start.sort);
-  const [focus, setFocus] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const [selectedRow, setSelectedRow] = useState<number | null>(null); // original index
   const [preset, setPreset] = useState<string | null>(() => keepPreset(start.preset, presetsFor(columns)));
   const [order, setOrder] = useState<number[]>(() => orderFor(columns, presetsFor(columns), start.preset));
@@ -168,24 +157,11 @@ export default function ResultsGrid({
   /** `q`'s intent, kept while the result has no gate (yet), like `tint`'s. */
   const [qualified, setQualified] = useState(start.qualified);
   const [density, setDensity] = useState(1);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewport, setViewport] = useState(512);
-  const scrollFrame = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
-  const focusPending = useRef(false);
-  /** A body cell has focus, or had it until its row unmounted (tbody onFocus/onBlur). */
-  const ownsFocus = useRef(false);
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const [pins, setPins] = useState<Pins>(() => keepPins(pinsOf(initialView), columns, rows));
   const [pinnedOnly, setPinnedOnly] = useState(false);
   /** The status bar's live message: a pin, an unpin, a refusal, pins a result lacks. */
   const [notice, setNotice] = useState(() => notes(missingNote(pinsOf(initialView), pins), presetNote(start.preset, preset), basisNote(start.basis, basis)));
-  /** A row the next view change keeps focused wherever it lands (`z`), by original index. */
-  const followRow = useRef<number | null>(null);
-  /** The focused cell's row, by original index (for the gate's arrival under `q`). */
-  const focusedOrig = useRef<number | null>(null);
   const showInRail = useRef<(orig: number | null) => void>(null);
 
   // Re-point the view whenever the columns change (a new query result), by NAME:
@@ -301,8 +277,6 @@ export default function ResultsGrid({
     const next = orderFor(cols, presets, family);
     setPreset(family);
     setOrder(next);
-    // the focused column may be gone: the one tab stop must be a cell that exists
-    setFocus((f) => ({ ...f, c: Math.min(f.c, next.length - 1) }));
     setNotice("");
   }
 
@@ -407,95 +381,12 @@ export default function ResultsGrid({
     [data, filters, sort, keepOnly, onlyQualified, below, pinnedSet]
   );
 
-  const viewIndexByOrig = useMemo(() => {
-    const m = new Map<number, number>();
-    view.forEach((v, i) => m.set(v.orig, i));
-    return m;
-  }, [view]);
-
   const rowH = ROW_H[density];
-  const windowed = view.length > WINDOW_MIN;
-  const win = visibleRange({ scrollTop, viewport, rowHeight: rowH, total: view.length, overscan: OVERSCAN });
-  // The focused row (clamped: a filter can shrink the view under it) stays mounted outside the
-  // window, between split spacers, so wheeling it out of view never drops focus; it also holds the
-  // roving tab stop, so Tab can always enter the grid.
-  const focusRow = Math.min(focus.r, view.length - 1);
-  const focusCol = Math.min(focus.c, colOrder.length - 1);
-  const shown: number[] = [];
-  if (focusRow >= 0 && focusRow < win.start) shown.push(focusRow);
-  for (let r = win.start; r < win.end; r++) shown.push(r);
-  if (focusRow >= win.end) shown.push(focusRow);
-  const tail = view.length - (shown.at(-1) ?? -1) - 1; // rows below the last one rendered
-
-  /** Read the scroller into state. The sticky header covers the top of the box,
-   *  so rows show in what's left of it; and it covers exactly the rows scrolled
-   *  past, so the first row in view is still scrollTop / rowH. */
-  function syncScroll() {
-    const el = scrollerRef.current;
-    if (!el) return;
-    setScrollTop(el.scrollTop);
-    setViewport(el.clientHeight - (el.querySelector("thead")?.offsetHeight ?? 0));
-  }
-  // Becoming windowed (a filter cleared) moves no scrollbar, so no scroll event says where we are;
-  // and a resize (a grid mounted hidden, then shown; a filter box opening in the header) changes
-  // the room for rows without one either.
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!windowed || !el) return;
-    syncScroll();
-    const ro = new ResizeObserver(syncScroll);
-    ro.observe(el);
-    const head = el.querySelector("thead");
-    if (head) ro.observe(head);
-    return () => ro.disconnect();
-  }, [windowed]);
-
-  // Externally-driven highlight (chart hover): bring the row into view in the
-  // grid's own scroller, never the page, and render its window before paint.
-  useLayoutEffect(() => {
-    if (highlightIndex == null) return;
-    const vi = viewIndexByOrig.get(highlightIndex);
-    if (vi == null || !scrollerRef.current || !bodyRef.current) return;
-    revealRow(scrollerRef.current, bodyRef.current, vi, rowH);
-    if (windowed) syncScroll();
-  }, [highlightIndex, viewIndexByOrig, rowH, windowed]);
-
-  // Focus lands after the render that put its row in the window (see focusCell).
-  useEffect(() => {
-    if (!focusPending.current) return;
-    focusPending.current = false;
-    bodyRef.current?.querySelector<HTMLElement>(`[data-cell="${focus.r}-${focus.c}"]`)?.focus();
-  }, [focus]);
-
-  function focusCell(r: number, c: number) {
-    const nr = Math.max(0, Math.min(view.length - 1, r));
-    const nc = Math.max(0, Math.min(colOrder.length - 1, c));
-    // Scroll first, even to a row that isn't rendered, and render that window
-    // in the same pass as the focus change, so the cell exists when focused.
-    if (scrollerRef.current && bodyRef.current) revealRow(scrollerRef.current, bodyRef.current, nr, rowH);
-    if (windowed) syncScroll();
-    focusPending.current = true;
-    setFocus({ r: nr, c: nc });
-  }
-
-  // The gate landing under grid.q=1 drops rows: the focused row stays focused wherever it lands, as
-  // with q. Before the effect below, which reads followRow in the same commit.
-  const gateOn = below !== null;
-  useLayoutEffect(() => {
-    if (gateOn && qualified) followRow.current = focusedOrig.current;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the gate's arrival only
-  }, [gateOn]);
-
-  // New rows or row heights (a sort, a filter, a density step) while a cell has focus: keep the
-  // focused POSITION focused and in view. Rows are keyed by original index, so the focused row
-  // itself moves, and out of the window it unmounts, which drops focus to <body>.
-  // `z` names the row to keep instead: it stays focused wherever the new view puts it.
-  useLayoutEffect(() => {
-    const follow = followRow.current;
-    followRow.current = null;
-    if (ownsFocus.current && view.length) focusCell((follow == null ? undefined : viewIndexByOrig.get(follow)) ?? focus.r, focus.c);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a change of rows or height only, never a focus move
-  }, [view, rowH]);
+  const {
+    scrollerRef, bodyRef, onScroll, onBodyBlur, onCellFocus,
+    focusRow, focusCol, windowed, shown, tail,
+    navigate, scrollByViewport, hoveredRow, followFocusedRow,
+  } = useGridFocus({ view, columnCount: colOrder.length, rowH, highlightIndex, onlyQualified });
 
   function selectRow(viewRow: number | null) {
     const orig = originalRow(view, viewRow);
@@ -503,61 +394,28 @@ export default function ResultsGrid({
     onRowSelect?.(orig);
   }
 
-  function scrollByViewport(dir: -1 | 1) {
-    const el = scrollerRef.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
-  }
-
-  function onCellKeyDown(e: React.KeyboardEvent, r: number, c: number) {
-    const nav: Record<string, [number, number]> = {
-      ArrowDown: [r + 1, c],
-      ArrowUp: [r - 1, c],
-      ArrowRight: [r, c + 1],
-      ArrowLeft: [r, c - 1],
-      PageDown: [r + PAGE, c],
-      PageUp: [r - PAGE, c],
-    };
-    if (e.key in nav) {
-      e.preventDefault();
-      const [nr, nc] = nav[e.key];
-      focusCell(nr, nc);
-      selectRow(Math.max(0, Math.min(view.length - 1, nr)));
-      return;
-    }
-    if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const toRow = e.key === "Home" ? 0 : view.length - 1;
-      const toCol = e.key === "Home" ? 0 : colOrder.length - 1;
-      focusCell(e.ctrlKey ? toRow : r, toCol);
-      if (e.ctrlKey) selectRow(toRow);
-      return;
-    }
-    // The letter keys are bare: Ctrl/Cmd+C copies, +P prints, +F finds, +Z undoes.
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
+  function onCellKeyDown(e: React.KeyboardEvent<HTMLTableCellElement>, r: number, c: number) {
+    if (navigate(e, r, c, selectRow)) return;
+    const key = gridShortcut(e);
+    if (!key) return;
+    if (key !== "escape") e.preventDefault();
     if (key === "f") {
-      e.preventDefault();
-      setFilterOpen(colOrder[c]);
-      requestAnimationFrame(() => filterInputRef.current?.focus());
+      openFilter(colOrder[c]);
       return;
     }
     if (key === "s") {
-      e.preventDefault();
       cycleSort(colOrder[c]);
       return;
     }
     if (key === "a" || key === "d") {
-      e.preventDefault();
       scrollByViewport(key === "a" ? -1 : 1);
       return;
     }
     if (key === "h") {
-      e.preventDefault();
       setTint(nextTint(shownTint, hasPct));
       return;
     }
     if (key === "b") {
-      e.preventDefault();
       if (!offered.length) {
         setNotice("no other basis for this result: no column has a per game, per play or per drive sibling");
         return;
@@ -567,50 +425,45 @@ export default function ResultsGrid({
       return;
     }
     if (key === "p" || key === "c") {
-      e.preventDefault();
       // c: the row under the pointer now (a scroll moves rows under a still pointer)
-      const under = key === "c" ? bodyRef.current?.querySelector<HTMLElement>("tr[data-row]:hover") : null;
-      const orig = key === "p" ? view[r]?.orig : under ? view[Number(under.dataset.row)]?.orig : undefined;
+      const orig = key === "p" ? view[r]?.orig : hoveredRow();
       if (orig == null) {
         setNotice("c pins the row under the pointer: none is");
         return;
       }
       // pinned-only: an unpin drops the row, so keep the focused row if it stays
-      if (onlyPinned) followRow.current = view[r]?.orig ?? null;
+      if (onlyPinned) followFocusedRow(r);
       togglePin(orig);
       return;
     }
     if (key === "z") {
-      e.preventDefault();
       if (!pinned.length) {
         setNotice("nothing pinned: p pins the focused row");
         return;
       }
-      followRow.current = view[r]?.orig ?? null;
+      followFocusedRow(r);
       setPinnedOnly((v) => !v);
       setNotice("");
       return;
     }
     if (key === "q") {
-      e.preventDefault();
       if (below === null) {
         setNotice(qNote);
         return;
       }
-      followRow.current = view[r]?.orig ?? null;
+      followFocusedRow(r);
       setQualified((v) => !v);
       setNotice("");
       return;
     }
     if (key === "w" || key === "e") {
-      e.preventDefault();
       setDensity((d) => Math.max(0, Math.min(DENSITY.length - 1, d + (key === "e" ? 1 : -1))));
       return;
     }
-    if (e.key === "Escape") {
+    if (key === "escape") {
       if (filters[colOrder[c]]) setFilters((f) => ({ ...f, [colOrder[c]]: "" }));
       else if (selectedRow != null) selectRow(null);
-      else (e.target as HTMLElement).blur();
+      else e.currentTarget.blur();
     }
   }
 
@@ -622,10 +475,12 @@ export default function ResultsGrid({
 
   function headerClick(c: number) {
     if (filterOpen === c) cycleSort(c);
-    else {
-      setFilterOpen(c);
-      requestAnimationFrame(() => filterInputRef.current?.focus());
-    }
+    else openFilter(c);
+  }
+
+  function openFilter(c: number) {
+    setFilterOpen(c);
+    requestAnimationFrame(() => filterInputRef.current?.focus());
   }
 
   function dropOn(target: number) {
@@ -714,13 +569,7 @@ export default function ResultsGrid({
           ref={scrollerRef}
           className="scrollbar-visible max-h-[32rem] max-w-full rounded-t-lg border border-border/60 [overflow-anchor:none]"
           onMouseLeave={() => onRowHover?.(null)}
-          onScroll={() => {
-            if (!windowed || scrollFrame.current) return;
-            scrollFrame.current = requestAnimationFrame(() => {
-              scrollFrame.current = 0;
-              syncScroll();
-            });
-          }}
+          onScroll={onScroll}
         >
           {/* border-separate keeps cell borders painted under sticky headers,
               which border-collapse drops. */}
@@ -825,23 +674,7 @@ export default function ResultsGrid({
                 })}
               </tr>
             </thead>
-            <tbody
-              ref={bodyRef}
-              onFocus={() => (ownsFocus.current = true)}
-              onBlur={(e) => {
-                const from = e.target;
-                if (e.relatedTarget) {
-                  // the filter box counts as leaving: its keystrokes change the rows
-                  if (!e.currentTarget.contains(e.relatedTarget)) ownsFocus.current = false;
-                } else {
-                  // Focus went nowhere: a click on the page, another window; or the cell's row
-                  // unmounted, which the restore effect has handled by the time this runs.
-                  queueMicrotask(() => {
-                    if (from.isConnected) ownsFocus.current = false;
-                  });
-                }
-              }}
-            >
+            <tbody ref={bodyRef} onBlur={onBodyBlur}>
               {/* flatMap: one flat list keyed by original index (a nested array is keyed by its
                   position, which remounts every row on each scroll and drops focus) */}
               {shown.flatMap((r, i) => {
@@ -938,8 +771,7 @@ export default function ResultsGrid({
                           tabIndex={focusRow === r && focusCol === c ? 0 : -1}
                           onKeyDown={(e) => onCellKeyDown(e, r, c)}
                           onFocus={() => {
-                            focusedOrig.current = orig;
-                            setFocus({ r, c });
+                            onCellFocus(r, c, orig);
                             showInRail.current?.(orig);
                           }}
                           onClick={() => selectRow(isSelected ? null : r)}
