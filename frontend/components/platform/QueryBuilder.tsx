@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import {
@@ -105,6 +105,9 @@ export default function QueryBuilder({
   const [dragChip, setDragChip] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filter[]>(initial.filters);
   const [select, setSelect] = useState<string[]>(initial.select);
+  const filterErrorId = useId();
+  const [offset, setOffset] = useState(initial.offset ?? "");
+  const [cursor, setCursor] = useState(initial.cursor ?? "");
   const [order, setOrder] = useState(initial.order);
   const [limit, setLimit] = useState(initial.limit);
   const execution = useQueryExecution();
@@ -158,6 +161,8 @@ export default function QueryBuilder({
     setFilters([]);
     setSelect([]);
     setOrder("");
+    setOffset("");
+    setCursor("");
     setColSearch("");
     // A linked-in sort/filter belongs to the table it came with; the tint is the reader's.
     setGridView((g) => ({ ...EMPTY_GRID, tint: g.tint }));
@@ -165,7 +170,7 @@ export default function QueryBuilder({
 
   const invalid = invalidFilterKeys(filters);
   const canExport = Boolean(table && (result || !invalid.size));
-  const params = queryViewParams({ schema, table, filters, select, order, limit });
+  const params = queryViewParams({ schema, table, filters, select, order, limit, offset, cursor });
   // Only a successful Run changes the request behind visible rows. Grid keys
   // belong to the page URL alone. Before the first result, share the draft.
   const applied = result?.params ?? params.toString();
@@ -303,6 +308,15 @@ export default function QueryBuilder({
                 onChange={(e) => setLimit(Number(e.target.value) || 100)}
               />
             </div>
+            {cursor ? (
+              <Button variant="outline" onClick={() => setCursor("")}>Clear page cursor</Button>
+            ) : (
+              <label className="flex flex-col gap-1.5 font-mono text-xs text-muted-foreground">
+                offset
+                <Input type="number" min={0} className="w-24" value={offset} placeholder="0"
+                  onChange={event => setOffset(event.target.value)} />
+              </label>
+            )}
             <Button onClick={run} disabled={!table || running || invalid.size > 0} className="gap-2">
               {running ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -406,7 +420,7 @@ export default function QueryBuilder({
                   </Button>
                 </div>
                 {invalid.size ? (
-                  <p role="alert" className="break-all text-sm text-destructive">
+                  <p id={filterErrorId} role="alert" className="break-all text-sm text-destructive">
                     Duplicate or reserved filter keys: {[...invalid].join(", ")}. Use each column and operator only once.
                   </p>
                 ) : null}
@@ -460,6 +474,7 @@ export default function QueryBuilder({
                     <Input
                       className="w-44 font-mono text-xs"
                       aria-invalid={f.value !== "" && invalid.has(f.column + f.op)}
+                      aria-describedby={f.value !== "" && invalid.has(f.column + f.op) ? filterErrorId : undefined}
                       placeholder="value"
                       value={f.value}
                       onChange={(e) =>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkQueryResults(page, query) {
+export async function checkQueryResults(page, query, rows) {
   const button = name => page.getByRole("button", { name, exact: true });
   const duplicate = query + "&through_week=6";
   const repeatedTable = query + "&table=team_summaries_weekly";
@@ -17,7 +17,11 @@ export async function checkQueryResults(page, query) {
   await page.getByText(/Remove duplicate parameters.*table/).waitFor();
   await page.goto("/platform/query?" + duplicate);
   await page.getByText(/Duplicate or reserved filter keys: through_week/).waitFor();
-  assert.equal(await page.locator('input[aria-invalid=true]').count(), 2);
+  const invalid = page.locator("input[aria-invalid=true]");
+  assert.equal(await invalid.count(), 2);
+  for (const input of await invalid.all()) {
+    assert.match(await input.evaluate(el => el.ariaDescribedByElements[0].textContent), /through_week/);
+  }
   for (const name of ["Run", "CSV", "curl"]) assert.ok(await button(name).isDisabled());
   assert.equal(await page.locator("pre").filter({ hasText: "curl -H" }).count(), 0);
   await button("Remove filter").last().click();
@@ -31,6 +35,22 @@ export async function checkQueryResults(page, query) {
   const curl = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(curl, /through_week=5/);
   assert.doesNotMatch(curl, /through_week=6/);
+
+  const paged = new URLSearchParams(query);
+  paged.set("limit", "1");
+  paged.set("offset", "1");
+  await page.goto("/platform/query?" + paged);
+  await page.getByText("API returned 1 row", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("offset", { exact: true }).inputValue(), "1");
+  assert.equal(new URL(page.url()).searchParams.get("offset"), "1");
+  assert.match(await page.locator("tbody tr[data-row]").first().innerText(), new RegExp(rows[1].pos_team));
+  assert.match(await page.locator("pre").filter({ hasText: "curl -H" }).innerText(), /offset=1/);
+  await page.route("**/api/platform/query/run?*", route => route.abort(), { times: 1 });
+  const [csv] = await Promise.all([
+    page.waitForRequest(req => req.url().includes("format=csv")),
+    button("CSV").click(),
+  ]);
+  assert.equal(new URL(csv.url()).searchParams.get("offset"), "1");
 
   await page.goto("/platform/query?schema=cfb&table=team_summaries_weekly&season=2025&select=team_id&limit=2132");
   await page.getByText("API returned 2,132 rows", { exact: true }).waitFor();

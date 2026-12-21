@@ -23,3 +23,13 @@ test("control keys cannot overwrite filters during serialization or CSV export",
     assert.ok(invalidFilterKeys([{ column, op: "", value: "1" }]).has(column));
   }
 });
+
+test("scalar pagination survives shared links without turning into filter rows", () => {
+  for (const key of ["offset", "cursor"]) {
+    const params = new URLSearchParams("schema=cfb&table=team_summaries_weekly&through_week=5");
+    params.set(key, "1");
+    const view = parseQueryView(params, ["cfb"]);
+    assert.equal(invalidFilterKeys(view.filters).size, 0);
+    assert.equal(queryViewParams(view).get(key), "1");
+  }
+});

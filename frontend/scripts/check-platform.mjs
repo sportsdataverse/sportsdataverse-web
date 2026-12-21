@@ -49,7 +49,8 @@ const upstream = createServer((req, res) => {
       return res.end(JSON.stringify({ data: [{ team_id, pos_team }], count: 1 }));
     }
     if (select === columns.join(",") && ["1", String(rows.length)].includes(limit)) {
-      const data = rows.slice(0, Number(limit));
+      const offset = Number(searchParams.get("offset") ?? 0);
+      const data = rows.slice(offset, offset + Number(limit));
       return res.end(JSON.stringify({ data, count: data.length }));
     }
   }
@@ -89,7 +90,7 @@ async function exercise(browser, base, membership) {
     assert.equal(await grid.locator("tbody tr[data-row]").count(), rows.length);
     assert.equal((await cell.innerText()).trim(), rows[0].pos_team);
     await checkSqlRace(page, rows);
-    await checkQueryResults(page, query);
+    await checkQueryResults(page, query, rows);
     await checkExplore(page);
     await page.goto(path);
     await cell.waitFor();
