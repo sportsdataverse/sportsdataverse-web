@@ -44,9 +44,12 @@ then `node scripts/check-platform.mjs` here with a disposable MongoDB 8 on
 Use a clean checkout without production environment files. The test starts
 its own Next server, issues short-lived Auth.js sessions with a random secret
 and serves captured CFB API rows, release metadata and CSV excerpts locally.
-It checks access control, query results, CSV errors, keyboard state after reload
-and sign-out. Explore saves and restores a query through MongoDB and delays
-a real worker response across a season change. The live GitHub OAuth handshake,
+It checks access control, duplicate filters, curl, CSV, keyboard state after
+reload and sign-out. Query Builder runs SQL at and beyond the 2,000-row
+preview limit on the 2025 weekly CFB release's team IDs. Explore tests
+drafts and failed runs against downloaded CSV contents, saves and restores
+a query through MongoDB, simulates bookmark failures and delays a real
+worker response across a season change. The live GitHub OAuth handshake,
 org membership lookup and remote Data API are outside its scope. The empty
 test database has no warehouse heartbeat, so the public figures may be absent.
 The SQL regression check holds the installed DuckDB worker until a newer API
@@ -81,7 +84,12 @@ Use `node scripts/check-catalog-schedule.mjs` to diagnose missed runs. It uses p
 completed scheduled runs succeeded and were created within 90 minutes.
 A manual dispatch or rerun of an older job cannot establish fresh coverage.
 On failure, check the workflow history and run both live probes independently.
-Treat a GitHub API error as unknown schedule health.
+The checker reports stale coverage separately from unsuccessful runs.
+A GitHub API error means schedule health is unknown. Compare the scheduled
+runs' creation times with their actual starts. A long gap between creations
+with immediate starts points to trigger delivery, not probe runtime.
+[GitHub documents delayed and dropped schedule events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+Keep the independent probe running during gaps.
 
 Run `node scripts/check-catalog.mjs` to reproduce the probe, optionally with a
 deployment URL. For an aggregate report from a linked Vercel project, run
