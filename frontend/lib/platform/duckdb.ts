@@ -129,7 +129,7 @@ function csvCell(value: string | null): string {
 }
 
 /**
- * Run `sql` and stream the FULL result (no preview cap) into a CSV Blob.
+ * Materialize the full result and CSV text in memory before building the Blob.
  * Kept in JS rather than COPY TO so no wasm filesystem round trip is needed.
  */
 export async function queryToCsvBlob(sql: string): Promise<{ blob: Blob; rowCount: number }> {

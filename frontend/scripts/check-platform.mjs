@@ -8,6 +8,7 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { checkMember, memberQuery } from "./lib/check-member.mjs";
 import { checkExplore } from "./lib/check-explore.mjs";
+import { checkQueryResults } from "./lib/check-query-results.mjs";
 import { checkSqlRace } from "./lib/check-sql-race.mjs";
 import { encode } from "next-auth/jwt";
 import { launchOptions, loadChromium } from "./lib/browser.mjs";
@@ -15,6 +16,10 @@ import { launchOptions, loadChromium } from "./lib/browser.mjs";
 // First 12 teams alphabetically from the 2025 CFB weekly summaries parquet,
 // through_week = 5. Keep the two EPA columns together for the efficiency preset.
 const rows = JSON.parse(readFileSync(new URL("../test/fixtures/cfb-week5-options.json", import.meta.url), "utf8"));
+// team_id projection, in release order, from cfb_team_summaries_weekly_2025.csv
+// captured 2026-12-21. Keep all 2,132 rows to exercise the real preview cap.
+const weekly = JSON.parse(readFileSync(new URL("../test/fixtures/cfb-2025-weekly-team-ids.json", import.meta.url), "utf8"))
+  .map(team_id => ({ team_id }));
 const columns = Object.keys(rows[0]);
 const query = `schema=cfb&table=team_summaries_weekly&through_week=5&limit=${rows.length}&select=${columns.join(",")}`;
 const cookie = "authjs.session-token";
@@ -30,6 +35,10 @@ const upstream = createServer((req, res) => {
   if (pathname === "/v1/cfb/tables") {
     const fields = { team_id: "BIGINT", pos_team: "VARCHAR", EPAplay_off: "DOUBLE", EPAplay_def: "DOUBLE" };
     return res.end(JSON.stringify({ schema_name: "cfb", tables: { team_summaries_weekly: fields } }));
+  }
+  if (pathname === "/v1/cfb/team_summaries_weekly" && searchParams.get("select") === "team_id" &&
+      searchParams.get("season") === "2025" && searchParams.get("limit") === String(weekly.length)) {
+    return res.end(JSON.stringify({ data: weekly, count: weekly.length }));
   }
   if (pathname === "/v1/cfb/team_summaries_weekly" && searchParams.get("through_week") === "5" &&
       ![...searchParams.keys()].some(k => k.startsWith("grid."))) {
@@ -80,6 +89,7 @@ async function exercise(browser, base, membership) {
     assert.equal(await grid.locator("tbody tr[data-row]").count(), rows.length);
     assert.equal((await cell.innerText()).trim(), rows[0].pos_team);
     await checkSqlRace(page, rows);
+    await checkQueryResults(page, query);
     await checkExplore(page);
     await page.goto(path);
     await cell.waitFor();

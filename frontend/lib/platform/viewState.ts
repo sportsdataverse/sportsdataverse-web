@@ -10,6 +10,7 @@
  * Filters everywhere speak the Data API's language — `col`, `col__gte`, … —
  * so a Query page URL and its curl are the same request.
  */
+import { QUERY_RESERVED } from "./queryKeys.ts";
 import { WP_SPORTS } from "../../content/wp.ts";
 import { TREND_SPORTS } from "../../content/trends.ts";
 import { LOOKUP_SPORTS } from "../../content/lookups.ts";
@@ -114,7 +115,6 @@ export function exploreViewParams(v: ExploreView): URLSearchParams {
 // --- Query (the URL IS the Data API request) ---------------------------------
 
 export type QueryView = { schema: string; table: string; filters: ApiFilter[]; select: string[]; order: string; limit: number };
-const QUERY_RESERVED = new Set(["schema", "table", "select", "order", "limit"]);
 
 export function parseQueryView(sp: URLSearchParams, schemas: string[]): QueryView {
   const table = (sp.get("table") ?? "").slice(0, MAX_LEN);

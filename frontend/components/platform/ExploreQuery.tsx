@@ -25,7 +25,11 @@ type Props = {
 };
 
 type Engine = typeof import("@lib/platform/duckdb");
-type Preview = QueryResult & { source: ReturnType<typeof exploreSource> };
+type Preview = QueryResult & {
+  source: ReturnType<typeof exploreSource>;
+  statement: string;
+  params: string;
+};
 
 // A release refresh can replace CSV with parquet for the same season.
 // Keep the user's draft and grid controls independent of file-specific state.
@@ -49,14 +53,12 @@ function useExploreDraft({ initial, initialGrid, setTint }: Props) {
       .map(f => ({ column: f.column, op: SUFFIX_BY_SQL_OP[f.op] ?? "", value: f.value })),
     sql: sqlMode ? sql : "",
   });
-  gridViewParams(gridView, pageParams);
-  useUrlMirror(pageParams);
-  return { filters, setFilters, sql, setSql, sqlMode, setSqlMode, gridView, onViewChange };
+  return { params: pageParams.toString(), filters, setFilters, sql, setSql, sqlMode, setSqlMode, gridView, onViewChange };
 }
 
 export default function ExploreQuery(props: Props) {
   const draft = useExploreDraft(props);
-  if (!props.picked.length) return null;
+  // Changing the exact file list invalidates both the preview and its statement.
   return <FileQuery key={JSON.stringify(props.picked)} {...props} draft={draft} />;
 }
 
@@ -68,6 +70,24 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
   const [queryError, setQueryError] = useState<string | null>(null);
   const [result, setResult] = useState<Preview | null>(null);
   const revision = useRef(0);
+
+  // Snapshot the request from the render that started the run. A rejection
+  // or edits while DuckDB is busy must leave the previous link intact.
+  const pageParams = new URLSearchParams(result?.params ?? draft.params);
+  gridViewParams(gridView, pageParams);
+  useUrlMirror(pageParams);
+  const pending = result?.params !== draft.params;
+
+  async function preview(engine: Engine, current: () => boolean) {
+    const query = statement(engine);
+    const next = await engine.runQuery(query, 500);
+    if (!current()) return;
+    setResult({
+      ...next, statement: query, params: draft.params,
+      source: sqlMode ? null : exploreSource(tag, table),
+    });
+    if (!sqlMode) setSql(query);
+  }
 
   // DuckDB workers require absolute proxy URLs. Keep asset last so sourceFor
   // can infer the file format from the extension.
@@ -104,14 +124,13 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
       const name = described.columns.indexOf("column_name");
       const type = described.columns.indexOf("column_type");
       setColumns(described.rows.map(row => ({ name: row[name] ?? "", type: row[type] ?? "" })));
-      const preview = await engine.runQuery(buildSql(from, filters, limit), 500);
-      if (current()) setResult({ ...preview, source: exploreSource(tag, table) });
+      await preview(engine, current);
     });
   }
 
   // Auto-preview once on mount. Shared and saved SQL always require Run.
   const startPreview = useEffectEvent(() => {
-    if (!sqlMode) void loadSchema();
+    if (picked.length && !sqlMode) void loadSchema();
   });
   useEffect(() => {
     // Defer until after the mount commits. A discarded Strict Mode mount
@@ -126,12 +145,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
   }, []);
 
   function run() {
-    return withEngine("Querying…", async (engine, current) => {
-      const query = statement(engine);
-      if (!sqlMode) setSql(query);
-      const next = await engine.runQuery(query, 500);
-      if (current()) setResult({ ...next, source: sqlMode ? null : exploreSource(tag, table) });
-    });
+    return withEngine("Querying…", preview);
   }
 
   function saveBookmark() {
@@ -159,8 +173,9 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
   }
 
   function downloadCsv() {
+    if (!result) return;
     return withEngine("Exporting…", async (engine, current) => {
-      const { blob } = await engine.queryToCsvBlob(statement(engine));
+      const { blob } = await engine.queryToCsvBlob(result.statement);
       if (!current()) return;
       const url = URL.createObjectURL(blob);
       try {
@@ -174,10 +189,11 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
     });
   }
 
+  if (!picked.length) return null;
   return (
     <>
       <h2 className="mb-2 font-barlow text-lg font-semibold">3 · Query &amp; export</h2>
-      {columns.length === 0 && !sqlMode ? (
+      {columns.length === 0 && !sqlMode && !result ? (
         <Button onClick={loadSchema} disabled={busy !== null}>
           {busy ?? "Load schema"}
         </Button>
@@ -195,7 +211,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
                 value={limit}
                 min={1}
                 max={1_000_000}
-                onChange={(e) => setLimit(Number(e.target.value) || 100)}
+                onChange={(e) => setLimit(Math.min(1_000_000, Math.max(1, Math.trunc(Number(e.target.value) || 100))))}
                 className="w-24 rounded-md border border-input bg-card px-2 py-1"
                 disabled={sqlMode}
               />
@@ -207,6 +223,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
               value={sql}
               onChange={(e) => setSql(e.target.value)}
               rows={6}
+              maxLength={10_000}
               spellCheck={false}
               className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs"
             />
@@ -245,6 +262,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
                       setFilters(filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
                     }
                     placeholder="value"
+                    maxLength={200}
                     className="w-44 rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
                   />
                   <Button
@@ -267,22 +285,27 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
             </div>
           )}
 
+          {result && pending ? (
+            <p role="status" className="font-inter text-sm text-muted-foreground">
+              Unapplied edits. The link and CSV still use the last successful query. Run to update them.
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={run} disabled={busy !== null}>
+            <Button onClick={!sqlMode && !columns.length ? loadSchema : run} disabled={busy !== null}>
               <Play className="mr-1 h-4 w-4" /> {busy ?? "Run"}
             </Button>
-            <Button variant="outline" onClick={downloadCsv} disabled={busy !== null}>
+            <Button variant="outline" onClick={downloadCsv} disabled={!result || busy !== null}>
               <Download className="mr-1 h-4 w-4" /> Download CSV
             </Button>
             <Button variant="ghost" onClick={saveBookmark} disabled={busy !== null}>
-              <Bookmark className="mr-1 h-4 w-4" /> Save query
+              <Bookmark className="mr-1 h-4 w-4" /> {pending ? "Save draft" : "Save query"}
             </Button>
           </div>
         </div>
       )}
 
       {queryError ? (
-        <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 font-mono text-xs text-destructive">
+        <div role="alert" className="mt-4 break-all rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 font-mono text-xs text-destructive">
           {queryError}
         </div>
       ) : null}

@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+
+export async function checkQueryResults(page, query) {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const duplicate = query + "&through_week=6";
+  for (const suffix of ["", "&format=csv", "&table=team_summaries_weekly"]) {
+    const response = await page.request.get("/api/platform/query/run?" + duplicate + suffix);
+    assert.equal(response.status(), 400);
+  }
+  const requests = [];
+  const track = req => {
+    if (req.url().includes("/api/platform/query/run?")) requests.push(req.url());
+  };
+  page.on("request", track);
+  await page.goto("/platform/query?" + duplicate);
+  await page.getByText(/Duplicate or reserved filter keys: through_week/).waitFor();
+  assert.equal(await page.locator('input[aria-invalid=true]').count(), 2);
+  for (const name of ["Run", "CSV", "curl"]) assert.ok(await button(name).isDisabled());
+  assert.equal(await page.locator("pre").filter({ hasText: "curl -H" }).count(), 0);
+  await button("Remove filter").last().click();
+  await page.waitForURL(url => url.searchParams.getAll("through_week").length === 1);
+  page.off("request", track);
+  assert.deepEqual(requests, []);
+  await button("Run").click();
+  await page.getByText("API returned 12 rows", { exact: true }).waitFor();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+  await button("curl").click();
+  const curl = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(curl, /through_week=5/);
+  assert.doesNotMatch(curl, /through_week=6/);
+
+  await page.goto("/platform/query?schema=cfb&table=team_summaries_weekly&season=2025&select=team_id&limit=2132");
+  await page.getByText("API returned 2,132 rows", { exact: true }).waitFor();
+  const toggle = button("SQL on result");
+  await toggle.click();
+  const editor = page.getByLabel("SQL on API rows");
+  for (const [limit, expected] of [
+    [0, "SQL returned 0 rows"],
+    [1, "SQL returned 1 row"],
+    [2000, "SQL returned 2,000 rows"],
+    [2100, "SQL returned 2,100 rows · showing the first 2,000"],
+  ]) {
+    await editor.fill("SELECT team_id FROM result LIMIT " + limit);
+    await button("Run SQL").click();
+    await page.getByText(expected, { exact: true }).waitFor();
+    await page.getByText(/API returned 2,132 rows · cfb/).waitFor();
+  }
+  await page.setViewportSize({ width: 320, height: 720 });
+  try {
+    await toggle.click();
+    assert.ok(await editor.isHidden());
+    const raw = button("back to raw rows");
+    for (const control of [toggle, raw]) {
+      const box = await control.boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= 320, JSON.stringify(box));
+    }
+    await toggle.click();
+    assert.match(await editor.inputValue(), /LIMIT 2100/);
+    await toggle.click();
+    await raw.click();
+    await page.getByText("API returned 2,132 rows", { exact: true }).waitFor();
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+}

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import useSWR, { mutate as swrMutate } from "swr";
-import { X } from "lucide-react";
+import useSWR from "swr";
+import ExploreBookmarks from "@components/platform/ExploreBookmarks";
 import { timeAgo } from "@components/platform/widgets";
 import type { BookmarkDoc } from "@lib/platform/schemas";
 import { EMPTY_GRID, exploreLinkMoved, type ExploreView, type GridView } from "@lib/platform/viewState";
@@ -40,20 +40,6 @@ export default function ExploreClient({ datasets, error, initial, initialGrid }:
       : null,
     releaseAssetsFetcher
   );
-
-  const { data: bookmarks } = useSWR(
-    "/api/platform/bookmarks",
-    async (url: string) => {
-      const res = await fetch(url);
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Request failed");
-      return data.message as BookmarkDoc[];
-    }
-  );
-  async function removeBookmark(id: string) {
-    await fetch(`/api/platform/bookmarks?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await swrMutate("/api/platform/bookmarks");
-  }
 
   const grouped = useMemo(() => {
     const bySport = new Map<string, DatasetOption[]>();
@@ -103,28 +89,7 @@ export default function ExploreClient({ datasets, error, initial, initialGrid }:
         </div>
       ) : null}
 
-      {bookmarks && bookmarks.length > 0 ? (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          <span className="font-inter text-sm text-muted-foreground">Saved:</span>
-          {bookmarks.map((b) => (
-            <span
-              key={b._id}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-            >
-              <button onClick={() => select(b.tag, "", "", b)} title={`${b.tag} · ${b.assets.length} file(s)`}>
-                {b.name}
-              </button>
-              <button
-                onClick={() => removeBookmark(b._id)}
-                aria-label={`Delete saved query ${b.name}`}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <ExploreBookmarks onSelect={b => select(b.tag, "", "", b)} />
 
       {/* Step 1 — dataset */}
       <h2 className="mb-2 font-barlow text-lg font-semibold">1 · Dataset</h2>

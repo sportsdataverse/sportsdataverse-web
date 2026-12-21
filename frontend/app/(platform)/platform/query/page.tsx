@@ -3,6 +3,7 @@ import { ogMetadata } from "@lib/ogSummary";
 import { requireOrgMember } from "@lib/platform/auth";
 import { dataApi } from "@lib/platform/orch";
 import { parseGridView, parseQueryView, toSearchParams } from "@lib/platform/viewState";
+import { duplicateKeys, QUERY_RESERVED } from "@lib/platform/queryKeys";
 import QueryBuilder from "@components/platform/QueryBuilder";
 import AskBox from "@components/platform/AskBox";
 
@@ -20,9 +21,15 @@ export default async function QueryPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!(await requireOrgMember())) return null;
+  const sp = toSearchParams(await searchParams);
+  // Scalar controls cannot represent two values. Leave duplicate filters
+  // editable in the builder, where both offending rows can be highlighted.
+  const repeated = [...duplicateKeys(sp.keys())].filter(key => QUERY_RESERVED.has(key));
+  if (repeated.length) {
+    return <p role="alert">Remove duplicate parameters from the query link: {repeated.join(", ")}.</p>;
+  }
   const res = await dataApi("/v1/schemas");
   const schemas: string[] = res.ok ? (await res.json()).schemas : [];
-  const sp = toSearchParams(await searchParams);
 
   return (
     <div className="flex flex-col gap-6">
