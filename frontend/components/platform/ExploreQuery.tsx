@@ -76,7 +76,11 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
   const pageParams = new URLSearchParams(result?.params ?? draft.params);
   gridViewParams(gridView, pageParams);
   useUrlMirror(pageParams);
-  const pending = result?.params !== draft.params;
+  // An empty SQL editor serializes like a filter-free view but cannot
+  // represent the applied filter query or a valid bookmark.
+  const blankSql = sqlMode && !sql.trim();
+  const pending = blankSql || result?.params !== draft.params;
+  const needsSchema = !sqlMode && !columns.length;
 
   async function preview(engine: Engine, current: () => boolean) {
     const query = statement(engine);
@@ -193,116 +197,110 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
   return (
     <>
       <h2 className="mb-2 font-barlow text-lg font-semibold">3 · Query &amp; export</h2>
-      {columns.length === 0 && !sqlMode && !result ? (
-        <Button onClick={loadSchema} disabled={busy !== null}>
-          {busy ?? "Load schema"}
-        </Button>
-      ) : (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 font-inter text-sm">
-              <input type="checkbox" checked={sqlMode} disabled={busy !== null} onChange={(e) => setSqlMode(e.target.checked)} />
-              SQL mode
-            </label>
-            <label className="flex items-center gap-2 font-inter text-sm">
-              Limit
-              <input
-                type="number"
-                value={limit}
-                min={1}
-                max={1_000_000}
-                onChange={(e) => setLimit(Math.min(1_000_000, Math.max(1, Math.trunc(Number(e.target.value) || 100))))}
-                className="w-24 rounded-md border border-input bg-card px-2 py-1"
-                disabled={sqlMode}
-              />
-            </label>
-          </div>
-
-          {sqlMode ? (
-            <textarea
-              value={sql}
-              onChange={(e) => setSql(e.target.value)}
-              rows={6}
-              maxLength={10_000}
-              spellCheck={false}
-              className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs"
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 font-inter text-sm">
+            <input type="checkbox" checked={sqlMode} disabled={busy !== null} onChange={(e) => setSqlMode(e.target.checked)} />
+            SQL mode
+          </label>
+          <label className="flex items-center gap-2 font-inter text-sm">
+            Limit
+            <input
+              type="number"
+              value={limit}
+              min={1}
+              max={1_000_000}
+              onChange={(e) => setLimit(Math.min(1_000_000, Math.max(1, Math.trunc(Number(e.target.value) || 100))))}
+              className="w-24 rounded-md border border-input bg-card px-2 py-1"
+              disabled={sqlMode}
             />
-          ) : (
-            <div className="space-y-2">
-              {filters.map((f, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={f.column}
-                    onChange={(e) =>
-                      setFilters(filters.map((x, j) => (j === i ? { ...x, column: e.target.value } : x)))
-                    }
-                    className="max-w-full rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
-                  >
-                    <option value="">column…</option>
-                    {columns.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name} ({c.type})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={f.op}
-                    onChange={(e) =>
-                      setFilters(filters.map((x, j) => (j === i ? { ...x, op: e.target.value } : x)))
-                    }
-                    className="rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
-                  >
-                    {OPS.map((op) => (
-                      <option key={op}>{op}</option>
-                    ))}
-                  </select>
-                  <input
-                    value={f.value}
-                    onChange={(e) =>
-                      setFilters(filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
-                    }
-                    placeholder="value"
-                    maxLength={200}
-                    className="w-44 rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remove filter"
-                    onClick={() => setFilters(filters.filter((_, j) => j !== i))}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setFilters([...filters, { column: "", op: "=", value: "" }])}
-              >
-                <Plus className="mr-1 h-3 w-3" /> Add filter
-              </Button>
-            </div>
-          )}
+          </label>
+        </div>
 
-          {result && pending ? (
-            <p role="status" className="font-inter text-sm text-muted-foreground">
-              Unapplied edits. The link and CSV still use the last successful query. Run to update them.
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={!sqlMode && !columns.length ? loadSchema : run} disabled={busy !== null}>
-              <Play className="mr-1 h-4 w-4" /> {busy ?? "Run"}
-            </Button>
-            <Button variant="outline" onClick={downloadCsv} disabled={!result || busy !== null}>
-              <Download className="mr-1 h-4 w-4" /> Download CSV
-            </Button>
-            <Button variant="ghost" onClick={saveBookmark} disabled={busy !== null}>
-              <Bookmark className="mr-1 h-4 w-4" /> {pending ? "Save draft" : "Save query"}
+        {sqlMode ? (
+          <textarea
+            value={sql}
+            onChange={(e) => setSql(e.target.value)}
+            rows={6}
+            maxLength={10_000}
+            spellCheck={false}
+            className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs"
+          />
+        ) : !needsSchema ? (
+          <div className="space-y-2">
+            {filters.map((f, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <select
+                  value={f.column}
+                  onChange={(e) =>
+                    setFilters(filters.map((x, j) => (j === i ? { ...x, column: e.target.value } : x)))
+                  }
+                  className="max-w-full rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
+                >
+                  <option value="">column…</option>
+                  {columns.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.type})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={f.op}
+                  onChange={(e) =>
+                    setFilters(filters.map((x, j) => (j === i ? { ...x, op: e.target.value } : x)))
+                  }
+                  className="rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
+                >
+                  {OPS.map((op) => (
+                    <option key={op}>{op}</option>
+                  ))}
+                </select>
+                <input
+                  value={f.value}
+                  onChange={(e) =>
+                    setFilters(filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
+                  }
+                  placeholder="value"
+                  maxLength={200}
+                  className="w-44 rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove filter"
+                  onClick={() => setFilters(filters.filter((_, j) => j !== i))}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setFilters([...filters, { column: "", op: "=", value: "" }])}
+            >
+              <Plus className="mr-1 h-3 w-3" /> Add filter
             </Button>
           </div>
+        ) : null}
+
+        {result && pending ? (
+          <p role="status" className="font-inter text-sm text-muted-foreground">
+            Unapplied edits. The link and CSV still use the last successful query. Run to update them.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={needsSchema ? loadSchema : run} disabled={blankSql || busy !== null}>
+            <Play className="mr-1 h-4 w-4" /> {busy ?? (needsSchema ? "Load schema" : "Run")}
+          </Button>
+          <Button variant="outline" onClick={downloadCsv} disabled={!result || busy !== null}>
+            <Download className="mr-1 h-4 w-4" /> Download CSV
+          </Button>
+          <Button variant="ghost" onClick={saveBookmark} disabled={needsSchema || blankSql || busy !== null}>
+            <Bookmark className="mr-1 h-4 w-4" /> {pending ? "Save draft" : "Save query"}
+          </Button>
         </div>
-      )}
+      </div>
 
       {queryError ? (
         <div role="alert" className="mt-4 break-all rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 font-mono text-xs text-destructive">

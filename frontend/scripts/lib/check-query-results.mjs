@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 export async function checkQueryResults(page, query) {
   const button = name => page.getByRole("button", { name, exact: true });
   const duplicate = query + "&through_week=6";
-  for (const suffix of ["", "&format=csv", "&table=team_summaries_weekly"]) {
-    const response = await page.request.get("/api/platform/query/run?" + duplicate + suffix);
+  const repeatedTable = query + "&table=team_summaries_weekly";
+  for (const params of [duplicate, duplicate + "&format=csv", repeatedTable]) {
+    const response = await page.request.get("/api/platform/query/run?" + params);
     assert.equal(response.status(), 400);
   }
   const requests = [];
@@ -12,6 +13,8 @@ export async function checkQueryResults(page, query) {
     if (req.url().includes("/api/platform/query/run?")) requests.push(req.url());
   };
   page.on("request", track);
+  await page.goto("/platform/query?" + repeatedTable);
+  await page.getByText(/Remove duplicate parameters.*table/).waitFor();
   await page.goto("/platform/query?" + duplicate);
   await page.getByText(/Duplicate or reserved filter keys: through_week/).waitFor();
   assert.equal(await page.locator('input[aria-invalid=true]').count(), 2);
@@ -45,6 +48,11 @@ export async function checkQueryResults(page, query) {
     await page.getByText(expected, { exact: true }).waitFor();
     await page.getByText(/API returned 2,132 rows · cfb/).waitFor();
   }
+  // A failed replacement must leave the visible transformation intact.
+  await page.route("**/api/platform/query/run?*", route => route.fulfill({ status: 500, json: {} }), { times: 1 });
+  await button("Run").click();
+  await page.getByText("Query failed", { exact: true }).first().waitFor();
+  await page.getByText(/SQL returned 2,100 rows/).waitFor();
   await page.setViewportSize({ width: 320, height: 720 });
   try {
     await toggle.click();

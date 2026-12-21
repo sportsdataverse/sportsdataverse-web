@@ -114,6 +114,9 @@ async function checkAppliedPreview(page, run) {
   await page.getByRole("checkbox", { name: "SQL mode" }).check();
   const editor = page.locator("textarea:visible");
   const sql = (await editor.inputValue()).replace(/LIMIT 1$/, "LIMIT 2");
+  await editor.fill("");
+  assert.ok(await draft.isDisabled());
+  assert.ok(await run.isDisabled());
   await editor.fill(sql);
   assert.equal(await csv(), original.split("\n").slice(0, 2).join("\n") + "\n");
   await run.click();
