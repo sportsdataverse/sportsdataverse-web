@@ -67,7 +67,7 @@ confirms that guests and non-members cannot issue that query.
 ## Investigating slow database reads
 
 The [production catalog workflow](../.github/workflows/catalog-health.yml)
-is scheduled to check the public package API and rendered directory twice an hour. It fails
+is scheduled to check the public package API and rendered directory every 15 minutes. It fails
 after three unsuccessful attempts ten seconds apart, including a missing
 flagship, a fallback document, a missing `Server-Timing` catalog duration or
 a public read taking at least 1000 ms. The job summary separates server read
@@ -76,12 +76,14 @@ logs before attributing a failed probe to MongoDB. The workflow also checks
 the GitHub provider and guest denial independently. It needs no secrets.
 
 Run `node scripts/check-production.mjs` **outside Actions** for an independent
-hourly check. It runs the schedule, catalog and guest probes even if another
+check every 30 minutes. It runs the schedule, catalog and guest probes even if another
 probe fails. A nonzero exit lists the failed checks. A schedule-only failure
 means the live site passed while monitoring coverage needs investigation.
 
 Use `node scripts/check-catalog-schedule.mjs` to diagnose missed runs. It uses public GitHub history and exits nonzero unless both most recent
 completed scheduled runs succeeded and were created within 90 minutes.
+The four staggered triggers give six opportunities per window. Only
+scheduled events on the default branch verify the new cadence after merge.
 A manual dispatch or rerun of an older job cannot establish fresh coverage.
 On failure, check the workflow history and run both live probes independently.
 The checker reports stale coverage separately from unsuccessful runs.
