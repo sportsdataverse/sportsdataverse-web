@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { Bookmark, Download, Play, Plus, X } from "lucide-react";
 import ResultsGrid from "@components/platform/ResultsGrid";
 import { Button } from "@components/ui/button";
-import type { QueryResult } from "@lib/platform/duckdb";
 import { buildSql, type Filter } from "@lib/platform/exploreSql";
 import { exploreSource } from "@lib/platform/gridQualifier";
 import {
@@ -25,9 +24,8 @@ type Props = {
 };
 
 type Engine = typeof import("@lib/platform/duckdb");
-type Preview = QueryResult & {
+type Preview = Awaited<ReturnType<Engine["runExportableQuery"]>> & {
   source: ReturnType<typeof exploreSource>;
-  statement: string;
   params: string;
 };
 
@@ -84,10 +82,10 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
 
   async function preview(engine: Engine, current: () => boolean) {
     const query = statement(engine);
-    const next = await engine.runQuery(query, 500);
+    const next = await engine.runExportableQuery(query);
     if (!current()) return;
     setResult({
-      ...next, statement: query, params: draft.params,
+      ...next, params: draft.params,
       source: sqlMode ? null : exploreSource(tag, table),
     });
     if (!sqlMode) setSql(query);
@@ -178,10 +176,8 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
 
   function downloadCsv() {
     if (!result) return;
-    return withEngine("Exporting…", async (engine, current) => {
-      const { blob } = await engine.queryToCsvBlob(result.statement);
-      if (!current()) return;
-      const url = URL.createObjectURL(blob);
+    try {
+      const url = URL.createObjectURL(result.toCsv());
       try {
         const a = document.createElement("a");
         a.href = url;
@@ -190,7 +186,11 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
       } finally {
         URL.revokeObjectURL(url);
       }
-    });
+    } catch (error) {
+      toast.error("CSV export failed", {
+        description: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   if (!picked.length) return null;

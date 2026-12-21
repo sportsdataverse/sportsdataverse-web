@@ -23,7 +23,9 @@ export async function checkExplore(page) {
       constructor(...args) {
         super(...args);
         this.addEventListener("message", event => {
-          if (!window.holdQuery || event.data?.type !== "QUERY_RESULT") return;
+          if (event.data?.type !== "QUERY_RESULT") return;
+          window.queryResults = (window.queryResults ?? 0) + 1;
+          if (!window.holdQuery) return;
           window.holdQuery = false;
           event.stopImmediatePropagation();
           window.releaseQuery = () => {
@@ -95,7 +97,9 @@ async function checkAppliedPreview(page, run) {
   const draft = page.getByRole("button", { name: "Save draft" });
   const rows = page.locator("tbody tr[data-row]");
   async function csv() {
+    const before = await page.evaluate(() => window.queryResults);
     const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+    assert.equal(await page.evaluate(() => window.queryResults), before, "CSV replayed a statement");
     return readFile(await file.path(), "utf8");
   }
   const original = files.get(`${tag}_2025.csv`);
