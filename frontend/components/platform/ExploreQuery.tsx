@@ -219,6 +219,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
 
         {sqlMode ? (
           <textarea
+            aria-label="Explore SQL"
             value={sql}
             onChange={(e) => setSql(e.target.value)}
             rows={6}

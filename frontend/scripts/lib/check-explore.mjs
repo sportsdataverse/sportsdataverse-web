@@ -106,13 +106,17 @@ async function checkAppliedPreview(page, run) {
   assert.equal(new URL(page.url()).searchParams.get("limit"), "2");
   assert.equal(await csv(), original);
   page.once("dialog", dialog => dialog.accept("Draft 2025"));
-  await draft.click();
+  const [save] = await Promise.all([
+    page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/api/platform/bookmarks")),
+    draft.click(),
+  ]);
+  assert.match(save.postDataJSON().sql, /LIMIT 1$/);
   await page.getByRole("button", { name: "Draft 2025", exact: true }).waitFor();
   await run.click();
   await page.waitForURL(url => url.searchParams.get("limit") === "1");
   assert.equal(await rows.count(), 1);
   await page.getByRole("checkbox", { name: "SQL mode" }).check();
-  const editor = page.locator("textarea:visible");
+  const editor = page.getByLabel("Explore SQL");
   const sql = (await editor.inputValue()).replace(/LIMIT 1$/, "LIMIT 2");
   await editor.fill("");
   assert.ok(await draft.isDisabled());
@@ -127,7 +131,16 @@ async function checkAppliedPreview(page, run) {
   assert.equal(new URL(page.url()).searchParams.get("sql"), sql);
   assert.equal(await rows.count(), 2);
   assert.equal(await csv(), original);
-  await editor.fill(sql);
+  // Exercise a real filter separately from SQL and limit edits.
+  await page.getByRole("checkbox", { name: "SQL mode" }).uncheck();
+  await limit.fill("2");
+  await page.locator("select").filter({ has: page.locator('option[value="pos_team"]') }).selectOption("pos_team");
+  await page.getByPlaceholder("value", { exact: true }).fill("Arizona");
+  assert.equal(await csv(), original);
+  await run.click();
+  await page.waitForURL(url => url.searchParams.get("w.pos_team") === "Arizona" && !url.searchParams.has("sql"));
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().innerText(), /Arizona/);
 }
 
 async function checkDeletes(page, saved) {

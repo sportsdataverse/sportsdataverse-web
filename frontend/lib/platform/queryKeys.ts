@@ -1,7 +1,7 @@
 // The Data API and proxy use one value per key. Compare the wire keys so
 // different operators on a single column (e.g. a range) remain valid.
 export const QUERY_RESERVED = new Set(["schema", "table", "select", "order", "limit"]);
-const reservedFilters = new Set([...QUERY_RESERVED, "format", "offset"]);
+const reservedFilters = new Set([...QUERY_RESERVED, "format", "offset", "cursor"]);
 
 export function duplicateKeys(keys: Iterable<string>) {
   const seen = new Set<string>();

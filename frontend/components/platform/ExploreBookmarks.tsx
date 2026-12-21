@@ -6,17 +6,26 @@ import type { BookmarkDoc } from "@lib/platform/schemas";
 
 const endpoint = "/api/platform/bookmarks";
 
-async function requestBookmarks(url: string, method: "GET" | "DELETE") {
+async function requestBookmarks(url: string, method: "GET" | "DELETE"): Promise<unknown> {
   const response = await fetch(url, { method });
   if (response.status === 401) throw new Error("Sign in again to access saved queries.");
-  const data = await response.json();
-  if (!response.ok || !data.success) throw new Error("Please try again.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success !== true) throw new Error("Please try again.");
   return data.message;
+}
+
+function isBookmark(item: unknown): item is BookmarkDoc {
+  if (!item || typeof item !== "object") return false;
+  const row = item as Partial<BookmarkDoc>;
+  return [row._id, row.name, row.tag, row.sql, row.owner, row.created_at].every(value => typeof value === "string") &&
+    Array.isArray(row.assets) && row.assets.every(asset => typeof asset === "string");
 }
 
 async function listBookmarks(url: string): Promise<BookmarkDoc[]> {
   const items = await requestBookmarks(url, "GET");
-  if (!Array.isArray(items)) throw new Error("Unexpected saved queries response.");
+  if (!Array.isArray(items) || !items.every(isBookmark)) {
+    throw new Error("Unexpected saved queries response.");
+  }
   return items;
 }
 

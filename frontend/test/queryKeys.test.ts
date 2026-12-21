@@ -19,7 +19,7 @@ test("ranges and unfinished filter rows do not collide", () => {
 });
 
 test("control keys cannot overwrite filters during serialization or CSV export", () => {
-  for (const column of ["schema", "table", "order", "select", "limit", "format", "offset", "grid.q"]) {
+  for (const column of ["schema", "table", "order", "select", "limit", "format", "offset", "cursor", "grid.q"]) {
     assert.ok(invalidFilterKeys([{ column, op: "", value: "1" }]).has(column));
   }
 });
