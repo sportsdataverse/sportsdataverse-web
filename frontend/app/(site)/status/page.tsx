@@ -15,11 +15,18 @@ import {
   producerStartsOpen,
   relativeAge,
   latestFileAt,
+  redWorkflowBreakdown,
+  redWorkflowsFailingFirst,
   runLabel,
   stateCounts,
   stateLabel,
+  tagProblemCounts,
+  tagProblems,
   trackedTagCount,
+  validationTotals,
   type EcosystemSummary,
+  type ReleaseTag,
+  type TagState,
   type WorkflowRun,
 } from "@lib/ecosystemStatus";
 import OpenTargetGroup from "./OpenTargetGroup";
@@ -39,6 +46,7 @@ const GH = "https://github.com";
 
 const SECTIONS = [
   { id: "release-freshness", label: "Release freshness" },
+  { id: "validation", label: "Data checks" },
   { id: "producers", label: "Producers" },
   { id: "red-workflows", label: "Red workflows" },
   { id: "packages", label: "Packages" },
@@ -56,6 +64,31 @@ function runTone(run: Pick<WorkflowRun, "conclusion" | "created_at">): Tone {
       : label === "in progress"
         ? "running"
         : "cancelled";
+}
+
+/** An unwatched or snapshot tag is not expected to update, so it gets words, not a state colour. */
+const TAG_TONE: Partial<Record<TagState, Tone>> = {
+  fresh: "success",
+  idle: "scheduled",
+  stale: "running",
+  empty: "failed",
+};
+
+function TagStateCell({ row }: { row: ReleaseTag }) {
+  if (!row.state) return <span className="text-muted-foreground">—</span>;
+  const tone = TAG_TONE[row.state];
+  if (!tone) {
+    return (
+      <span className="font-mono text-xs text-muted-foreground">
+        {row.state === "unwatched" ? "not watched" : row.state}
+      </span>
+    );
+  }
+  return (
+    <span title={row.state === "stale" && row.stale_after_days ? `No new asset for more than ${row.stale_after_days} days` : undefined}>
+      <Chip tone={tone}>{row.state}</Chip>
+    </span>
+  );
 }
 
 const link = "text-accent underline-offset-4 hover:underline";
@@ -104,8 +137,15 @@ function When({ value, now, compact = false }: { value: string | null; now: numb
 
 // ---- sections ----
 
+/** Per-tag states came to the snapshot after the page did; without them there is nothing to count. */
+const hasTagStates = (summary: EcosystemSummary) =>
+  summary.release_tags.some((t) => t.state !== null && t.state !== "empty");
+
 function Tiles({ summary }: { summary: EcosystemSummary }) {
   const counts = stateCounts(summary.producers);
+  const tags = tagProblemCounts(summary.release_tags);
+  const problemTone = (n: number, tone: Tone): Tone => (n ? tone : "success");
+  const validation = summary.validation_errors ? validationTotals(summary.validation_errors) : null;
   const tiles: { label: string; value: number; tone?: Tone }[] = [
     { label: "Fresh producers", value: counts.fresh, tone: "success" },
     { label: "Idle (off-season)", value: counts.idle, tone: "scheduled" },
@@ -113,10 +153,26 @@ function Tiles({ summary }: { summary: EcosystemSummary }) {
     { label: "Failing producers", value: counts.failing, tone: "failed" },
     ...(counts.unknown ? [{ label: "Unknown state", value: counts.unknown, tone: "cancelled" as Tone }] : []),
     { label: "Red workflows", value: summary.red_workflows.length, tone: summary.red_workflows.length ? "failed" : "success" },
+    ...(validation
+      ? [
+          {
+            label: validation.unreadable ? `Failed data checks (${validation.unreadable} unread)` : "Failed data checks",
+            value: validation.errors,
+            tone: problemTone(validation.errors + validation.unreadable, "failed"),
+          },
+        ]
+      : []),
     { label: "Release tags tracked", value: trackedTagCount(summary) },
+    ...(hasTagStates(summary)
+      ? [
+          { label: "Stale tags", value: tags.stale, tone: problemTone(tags.stale, "running") },
+          { label: "Behind the season", value: tags.behind, tone: problemTone(tags.behind, "running") },
+        ]
+      : []),
+    { label: "Empty tags", value: tags.empty, tone: problemTone(tags.empty, "failed") },
   ];
   return (
-    <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+    <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {tiles.map((t) => (
         <div key={t.label} className="rounded-md border border-border/60 bg-card px-4 py-3 shadow-sm">
           <p className="font-display text-4xl font-bold tracking-tight">{t.value.toLocaleString("en-US")}</p>
@@ -134,7 +190,6 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
   const rows = summary.release_tags;
   const labels = new Map(summary.producers.map((p) => [p.repo, p.label]));
   const labelOf = (repo: string) => labels.get(repo) ?? producerAnchor(repo);
-  const stateOf = new Map(summary.producers.map((p) => [p.repo, p.state]));
   const producers = [...new Set(rows.map((r) => r.producer).filter((p): p is string => p !== null))]
     .map((repo) => ({ value: repo, label: labelOf(repo) }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -154,14 +209,20 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
         <p className="py-8 text-sm text-muted-foreground">This snapshot lists no release tags yet.</p>
       ) : (
         <>
-          <ReleaseTagFilter tableId="release-tags" producers={producers} hasUnmapped={unmapped > 0} total={rows.length} />
+          <ReleaseTagFilter
+            tableId="release-tags"
+            producers={producers}
+            hasUnmapped={unmapped > 0}
+            problems={hasTagStates(summary) ? tagProblemCounts(rows) : null}
+            total={rows.length}
+          />
           <div
             tabIndex={0}
             role="region"
             aria-label="Release freshness table, scrollable"
             className={`mt-3 max-h-[32rem] overflow-auto ${scrollRegion}`}
           >
-            {/* Below md every row is a stacked block (tag; producer and its state, through; newest asset):
+            {/* Below md every row is a stacked block (tag, state; producer, through; newest asset):
                 the same <tr>s the filter hides, so the 370 rows ship once. The explicit roles keep the
                 table semantics a screen reader would lose once the rows are display: grid. */}
             <table
@@ -173,7 +234,7 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
             >
               <thead role="rowgroup" className="hidden md:table-header-group">
                 <tr role="row" className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
-                  {["Tag", "Producer", "Assets", "Newest asset", "Through"].map((h) => (
+                  {["Tag", "Producer", "State", "Assets", "Newest asset", "Through"].map((h) => (
                     <th
                       key={h}
                       role="columnheader"
@@ -187,7 +248,6 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
               </thead>
               <tbody role="rowgroup" className="block md:table-row-group">
                 {rows.map((r) => {
-                  const state = r.producer ? stateOf.get(r.producer) : undefined;
                   return (
                     <tr
                       key={r.tag}
@@ -195,9 +255,10 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
                       data-tag={r.tag}
                       data-producer={r.producer ?? ""}
                       data-label={r.producer ? labelOf(r.producer) : ""}
-                      className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 hover:bg-muted/40 md:table-row md:p-0"
+                      data-problems={tagProblems(r).join(" ") || undefined}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-b border-border/60 px-3 py-2 hover:bg-muted/40 md:table-row md:p-0"
                     >
-                      <td role="cell" className="col-span-2 row-start-1 font-mono [overflow-wrap:anywhere] md:px-3 md:py-1.5">
+                      <td role="cell" className="col-start-1 row-start-1 font-mono [overflow-wrap:anywhere] md:px-3 md:py-1.5">
                         <a
                           href={`${RELEASES_URL}/tag/${encodeURIComponent(r.tag)}`}
                           target="_blank"
@@ -215,11 +276,9 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
                         ) : (
                           <span className="text-muted-foreground">unmapped</span>
                         )}
-                        {state ? (
-                          <span className="ml-2 md:hidden">
-                            <Chip tone={STATE_TONE[state]}>{stateLabel(state)}</Chip>
-                          </span>
-                        ) : null}
+                      </td>
+                      <td role="cell" className="col-start-2 row-start-1 text-right md:px-3 md:py-1.5 md:text-left">
+                        <TagStateCell row={r} />
                       </td>
                       <td role="cell" className="hidden px-3 py-1.5 text-right font-mono tabular-nums md:table-cell">
                         {r.assets.toLocaleString("en-US")}
@@ -235,6 +294,11 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
                       <td role="cell" className="col-start-2 row-start-2 text-right font-mono text-xs md:px-3 md:py-1.5 md:text-left">
                         <span className="text-muted-foreground md:hidden">through </span>
                         {r.max_season ?? <span className="text-muted-foreground">—</span>}
+                        {r.current_season === false ? (
+                          <span className="ml-1.5 font-semibold text-status-running-ink dark:text-status-running">
+                            behind
+                          </span>
+                        ) : null}
                       </td>
                     </tr>
                   );
@@ -243,6 +307,51 @@ function ReleaseFreshness({ summary, now }: { summary: EcosystemSummary; now: nu
             </table>
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+function DataChecks({ summary, now }: { summary: EcosystemSummary; now: number }) {
+  const rows = summary.validation_errors;
+  if (!rows) return null;
+  const { errors, unreadable } = validationTotals(rows);
+  const note = [errors ? `${errors} open` : "", unreadable ? `${unreadable} not readable` : ""].filter(Boolean).join(" · ");
+  return (
+    <section id="validation" className="mt-14 scroll-mt-24">
+      <SectionHead title="Failed data checks" note={note || undefined} />
+      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+        Published files are checked for rows that break a rule, such as a completed pass with no receiver. Each rule
+        a file breaks counts once. A file can be fresh and still fail a check.
+      </p>
+      {rows.length === 0 ? (
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+          <Chip tone="success">none</Chip>
+          No failed checks.
+        </p>
+      ) : (
+        <ul className={`mt-4 divide-y divide-border/60 text-sm ${scrollRegion}`}>
+          {rows.map((r) => (
+            <li
+              key={`${r.repo}#${r.issue}/${r.dataset}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+            >
+              <span className="font-mono [overflow-wrap:anywhere]">{r.dataset}</span>
+              <Chip tone={r.errors === null ? "cancelled" : "failed"}>
+                {r.errors === null ? "unknown" : `${r.errors} failed`}
+              </Chip>
+              {r.producer ? (
+                <a href={`#${producerAnchor(r.producer)}`} className={tapLink}>
+                  {producerAnchor(r.producer)}
+                </a>
+              ) : null}
+              <span className="font-mono text-xs text-muted-foreground">
+                reported <When value={r.updated_at} now={now} />
+              </span>
+              {r.url ? <External href={r.url}>Report</External> : null}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -346,13 +455,13 @@ function Producers({ summary, now }: { summary: EcosystemSummary; now: number })
 }
 
 function RedWorkflows({ summary, now }: { summary: EcosystemSummary; now: number }) {
-  const rows = summary.red_workflows;
+  const rows = redWorkflowsFailingFirst(summary.red_workflows);
   return (
     <section id="red-workflows" className="mt-14 scroll-mt-24">
       <SectionHead
         id="red-workflows-heading"
         title="Red workflows"
-        note={rows.length ? `${rows.length} latest runs not passing` : undefined}
+        note={rows.length ? `latest runs not passing: ${redWorkflowBreakdown(rows)}` : undefined}
       />
       {rows.length === 0 ? (
         <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
@@ -517,6 +626,11 @@ function HowToRead() {
         once an hour, so a run that finished this morning may not show until tomorrow.
       </p>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+        A release tag has its own state, so a fresh producer can still have a stale tag. &ldquo;Empty&rdquo; is a
+        release with no files, &ldquo;behind&rdquo; means the same league&rsquo;s play-by-play has reached a later season than
+        the tag, and &ldquo;not watched&rdquo; tags update yearly or have no schedule to check against.
+      </p>
+      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
         A producer or package that needs attention (stale or failing) starts
         open; the rest are one line each until you open them.
       </p>
@@ -563,7 +677,7 @@ export default async function StatusPage() {
 
           <nav aria-label="On this page" className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="font-mono text-xs text-muted-foreground">On this page</span>
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => s.id !== "validation" || summary.validation_errors).map((s) => (
               <a key={s.id} href={`#${s.id}`} className={tapLink}>
                 {s.label}
               </a>
@@ -573,6 +687,7 @@ export default async function StatusPage() {
           <OpenTargetGroup />
           <Tiles summary={summary} />
           <ReleaseFreshness summary={summary} now={now} />
+          <DataChecks summary={summary} now={now} />
           <Producers summary={summary} now={now} />
           <RedWorkflows summary={summary} now={now} />
           <Packages summary={summary} />
