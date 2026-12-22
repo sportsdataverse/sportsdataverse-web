@@ -17,7 +17,7 @@ test('names the request that kept the page busy, its reply and its age, without 
   clock = 1000;
   page.emit('request', silent);
   page.emit('requestfinished', done);
-  page.emit('response', { request: () => stuck, status: () => 500 });
+  page.emit('response', { request: () => stuck, status: () => 500, headers: () => ({ server: 'Vercel', 'x-vercel-mitigated': 'deny', 'set-cookie': 'secret' }) });
   page.emit('console', { type: () => 'error', text: () => 'Failed https://x.test/z?token=secret', location: () => ({ url: 'https://x.test/z?token=secret' }) });
   page.emit('console', { type: () => 'log', text: () => 'fine', location: () => ({ url: '' }) });
   clock = 90_000;
@@ -26,6 +26,8 @@ test('names the request that kept the page busy, its reply and its age, without 
   assert.match(open, /POST https:\/\/x\.test\/api\/views\/post \(open 90\.0s, replied 500, body not finished\)/);
   assert.match(open, /GET https:\/\/y\.test\/feed \(open 89\.0s, no reply\)/);
   assert.ok(!open.includes('a.js'));
+  // who refused it: the app or Vercel, and no other header
+  assert.deepEqual(report.refused(), ['POST https://x.test/api/views/post 500 (server: Vercel, x-vercel-mitigated: deny)']);
   assert.match(out, /console errors: Failed https:\/\/x\.test\/z https:\/\/x\.test\/z/);
   assert.ok(!out.includes('secret') && !out.includes('fine'));
 });

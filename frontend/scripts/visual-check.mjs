@@ -53,6 +53,7 @@ try {
         } catch (e) {
           failures.push(`${where}: ${e.message}${openRequests()}`);
         }
+        for (const r of openRequests.refused()) console.log(`  note: ${where}: ${r}`);
         // an error page or the wrong theme must not be saved under this combination's name
         // (the PR comment would publish it as evidence); the comment shows it as missing
         if (failures.length > before) { await page.close(); continue; }

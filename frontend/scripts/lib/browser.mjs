@@ -58,12 +58,15 @@ export const appliedScheme = (page) =>
 // Why a page never went network-idle. `networkidle` gives up with only "Timeout exceeded", which
 // does not say what kept the page busy; this names it: the requests still open (with the reply
 // status, if one arrived), the last ones started (a page that keeps polling), and console errors.
+// `.refused()` lists every 4xx/5xx reply with the headers that say who sent it (the app, or
+// Vercel in front of it), for runs that passed too.
 // Diagnostics only: it changes no wait and no pass/fail rule. Query strings are left out of the log.
 export function watchRequests(page, now = Date.now) {
   const t0 = now();
   const open = new Map();
   const started = [];
   const errors = [];
+  const refused = [];
   const address = (url) => {
     try {
       const u = new URL(url);
@@ -73,19 +76,30 @@ export function watchRequests(page, now = Date.now) {
   const label = (r) => `${r.method()} ${address(r.url())}`;
   const sec = (ms) => `${(ms / 1000).toFixed(1)}s`;
   page.on('request', (r) => { open.set(r, { at: now(), status: null }); started.push(`${sec(now() - t0)} ${label(r)}`); });
-  page.on('response', (s) => { const o = open.get(s.request()); if (o) o.status = s.status(); });
+  page.on('response', (s) => {
+    const o = open.get(s.request());
+    if (o) o.status = s.status();
+    if (s.status() < 400) return;
+    const h = s.headers();
+    const from = ['server', 'x-vercel-mitigated', 'x-vercel-error', 'x-matched-path', 'content-type', 'content-length']
+      .filter((k) => h[k]).map((k) => `${k}: ${h[k]}`).join(', ');
+    refused.push(`${label(s.request())} ${s.status()} (${from || 'no telling headers'})`);
+  });
   for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => open.delete(r));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const text = m.text().replace(/(https?:\/\/[^\s?'"]+)\?[^\s'"]*/g, '$1').slice(0, 200);
     errors.push(`${text} ${address(m.location().url)}`.trim());
   });
-  return () => {
+  const report = () => {
     const stuck = [...open].map(([r, o]) => `${label(r)} (open ${sec(now() - o.at)}, ${o.status === null ? 'no reply' : `replied ${o.status}, body not finished`})`);
     return [
       `still open: ${stuck.length ? stuck.join('; ') : 'none'}`,
       `last started: ${started.slice(-5).join('; ') || 'none'}`,
+      `refused: ${refused.slice(-5).join('; ') || 'none'}`,
       `console errors: ${errors.slice(-5).join(' | ') || 'none'}`,
     ].map((l) => `\n    ${l}`).join('');
   };
+  report.refused = () => [...refused];
+  return report;
 }
