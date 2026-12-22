@@ -31,8 +31,12 @@ test('noindex pages stay out, and public pages and posts stay in', async () => {
 test('/api-docs is linked from the pages customers use, behind its flag', () => {
   for (const f of ['app/(site)/pricing/page.tsx', 'app/(site)/account/page.tsx']) {
     const src = readFileSync(f, 'utf8');
-    assert.match(src, /isFlagOn\("api_docs"\)/, f);
+    assert.match(src, /const docs = (await isFlagOn|flagOn)\("api_docs"/, f);
     assert.match(src, /\{docs \? \([\s\S]*?href="\/api-docs"/, f);
   }
+  // /account has the session and the plan already: it must not read them a second time for a link
+  const account = readFileSync('app/(site)/account/page.tsx', 'utf8');
+  assert.match(account, /flagOn\("api_docs", \{ isOrgMember: session\.isOrgMember, role: session\.role, plan: "usage" in got \? got\.usage\.tier : null \}\)/);
+  assert.doesNotMatch(account, /flagGate/);
   assert.match(readFileSync('components/site/SiteFooter.tsx', 'utf8'), /audience\("api_docs"\)\.everyone \? \[\{ href: "\/api-docs"/);
 });
