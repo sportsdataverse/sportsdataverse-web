@@ -19,7 +19,7 @@
 // few hundred KB) and VISUAL_CHECK_THUMBS=1 adds an above-the-fold `-thumb` per combination.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadChromium, launchOptions, newThemedContext, appliedScheme, DEVICES, SCHEMES, slug } from './lib/browser.mjs';
+import { loadChromium, launchOptions, newThemedContext, appliedScheme, watchRequests, DEVICES, SCHEMES, slug } from './lib/browser.mjs';
 
 const BASE = (process.env.BASE ?? 'http://localhost:3000').replace(/\/$/, '');
 const OUT = process.env.OUT ?? 'img/visual';
@@ -39,8 +39,9 @@ try {
   for (const device of DEVICES) {
     for (const scheme of SCHEMES) {
       const ctx = await newThemedContext(browser, device, scheme);
-      const page = await ctx.newPage();
       for (const route of routes) {
+        const page = await ctx.newPage(); // its own page, so the report below covers this route alone
+        const openRequests = watchRequests(page);
         const where = `${route} (${device.name}/${scheme})`;
         const before = failures.length;
         try {
@@ -50,11 +51,11 @@ try {
           const applied = await appliedScheme(page);
           if (applied !== scheme) failures.push(`${where}: page rendered ${applied}, not ${scheme}`);
         } catch (e) {
-          failures.push(`${where}: ${e.message}`);
+          failures.push(`${where}: ${e.message}${openRequests()}`);
         }
         // an error page or the wrong theme must not be saved under this combination's name
         // (the PR comment would publish it as evidence); the comment shows it as missing
-        if (failures.length > before) continue;
+        if (failures.length > before) { await page.close(); continue; }
         const stem = join(OUT, `${slug(route)}-${device.name}-${scheme}`);
         await page.screenshot({ ...shotOpts, path: `${stem}.${ext}`, fullPage: true });
         shots.push(`${stem}.${ext}`);
@@ -63,6 +64,7 @@ try {
           await page.screenshot({ ...shotOpts, path: `${stem}-thumb.${ext}` });
           shots.push(`${stem}-thumb.${ext}`);
         }
+        await page.close();
       }
       await ctx.close();
     }

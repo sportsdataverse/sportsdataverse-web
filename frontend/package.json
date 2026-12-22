@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "tsc": "tsc --noEmit",
-    "test:scripts": "node --test scripts/lighthouse-verdicts.test.mjs",
+    "test:scripts": "node --test scripts/lighthouse-verdicts.test.mjs scripts/watch-requests.test.mjs",
     "test:lib": "node --test --experimental-strip-types test/*.test.ts",
     "visual-check": "node scripts/visual-check.mjs",
     "walkthrough": "node scripts/walkthrough.mjs",
