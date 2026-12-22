@@ -68,6 +68,10 @@ export type RedWorkflow = {
   url: string | null;
 };
 
+/** Per-tag freshness. `unwatched` and `snapshot` tags are not expected to update; null when the snapshot has none. */
+export const TAG_STATES = ["fresh", "idle", "stale", "empty", "unwatched", "snapshot"] as const;
+export type TagState = (typeof TAG_STATES)[number];
+
 export type ReleaseTag = {
   tag: string;
   /** Producer repo full name, or null when no producers.json rule maps the tag. */
@@ -75,6 +79,24 @@ export type ReleaseTag = {
   assets: number;
   newest_asset_at: string | null;
   max_season: number | null;
+  state: TagState | null;
+  /** Days without a new asset, in season, before the tag counts as stale; null when it isn't watched. */
+  stale_after_days: number | null;
+  /** False when the producer's data has reached a later season than this tag; null when not checked. */
+  current_season: boolean | null;
+};
+
+/** One dataset with failed data checks in a validation report (a `validation:drift` issue). */
+export type ValidationError = {
+  /** Null when the row itself could not be read; its `errors` is then null too. */
+  repo: string | null;
+  dataset: string;
+  producer: string | null;
+  /** Null when the report could not be read: unknown, never zero. */
+  errors: number | null;
+  issue: number | null;
+  updated_at: string | null;
+  url: string | null;
 };
 
 export type EcosystemSummary = {
@@ -87,6 +109,8 @@ export type EcosystemSummary = {
   unmapped_tags: string[];
   /** One per sportsdataverse-data release tag, stalest first. */
   release_tags: ReleaseTag[];
+  /** Failed data checks; null when the snapshot has no such list (not checked, so not "none"). */
+  validation_errors: ValidationError[] | null;
   /** Generator warnings about the snapshot itself; empty when it had none. */
   warnings: string[];
 };
@@ -181,12 +205,32 @@ function releaseTag(v: unknown): ReleaseTag | null {
   if (!isObj(v)) return null;
   const tag = str(v.tag);
   if (!tag) return null;
+  const assets = num(v.assets) ?? 0;
   return {
     tag,
     producer: repo(v.producer),
-    assets: num(v.assets) ?? 0,
+    assets,
     newest_asset_at: iso(v.newest_asset_at),
     max_season: num(v.max_season),
+    state: assets === 0 ? "empty" : (TAG_STATES.find((s) => s === v.state) ?? null),
+    stale_after_days: num(v.stale_after_days),
+    current_season: typeof v.current_season === "boolean" ? v.current_season : null,
+  };
+}
+
+/** Never drops a row: one that can't be read is an unknown, and leaving it out would read as "no failed checks". */
+function validationError(row: unknown): ValidationError {
+  const v = isObj(row) ? row : {};
+  const r = repo(v.repo);
+  return {
+    repo: r,
+    // The generator leaves the dataset out when it could not read the report.
+    dataset: str(v.dataset) ?? "report not readable",
+    producer: repo(v.producer),
+    errors: r ? num(v.errors) : null,
+    issue: num(v.issue),
+    updated_at: iso(v.updated_at),
+    url: https(v.url),
   };
 }
 
@@ -219,6 +263,7 @@ export function normalizeSummary(raw: unknown): EcosystemSummary | null {
     red_workflows: list(raw.red_workflows, redWorkflow),
     unmapped_tags: list(raw.unmapped_tags, str),
     release_tags: list(raw.release_tags, releaseTag),
+    validation_errors: Array.isArray(raw.harness_errors) ? list(raw.harness_errors, validationError) : null,
     warnings: list(raw.warnings, str),
   };
 }
@@ -365,6 +410,49 @@ export function trackedTagCount(summary: EcosystemSummary): number {
   );
 }
 
+/** What can be wrong with a release tag; one tag can be both stale and behind the season. */
+export const TAG_PROBLEMS = ["stale", "empty", "behind"] as const;
+export type TagProblem = (typeof TAG_PROBLEMS)[number];
+
+export function tagProblems(t: Pick<ReleaseTag, "state" | "current_season">): TagProblem[] {
+  return TAG_PROBLEMS.filter((p) => (p === "behind" ? t.current_season === false : t.state === p));
+}
+
+/** Tags with each problem, and with any (`any` is not the sum: a tag can have two). */
+export function tagProblemCounts(tags: ReleaseTag[]): Record<TagProblem | "any", number> {
+  const counts = { stale: 0, empty: 0, behind: 0, any: 0 };
+  for (const t of tags) {
+    const problems = tagProblems(t);
+    for (const p of problems) counts[p] += 1;
+    if (problems.length) counts.any += 1;
+  }
+  return counts;
+}
+
+/** Failed checks across the reports that could be read, and how many could not. */
+export function validationTotals(rows: ValidationError[]): { errors: number; unreadable: number } {
+  return {
+    errors: rows.reduce((n, r) => n + (r.errors ?? 0), 0),
+    unreadable: rows.filter((r) => r.errors === null).length,
+  };
+}
+
+const runRank = (r: Pick<RedWorkflow, "conclusion" | "created_at">) => (runLabel(r) === "failing" ? 0 : 1);
+/** Failing runs before cancelled ones; the snapshot's order otherwise. */
+export function redWorkflowsFailingFirst(rows: RedWorkflow[]): RedWorkflow[] {
+  return [...rows].sort((a, b) => runRank(a) - runRank(b));
+}
+
+/** `15 failing · 14 cancelled`: a cancelled run is not a failed one, so the count says which. */
+export function redWorkflowBreakdown(rows: RedWorkflow[]): string {
+  const counts = new Map<string, number>();
+  for (const r of redWorkflowsFailingFirst(rows)) {
+    const label = runLabel(r);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, n]) => `${n} ${label}`).join(" · ");
+}
+
 export type PipelineLink = { repo: string; anchor: string; label: string; state: ProducerState };
 
 /**
@@ -434,13 +522,19 @@ export function pipelinesForPackage(
   return key !== null && Object.hasOwn(pipelines, key) ? pipelines[key] : undefined;
 }
 
-/** The release-freshness filter: free text over tag + producer (repo and label), plus an exact producer pick. */
+/**
+ * The release-freshness filter: free text over tag + producer (repo and label), plus an exact producer
+ * pick and a problem pick (`any`, or one of TAG_PROBLEMS; "" for every tag).
+ */
 export const UNMAPPED = "__unmapped";
 export function matchesReleaseFilter(
-  row: { tag: string; producer: string | null; label?: string | null },
+  row: { tag: string; producer: string | null; label?: string | null; problems?: readonly string[] },
   query: string,
-  producerPick: string
+  producerPick: string,
+  problemPick = ""
 ): boolean {
+  const problems = row.problems ?? [];
+  if (problemPick && !(problemPick === "any" ? problems.length > 0 : problems.includes(problemPick))) return false;
   if (producerPick === UNMAPPED ? row.producer !== null : producerPick && row.producer !== producerPick)
     return false;
   const hay = `${row.tag} ${row.producer ?? "unmapped"} ${row.label ?? ""}`.toLowerCase();

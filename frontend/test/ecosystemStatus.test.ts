@@ -17,10 +17,15 @@ import {
   pipelinesByPackage,
   pipelinesForPackage,
   producerStartsOpen,
+  redWorkflowBreakdown,
+  redWorkflowsFailingFirst,
   relativeAge,
   runLabel,
   stateCounts,
+  tagProblemCounts,
+  tagProblems,
   trackedTagCount,
+  validationTotals,
   workflowAlt,
   workflowStem,
   worstPipeline,
@@ -106,7 +111,16 @@ test('remote strings that become hrefs or anchors are checked', () => {
   assert.equal(s.producers[0].updated_at, null);
   assert.equal(s.producers[0].workflows[0].url, null);
   assert.deepEqual(s.release_tags, [
-    { tag: 'a', producer: null, assets: 0, newest_asset_at: null, max_season: null },
+    {
+      tag: 'a',
+      producer: null,
+      assets: 0,
+      newest_asset_at: null,
+      max_season: null,
+      state: 'empty',
+      stale_after_days: null,
+      current_season: null,
+    },
   ]);
 });
 
@@ -462,4 +476,74 @@ test('a package card shows the worst state of the producers it reads', () => {
     const [worse, better] = [ladder[i], ladder[i + 1]];
     assert.equal(worstPipeline([link('b', better), link('w', worse)])?.anchor, 'w', `${worse} is worse than ${better}`);
   }
+});
+
+// The snapshot of 2026-12-21T19:18:32Z (sportsdataverse/.github, main), the first real copy here with
+// per-tag states and validation errors. Verbatim, minus `packages`, `coverage` and three producer
+// fields nothing here reads (cron_window, tag_names, through_tags).
+const december = JSON.parse(
+  readFileSync(new URL('./fixtures/ecosystem-summary.real-2026-12-21.json', import.meta.url), 'utf8')
+);
+
+test('tag problems: the counts are the generator\'s own totals', () => {
+  const s = normalizeSummary(december)!;
+  const counts = tagProblemCounts(s.release_tags);
+  assert.equal(counts.stale, december.totals.stale_tags);
+  assert.equal(counts.empty, december.totals.empty_tags);
+  assert.equal(counts.behind, december.totals.season_gap_tags);
+  assert.deepEqual(counts, { stale: 11, empty: 0, behind: 6, any: 12 }, 'five tags are both stale and behind');
+  assert.ok(s.release_tags.every((t) => t.state !== null), 'every state the generator writes is known here');
+  const of = (tag: string) => tagProblems(s.release_tags.find((t) => t.tag === tag)!);
+  assert.deepEqual(of('cfb_recruiting_proj'), ['stale', 'behind']);
+  assert.deepEqual(of('cfb_recruits'), ['stale']);
+  assert.deepEqual(of('mlb_savant_year_to_year'), ['behind'], 'idle, and still behind the season');
+  assert.deepEqual(of('phf_pbp'), [], 'an unwatched tag is not a problem');
+});
+
+test('a tag without files is empty whatever its state says; an unknown state is null', () => {
+  const s = normalizeSummary({
+    generated_at: '2026-12-21T00:00:00Z',
+    producers: [{ repo: 'sportsdataverse/x-data' }],
+    release_tags: [
+      { tag: 'a', assets: 0, state: 'fresh' },
+      { tag: 'b', assets: 2, state: 'on-fire', current_season: 'no' },
+    ],
+  })!;
+  assert.deepEqual(s.release_tags.map((t) => t.state), ['empty', null]);
+  assert.equal(s.release_tags[1].current_season, null);
+  assert.deepEqual(tagProblemCounts(s.release_tags), { stale: 0, empty: 1, behind: 0, any: 1 });
+});
+
+test('validation errors: the real reports, an unreadable one, and a snapshot without the list', () => {
+  const s = normalizeSummary(december)!;
+  assert.deepEqual(s.validation_errors?.map((e) => [e.dataset, e.errors]), [['cfb_model_pbp', 16], ['nfl_model_pbp', 1]]);
+  assert.deepEqual(validationTotals(s.validation_errors!), { errors: december.totals.harness_errors, unreadable: 0 });
+  assert.equal(normalizeSummary(real)!.validation_errors, null, 'not checked is not "none"');
+  const base = { generated_at: '2026-12-21T00:00:00Z', producers: [{ repo: 'sportsdataverse/x-data' }] };
+  const odd = normalizeSummary({
+    ...base,
+    harness_errors: [{ repo: 'sportsdataverse/x', errors: null, url: 'javascript:alert(1)' }, { dataset: 'no repo', errors: 3 }],
+  })!;
+  assert.deepEqual(validationTotals(odd.validation_errors!), { errors: 0, unreadable: 2 }, 'unknown is never counted as zero, nor dropped');
+  assert.equal(odd.validation_errors![0].url, null);
+  assert.deepEqual(normalizeSummary({ ...base, harness_errors: [] })!.validation_errors, []);
+});
+
+test('red workflows: failing before cancelled, and the count says which is which', () => {
+  const s = normalizeSummary(december)!;
+  assert.equal(redWorkflowBreakdown(s.red_workflows), '15 failing · 14 cancelled');
+  const order = redWorkflowsFailingFirst(s.red_workflows).map((r) => r.conclusion);
+  assert.equal(order.lastIndexOf('failure'), order.indexOf('cancelled') - 1);
+  assert.equal(order.length, s.red_workflows.length);
+  assert.equal(redWorkflowBreakdown([]), '');
+});
+
+test('release-tag filter: a problem pick narrows on top of the text and the producer', () => {
+  const both = { tag: 'cfb_recruiting_proj', producer: 'sportsdataverse/cfbfastR-cfb-data', problems: ['stale', 'behind'] };
+  assert.ok(matchesReleaseFilter(both, '', '', 'any'));
+  assert.ok(matchesReleaseFilter(both, '', '', 'behind'));
+  assert.ok(!matchesReleaseFilter(both, '', '', 'empty'));
+  assert.ok(!matchesReleaseFilter(both, 'nba', '', 'stale'));
+  assert.ok(!matchesReleaseFilter({ ...both, problems: undefined }, '', '', 'any'));
+  assert.ok(matchesReleaseFilter({ ...both, problems: undefined }, '', ''));
 });

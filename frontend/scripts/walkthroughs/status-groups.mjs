@@ -1,5 +1,6 @@
 // /status on any device: a link to a collapsed producer group (/status#<producer>, what the package
-// cards use) lands on that group open; the release-tag filter still narrows the stacked rows; a producer
+// cards use) lands on that group open; the release-tag filter still narrows the stacked rows, and its state
+// picker shows as many tags as its option counts; a producer
 // link in the release table opens its closed group through a hash change; a malformed hash is harmless.
 const steps = async (page, base) => {
   const errors = [];
@@ -29,6 +30,27 @@ const steps = async (page, base) => {
   const after = await shown();
   if (!(after > 0 && after < before)) throw new Error(`filter: ${before} rows, then ${after} for "nfl"`);
   await page.waitForTimeout(1200);
+
+  // on a phone the rows are stacked blocks: with every row shown, none may run past the table's right edge
+  await box.fill('');
+  if ((await shown()) !== before) throw new Error('clearing the text filter did not bring every tag back');
+  const over = await page.evaluate(() => {
+    const el = document.querySelector('#release-tags').parentElement;
+    return el.scrollWidth - el.clientWidth;
+  });
+  if (page.viewportSize().width < 768 && over > 0) throw new Error(`release rows run ${over}px past the table`);
+
+  // the state picker shows exactly the tags its option counts, then everything again
+  const state = page.getByLabel('Filter release tags by problem');
+  const attention = await state.locator('option[value="any"]').textContent();
+  const expected = Number(/\((\d+)\)/.exec(attention)?.[1]);
+  await state.selectOption('any');
+  await page.waitForTimeout(1500);
+  if ((await shown()) !== expected) throw new Error(`"${attention}" shows ${await shown()} tags`);
+  await state.selectOption('');
+  if ((await shown()) !== before) throw new Error('clearing the state picker did not bring every tag back');
+  await box.fill('nfl');
+  await page.waitForTimeout(500);
 
   // a producer link in a visible row points at a closed group: following it opens that group
   const id = await page.evaluate(() => {
