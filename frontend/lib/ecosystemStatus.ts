@@ -88,7 +88,8 @@ export type ReleaseTag = {
 
 /** One dataset with failed data checks in a validation report (a `validation:drift` issue). */
 export type ValidationError = {
-  repo: string;
+  /** Null when the row itself could not be read; its `errors` is then null too. */
+  repo: string | null;
   dataset: string;
   producer: string | null;
   /** Null when the report could not be read: unknown, never zero. */
@@ -217,16 +218,16 @@ function releaseTag(v: unknown): ReleaseTag | null {
   };
 }
 
-function validationError(v: unknown): ValidationError | null {
-  if (!isObj(v)) return null;
+/** Never drops a row: one that can't be read is an unknown, and leaving it out would read as "no failed checks". */
+function validationError(row: unknown): ValidationError {
+  const v = isObj(row) ? row : {};
   const r = repo(v.repo);
-  if (!r) return null;
   return {
     repo: r,
     // The generator leaves the dataset out when it could not read the report.
     dataset: str(v.dataset) ?? "report not readable",
     producer: repo(v.producer),
-    errors: num(v.errors),
+    errors: r ? num(v.errors) : null,
     issue: num(v.issue),
     updated_at: iso(v.updated_at),
     url: https(v.url),

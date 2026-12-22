@@ -522,9 +522,9 @@ test('validation errors: the real reports, an unreadable one, and a snapshot wit
   const base = { generated_at: '2026-12-21T00:00:00Z', producers: [{ repo: 'sportsdataverse/x-data' }] };
   const odd = normalizeSummary({
     ...base,
-    harness_errors: [{ repo: 'sportsdataverse/x', errors: null, url: 'javascript:alert(1)' }, { dataset: 'no repo' }],
+    harness_errors: [{ repo: 'sportsdataverse/x', errors: null, url: 'javascript:alert(1)' }, { dataset: 'no repo', errors: 3 }],
   })!;
-  assert.deepEqual(validationTotals(odd.validation_errors!), { errors: 0, unreadable: 1 }, 'unknown is never counted as zero');
+  assert.deepEqual(validationTotals(odd.validation_errors!), { errors: 0, unreadable: 2 }, 'unknown is never counted as zero, nor dropped');
   assert.equal(odd.validation_errors![0].url, null);
   assert.deepEqual(normalizeSummary({ ...base, harness_errors: [] })!.validation_errors, []);
 });

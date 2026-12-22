@@ -31,20 +31,22 @@ const steps = async (page, base) => {
   if (!(after > 0 && after < before)) throw new Error(`filter: ${before} rows, then ${after} for "nfl"`);
   await page.waitForTimeout(1200);
 
-  // the state picker shows exactly the tags its option counts, then everything again
+  // on a phone the rows are stacked blocks: with every row shown, none may run past the table's right edge
   await box.fill('');
+  if ((await shown()) !== before) throw new Error('clearing the text filter did not bring every tag back');
+  const over = await page.evaluate(() => {
+    const el = document.querySelector('#release-tags').parentElement;
+    return el.scrollWidth - el.clientWidth;
+  });
+  if (page.viewportSize().width < 768 && over > 0) throw new Error(`release rows run ${over}px past the table`);
+
+  // the state picker shows exactly the tags its option counts, then everything again
   const state = page.getByLabel('Filter release tags by problem');
   const attention = await state.locator('option[value="any"]').textContent();
   const expected = Number(/\((\d+)\)/.exec(attention)?.[1]);
   await state.selectOption('any');
   await page.waitForTimeout(1500);
   if ((await shown()) !== expected) throw new Error(`"${attention}" shows ${await shown()} tags`);
-  // on a phone the rows are stacked blocks: none may run past the table's right edge
-  const over = await page.evaluate(() => {
-    const el = document.querySelector('#release-tags').parentElement;
-    return el.scrollWidth - el.clientWidth;
-  });
-  if (page.viewportSize().width < 768 && over > 0) throw new Error(`release rows run ${over}px past the table`);
   await state.selectOption('');
   if ((await shown()) !== before) throw new Error('clearing the state picker did not bring every tag back');
   await box.fill('nfl');

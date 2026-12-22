@@ -331,9 +331,9 @@ function DataChecks({ summary, now }: { summary: EcosystemSummary; now: number }
         </p>
       ) : (
         <ul className={`mt-4 divide-y divide-border/60 text-sm ${scrollRegion}`}>
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             <li
-              key={`${r.repo}#${r.issue}/${r.dataset}`}
+              key={`${r.repo}#${r.issue}/${r.dataset}/${i}`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
             >
               <span className="font-mono [overflow-wrap:anywhere]">{r.dataset}</span>
