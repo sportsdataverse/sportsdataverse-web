@@ -65,6 +65,14 @@ export const ENTERPRISE_TERMS = [
   "SLA, invoicing and custom limits",
 ];
 
+/**
+ * The leagues with live play-by-play: the ones sdv-db's live writers run
+ * (docs/api-tiers.md "Live play-by-play"; football, then basketball in
+ * sdv-db #431). Every live line on /pricing and /pricing/compare is built from this;
+ * /products/api says "football and basketball", so change it too for another sport.
+ */
+export const LIVE_LEAGUES = ["NFL", "FBS college football", "NBA", "WNBA", "Division I men's and women's basketball"] as const;
+
 /** Labels joined for prose: "Hobby, Developer and Live". */
 export const labelList = (names: TierName[]) => {
   const labels = names.map((n) => TIERS[n].label);

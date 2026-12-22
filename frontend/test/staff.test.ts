@@ -191,7 +191,8 @@ test('every staff API route opens with the staff gate', () => {
 test('/api-docs forwards to the members page and its spec route 404s with the api_docs flag off', () => {
   const page = readFileSync('app/(site)/api-docs/page.tsx', 'utf8');
   assert.match(page, /if \(!\(await isFlagOn\("api_docs"\)\)\) redirect\("\/platform\/api-docs"\);/);
-  assert.match(page, /robots:\s*\{[^}]*index:\s*false/);
+  // noindex until the flag is on for everyone; test/sitemap.test.ts holds the sitemap to the same rule
+  assert.match(page, /\.\.\.\(audience\("api_docs"\)\.everyone \? \{\} : \{ robots: \{ index: false \} \}\)/);
   const route = readFileSync('app/api/openapi/route.ts', 'utf8');
   assert.match(route, /if \(!\(await isFlagOn\("api_docs"\)\)\) \{\n\s+return NextResponse\.json\(\{ message: "not found", success: false \}, \{ status: 404 \}\);/);
   assert.match(route, /\$\{BASE\}\/openapi\.json/);

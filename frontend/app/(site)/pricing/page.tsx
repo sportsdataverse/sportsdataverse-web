@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -12,7 +13,7 @@ import { billingOwner } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
 import { requireOrgMember } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
-import { CHECKOUT_TIERS, ENTERPRISE_TERMS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
 export async function generateMetadata(): Promise<Metadata> {
   if (!(await requireOrgMember())) return {};
@@ -36,7 +37,7 @@ function features(t: Tier): string[] {
     "Historical play-by-play, box scores and models",
     ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
     ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
-    ...(t.live ? ["Live play-by-play (college football and NFL)"] : []),
+    ...(t.live ? [`Live play-by-play: ${LIVE_LEAGUES.join(", ")}`, "Live feed: new plays pushed to you as they arrive"] : []),
     ...(t.name === "commercial" ? ENTERPRISE_TERMS : []),
   ];
 }
@@ -81,6 +82,21 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
   );
 }
 
+/** Streamed: a plan audience asks sdv-db for the viewer's tier, and the plans must not wait for that. */
+async function DocsLink() {
+  if (!(await isFlagOn("api_docs"))) return null;
+  return (
+    <>
+      {" "}
+      See every endpoint in the{" "}
+      <Link className="underline" href="/api-docs">
+        API reference
+      </Link>
+      .
+    </>
+  );
+}
+
 export default async function PricingPage() {
   const session = await requireOrgMember();
   if (!session) notFound();
@@ -94,6 +110,9 @@ export default async function PricingPage() {
         The packages and the open data releases stay free. These plans are for the hosted Data API.{" "}
         {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
         includes one API key.
+        <Suspense fallback={null}>
+          <DocsLink />
+        </Suspense>
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
 

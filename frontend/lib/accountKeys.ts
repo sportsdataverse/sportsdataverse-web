@@ -91,10 +91,11 @@ export async function detailError(res: Response): Promise<unknown> {
   return out?.detail?.error;
 }
 
-/** What `/account` shows: the owner's usage and keys, or why it can't. */
+/** What `/account` shows: the owner's usage and keys, or why it can't (with the plan's tier, when only the keys read failed). */
 export async function loadAccount(
   send: OwnerSend
-): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable" }> {
+): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable"; tier?: string }> {
+  let tier: string | undefined;
   try {
     const u = await send("GET", "/v1/me/usage");
     if (!u.ok) {
@@ -104,14 +105,15 @@ export async function loadAccount(
       if (error === "account_suspended") return { problem: "suspended" };
       return { problem: error === "no_self_serve_account" ? "no-plan" : "unavailable" };
     }
-    const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
-    if (!k.ok) return { problem: "unavailable" };
     const usage = (await u.json()) as Usage;
+    tier = usage.tier;
+    const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
+    if (!k.ok) return { problem: "unavailable", tier };
     const keys = ((await k.json()) as { keys: KeyMeta[] }).keys;
     return { usage, keys, subscription };
   } catch (e) {
     console.warn(`account load failed: ${(e as Error).message}`);
-    return { problem: "unavailable" };
+    return tier === undefined ? { problem: "unavailable" } : { problem: "unavailable", tier };
   }
 }
 

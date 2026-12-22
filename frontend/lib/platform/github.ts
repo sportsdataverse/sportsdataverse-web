@@ -280,6 +280,17 @@ export async function listReleaseAssets(repo: string, tag: string): Promise<Rele
 }
 
 /**
+ * Every tag name in a repo, alphabetical, from one small unpaginated response. For callers that
+ * need release names only: sportsdataverse-data's 498 releases are 51 MB of JSON over five pages
+ * (13 s, 2026-12-22) through `listRepoReleases`, and 0.2 MB in 0.4 s here. Tags are made only by
+ * publishing a release in that repo, so the two sets are equal (checked the same day).
+ */
+export async function listRepoTags(repo: string): Promise<string[]> {
+  const refs = await ghGet<{ ref: string }[]>(`/repos/${repo}/git/matching-refs/tags`);
+  return refs.map((r) => r.ref.replace(/^refs\/tags\//, ""));
+}
+
+/**
  * A repo's releases — ALL of them (paginated up to `maxPages`×100; the org's
  * biggest repo, sportsdataverse-data, had 350 on 2026-09-26 — a 3-page cap
  * silently dropped its 50 oldest, espn_cfb_pbp among them), sorted by newest-asset

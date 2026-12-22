@@ -1,12 +1,12 @@
 import { optionalRead } from "./optionalRead.ts";
 import { unstable_cache } from "next/cache";
 import { listDbStatuses } from "@lib/platform/dbStatus";
-import { listRepoReleases } from "@lib/platform/github";
+import { listRepoTags } from "@lib/platform/github";
 import { siteFacts, type SiteFacts, type WarehouseStatus } from "@lib/warehouseFigures";
 
 /**
  * The one server-side read of the warehouse figures: the sdv-db heartbeat (rows, tables) and the
- * sportsdataverse-data release list (leagues, datasets). /stats, the ticker, the home hero and /about
+ * sportsdataverse-data release tags (leagues, datasets). /stats, the ticker, the home hero and /about
  * all read it, so they cannot disagree. Each half is cached for an hour across requests; a read that
  * fails throws inside the cache, so it is not cached and the next render tries again, and here it
  * becomes null, which the pages show as no figure at all. Server-only (Mongo, GitHub token).
@@ -29,8 +29,10 @@ const cachedStatus = unstable_cache(
 );
 
 const cachedReleaseTags = unstable_cache(
-  async (): Promise<string[]> => (await listRepoReleases(RELEASES_REPO)).map((r) => r.tag),
-  ["warehouse-release-tags-v1"],
+  // Tag names only: every page's ticker waits on this, and the full release list takes about 13 s,
+  // which ran functions into their 15 s limit before the answer could be cached.
+  (): Promise<string[]> => listRepoTags(RELEASES_REPO),
+  ["warehouse-release-tags-v2"],
   { revalidate: 3600 }
 );
 

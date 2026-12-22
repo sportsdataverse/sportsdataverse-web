@@ -17,7 +17,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { loadChromium, launchOptions, newThemedContext, appliedScheme, DEVICES, SCHEMES, slug } from './lib/browser.mjs';
+import { loadChromium, launchOptions, newThemedContext, appliedScheme, watchRequests, DEVICES, SCHEMES, slug } from './lib/browser.mjs';
 
 const BASE = (process.env.BASE ?? 'http://localhost:3000').replace(/\/$/, '');
 const OUT = process.env.OUT ?? 'img/walkthrough';
@@ -81,16 +81,18 @@ try {
           recordVideo: { dir: tmp, size: { width: device.width, height: device.height } },
         });
         let ok = true;
+        let openRequests = () => '';
         try {
           // newPage is where a missing Playwright ffmpeg surfaces (recordVideo needs Playwright's own
           // build, `playwright-core install ffmpeg`, not the system one) -- report it, don't crash
           const page = await ctx.newPage();
+          openRequests = watchRequests(page);
           await sc.run(page);
           const applied = await appliedScheme(page);
           if (applied !== scheme) throw new Error(`page rendered ${applied}, not ${scheme}`);
         } catch (e) {
           ok = false;
-          failures.push(`${where}: ${e.message}`);
+          failures.push(`${where}: ${e.message}${openRequests()}`);
         }
         await ctx.close(); // flushes the video file
         const [file] = await readdir(tmp).catch(() => []);

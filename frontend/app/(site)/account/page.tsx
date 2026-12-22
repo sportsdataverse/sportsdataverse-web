@@ -15,6 +15,7 @@ import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
+import { flagOn } from "@lib/flags";
 import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
@@ -38,11 +39,23 @@ export default async function AccountPage() {
   const [got, profile] = await Promise.all([loadAccount(send), email ? loadProfile(send) : null]);
   // sdv-db never saw this email: owner prove its address: a fresh sign-in does (no retry)
   if ("problem" in got && got.problem === "not-proved") redirect("/signin?callbackUrl=%2Faccount&error=not_proved");
+  // decided from what is already read (isFlagOn would read the session and the plan again)
+  const docs = flagOn("api_docs", { isOrgMember: session.isOrgMember, role: session.role, plan: "usage" in got ? got.usage.tier : (got.tier ?? null) });
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">
       <PageHeader title="Your account">
         Signed in as <strong className="break-all">{who}</strong>.
+        {docs ? (
+          <>
+            {" "}
+            Every endpoint is in the{" "}
+            <Link className="underline" href="/api-docs">
+              API reference
+            </Link>
+            .
+          </>
+        ) : null}
       </PageHeader>
 
       {"problem" in got ? (

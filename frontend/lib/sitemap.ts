@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { globby } from "globby";
-import { SITE } from "./metadata";
+import { audience, type FlagName } from "./flags.ts";
+import { SITE } from "./metadata.ts";
 
 // Not listed: any page whose metadata sets `robots: { index: false }`, dynamic [slug]
 // routes (posts and snippets come from their MDX files below), member-only
@@ -9,11 +10,18 @@ import { SITE } from "./metadata";
 // The noindex (platform) group sits outside app/(site), so it is never globbed.
 const UNLISTED = /\[|(^|\/)manage\/|^blog\/bookmark\/|^signup\//;
 const NOINDEX = /robots:\s*\{[^}]*index:\s*false/;
+// Listed exactly while their flag is on for everyone, which is when the page drops its noindex.
+const FLAGGED: Record<string, FlagName> = { "api-docs/page.tsx": "api_docs" };
+
+const listed = (page: string) =>
+  Object.hasOwn(FLAGGED, page)
+    ? audience(FLAGGED[page]).everyone
+    : !NOINDEX.test(readFileSync(`app/(site)/${page}`, "utf8"));
 
 export default async function generate(): Promise<string> {
   const sitePages = (await globby("**/page.tsx", { cwd: "app/(site)" }))
     .filter((page) => !UNLISTED.test(page))
-    .filter((page) => !NOINDEX.test(readFileSync(`app/(site)/${page}`, "utf8")))
+    .filter(listed)
     .map((page) => (page === "page.tsx" ? "" : `/${page.replace(/\/page\.tsx$/, "")}`))
     .sort();
   const mdx = (await globby(["posts/*.mdx", "snippets/*.mdx"])).sort();
