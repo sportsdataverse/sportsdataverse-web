@@ -29,14 +29,15 @@ test('noindex pages stay out, and public pages and posts stay in', async () => {
 });
 
 test('/api-docs is linked from the pages customers use, behind its flag', () => {
-  for (const f of ['app/(site)/pricing/page.tsx', 'app/(site)/account/page.tsx']) {
-    const src = readFileSync(f, 'utf8');
-    assert.match(src, /const docs = (await isFlagOn|flagOn)\("api_docs"/, f);
-    assert.match(src, /\{docs \? \([\s\S]*?href="\/api-docs"/, f);
-  }
-  // /account has the session and the plan already: it must not read them a second time for a link
+  // /pricing streams its link: a plan audience asks sdv-db for the tier, and the plans don't wait for it
+  const pricing = readFileSync('app/(site)/pricing/page.tsx', 'utf8');
+  assert.match(pricing, /async function DocsLink\(\) \{\s*if \(!\(await isFlagOn\("api_docs"\)\)\) return null;[\s\S]*?href="\/api-docs"/);
+  assert.match(pricing, /<Suspense fallback=\{null\}>\s*<DocsLink \/>\s*<\/Suspense>/);
+  assert.doesNotMatch(pricing.slice(pricing.indexOf('export default')), /api_docs/);
   const account = readFileSync('app/(site)/account/page.tsx', 'utf8');
-  assert.match(account, /flagOn\("api_docs", \{ isOrgMember: session\.isOrgMember, role: session\.role, plan: "usage" in got \? got\.usage\.tier : null \}\)/);
+  assert.match(account, /\{docs \? \([\s\S]*?href="\/api-docs"/);
+  // /account has the session and the plan already: it must not read them a second time for a link
+  assert.match(account, /const docs = flagOn\("api_docs", \{ isOrgMember: session\.isOrgMember, role: session\.role, plan: "usage" in got \? got\.usage\.tier : \(got\.tier \?\? null\) \}\)/);
   assert.doesNotMatch(account, /flagGate/);
   assert.match(readFileSync('components/site/SiteFooter.tsx', 'utf8'), /audience\("api_docs"\)\.everyone \? \[\{ href: "\/api-docs"/);
 });

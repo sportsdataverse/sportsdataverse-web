@@ -40,7 +40,7 @@ export default async function AccountPage() {
   // sdv-db never saw this email: owner prove its address: a fresh sign-in does (no retry)
   if ("problem" in got && got.problem === "not-proved") redirect("/signin?callbackUrl=%2Faccount&error=not_proved");
   // decided from what is already read (isFlagOn would read the session and the plan again)
-  const docs = flagOn("api_docs", { isOrgMember: session.isOrgMember, role: session.role, plan: "usage" in got ? got.usage.tier : null });
+  const docs = flagOn("api_docs", { isOrgMember: session.isOrgMember, role: session.role, plan: "usage" in got ? got.usage.tier : (got.tier ?? null) });
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20">

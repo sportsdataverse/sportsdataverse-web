@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -81,6 +82,21 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
   );
 }
 
+/** Streamed: a plan audience asks sdv-db for the viewer's tier, and the plans must not wait for that. */
+async function DocsLink() {
+  if (!(await isFlagOn("api_docs"))) return null;
+  return (
+    <>
+      {" "}
+      See every endpoint in the{" "}
+      <Link className="underline" href="/api-docs">
+        API reference
+      </Link>
+      .
+    </>
+  );
+}
+
 export default async function PricingPage() {
   const session = await requireOrgMember();
   if (!session) notFound();
@@ -88,23 +104,15 @@ export default async function PricingPage() {
   const signedIn = signup && billingOwner(session) !== null;
   // Members can preview plans before comparison and product tabs launch.
   const tabs = await isFlagOn("pricing");
-  const docs = await isFlagOn("api_docs");
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
         The packages and the open data releases stay free. These plans are for the hosted Data API.{" "}
         {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
         includes one API key.
-        {docs ? (
-          <>
-            {" "}
-            See every endpoint in the{" "}
-            <Link className="underline" href="/api-docs">
-              API reference
-            </Link>
-            .
-          </>
-        ) : null}
+        <Suspense fallback={null}>
+          <DocsLink />
+        </Suspense>
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
 

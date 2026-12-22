@@ -40,7 +40,11 @@ test('the account page says why it cannot load', async () => {
   assert.deepEqual(await loadAccount(async () => reply(403, { detail: { error: 'account_suspended' } })), { problem: 'suspended' });
   assert.deepEqual(await loadAccount(async () => reply(403, { detail: 'the site proxy is not enabled' })), { problem: 'unavailable' });
   assert.deepEqual(await loadAccount(async () => reply(503)), { problem: 'unavailable' });
-  assert.deepEqual(await loadAccount(async (_m, p) => (p === '/v1/me/usage' ? reply(200, USAGE) : reply(500))), { problem: 'unavailable' });
+  // usage answered, keys did not (refused, dropped or unreadable): the plan's tier is still known
+  for (const keys of [async () => reply(500), async () => { throw new Error('down'); }, async () => new Response('not json')]) {
+    const send: OwnerSend = async (_m, p) => (p === '/v1/me/keys' ? keys() : reply(200, USAGE));
+    assert.deepEqual(await loadAccount(send), { problem: 'unavailable', tier: USAGE.tier });
+  }
   assert.deepEqual(await loadAccount(async () => { throw new Error('down'); }), { problem: 'unavailable' });
 });
 
