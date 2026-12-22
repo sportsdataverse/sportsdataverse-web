@@ -41,7 +41,7 @@ Design doc: `docs/superpowers/specs/2026-07-11-platform-design.md` (repo root).
 
 | page | who | spec |
 |---|---|---|
-| `/api-docs` | the `api_docs` flag's audience (`SDV_FLAG_API_DOCS`; off until set, `on` at paid launch; while off the page forwards to `/platform/api-docs`) | sdv-db `/openapi.json`: the public cut, customer routes only, through `/api/openapi` with `SDV_DATA_READ_KEY` (else `SDV_DATA_ADMIN_KEY`: sdv-db serves the same cut to every scope) |
+| `/api-docs` | the `api_docs` flag's audience (`SDV_FLAG_API_DOCS`; off until set, `on` at paid launch; while off the page forwards to `/platform/api-docs`). At the next deploy after `on`, the page also drops its noindex and joins the sitemap and the footer; `/pricing` and `/account` link it for whoever the flag is on for | sdv-db `/openapi.json`: the public cut, customer routes only, through `/api/openapi` with `SDV_DATA_READ_KEY` (else `SDV_DATA_ADMIN_KEY`: sdv-db serves the same cut to every scope) |
 | `/platform/api-docs` | org members | sdv-db `/openapi/internal.json`: every route, through `/api/platform/openapi` with `SDV_DATA_ADMIN_KEY` (else `SDV_KEYS_ADMIN_KEY`) |
 
 ### Data API keys

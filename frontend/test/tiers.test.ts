@@ -46,7 +46,7 @@ test('every limit matches sdv-db', () => {
 
 // sdv-db runs a live writer for these (docs/api-tiers.md): cfb, nfl, then nba, wnba, mbb, wbb.
 test('the plan pages name every live league from the one list', () => {
-  assert.deepEqual([...LIVE_LEAGUES], ['NFL', 'college football', 'NBA', 'WNBA', "men's and women's college basketball"]);
+  assert.deepEqual([...LIVE_LEAGUES], ['NFL', 'FBS college football', 'NBA', 'WNBA', "Division I men's and women's basketball"]);
   for (const f of ['app/(site)/pricing/page.tsx', 'app/(site)/pricing/compare/page.tsx']) {
     const src = readFileSync(f, 'utf8');
     assert.match(src, /LIVE_LEAGUES\.join\(", "\)/, f);

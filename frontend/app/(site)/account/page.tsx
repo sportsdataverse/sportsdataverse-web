@@ -47,7 +47,7 @@ export default async function AccountPage() {
         {docs ? (
           <>
             {" "}
-            What your key can call is in the{" "}
+            Every endpoint is in the{" "}
             <Link className="underline" href="/api-docs">
               API reference
             </Link>

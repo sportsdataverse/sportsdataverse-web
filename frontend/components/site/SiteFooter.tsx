@@ -2,6 +2,7 @@ import Link from "next/link";
 import NewsletterSignup from "@components/site/NewsletterSignup";
 import TrackedLink from "@components/site/TrackedLink";
 import { signupEnabled } from "@lib/accountApi";
+import { audience } from "@lib/flags";
 import { DO_REFERRAL_URL, KOFI_URL, PATREON_URL, PAYPAL_URL } from "@content/support";
 
 const GROUPS: {
@@ -27,6 +28,8 @@ const GROUPS: {
       { href: "https://py.sportsdataverse.org", label: "Python (sportsdataverse-py)", external: true },
       { href: "https://js.sportsdataverse.org", label: "Node.js (sportsdataverse.js)", external: true },
       { href: "https://r.sportsdataverse.org", label: "R (sportsdataverse-R)", external: true },
+      // The footer is in every static page, so it follows the flag only once that is on for everyone.
+      ...(audience("api_docs").everyone ? [{ href: "/api-docs", label: "Data API" }] : []),
     ],
   },
   {

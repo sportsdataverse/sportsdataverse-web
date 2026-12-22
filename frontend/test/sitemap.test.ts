@@ -34,4 +34,5 @@ test('/api-docs is linked from the pages customers use, behind its flag', () => 
     assert.match(src, /isFlagOn\("api_docs"\)/, f);
     assert.match(src, /\{docs \? \([\s\S]*?href="\/api-docs"/, f);
   }
+  assert.match(readFileSync('components/site/SiteFooter.tsx', 'utf8'), /audience\("api_docs"\)\.everyone \? \[\{ href: "\/api-docs"/);
 });

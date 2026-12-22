@@ -67,8 +67,8 @@ export default async function ComparePage() {
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
-        floor; the contract sets them. Live covers {LIVE_LEAGUES.join(", ")}; the live feed pushes new plays to you as
-        they arrive. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
+        floor; the contract sets them. Live play-by-play leagues: {LIVE_LEAGUES.join(", ")}. The live feed pushes new
+        plays to you as they arrive. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
         {signupEnabled() ? (
           <Link className="underline" href="/api-terms">
             API terms
