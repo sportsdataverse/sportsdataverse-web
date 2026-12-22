@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHECKOUT_TIERS, PRICING_CARDS, TIERS, labelList } from '../lib/tiers.ts';
+import { readFileSync } from 'node:fs';
+import { CHECKOUT_TIERS, LIVE_LEAGUES, PRICING_CARDS, TIERS, labelList } from '../lib/tiers.ts';
 
 // The owner's decisions: $5 / $15 / $50 monthly, Enterprise from $250 (2026-12-05); the labels
 // Hobby, Developer, Live and Enterprise, one key on every plan, live on Live and Enterprise only,
@@ -40,5 +41,16 @@ test('every limit matches sdv-db', () => {
   for (const [name, row] of Object.entries(SDV_DB)) {
     const t = TIERS[name as keyof typeof TIERS];
     assert.deepEqual([t.monthlyCalls, t.perMinute, t.maxRows, t.keys, t.paidTables, t.live, t.bulkExport], row, name);
+  }
+});
+
+// sdv-db runs a live writer for these (docs/api-tiers.md): cfb, nfl, then nba, wnba, mbb, wbb.
+test('the plan pages name every live league from the one list', () => {
+  assert.deepEqual([...LIVE_LEAGUES], ['NFL', 'college football', 'NBA', 'WNBA', "men's and women's college basketball"]);
+  for (const f of ['app/(site)/pricing/page.tsx', 'app/(site)/pricing/compare/page.tsx']) {
+    const src = readFileSync(f, 'utf8');
+    assert.match(src, /LIVE_LEAGUES\.join\(", "\)/, f);
+    assert.match(src, /Live feed/, f);
+    assert.doesNotMatch(src, /college football/, f);
   }
 });

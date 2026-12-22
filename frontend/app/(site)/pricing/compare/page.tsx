@@ -6,7 +6,7 @@ import PricingTabs from "@components/site/PricingTabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@components/ui/table";
 import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
-import { TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { LIVE_LEAGUES, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 // The `pricing` flag (lib/flags.ts) gates this page: off, it is the site's 404 with no page title.
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,8 @@ const ROWS: { label: string; cell: (t: Tier) => string }[] = [
   { label: "Rows a request", cell: (t) => (t.maxRows ? fmtCalls(t.maxRows) : "No plan cap") },
   { label: "API keys", cell: (t) => String(t.keys) },
   { label: "Game reports and transfer portal", cell: (t) => yes(t.paidTables) },
-  { label: "Live play-by-play", cell: (t) => (t.live ? "Yes (college football, NFL)" : "No") },
+  { label: "Live play-by-play", cell: (t) => yes(t.live) },
+  { label: "Live feed", cell: (t) => yes(t.live) },
   { label: "Whole-season export", cell: (t) => yes(t.bulkExport) },
 ];
 
@@ -66,7 +67,8 @@ export default async function ComparePage() {
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
-        floor; the contract sets them. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
+        floor; the contract sets them. Live covers {LIVE_LEAGUES.join(", ")}; the live feed pushes new plays to you as
+        they arrive. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
         {signupEnabled() ? (
           <Link className="underline" href="/api-terms">
             API terms

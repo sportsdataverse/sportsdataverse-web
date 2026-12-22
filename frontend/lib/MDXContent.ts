@@ -1,7 +1,7 @@
 import { mdxSlugs, readMdx, type MdxFolder } from "./mdxFiles.ts";
 import readTime from "reading-time";
-import { FrontMatter } from "./types";
-import { getTableOfContents } from "./toc";
+import type { FrontMatter } from "./types.ts";
+import { getTableOfContents } from "./toc.ts";
 
 // Cache the parsed, date-sorted post list per content folder so repeated
 // getAllPosts()/getAdjacentPosts() calls during a build don't re-read every MDX
@@ -21,7 +21,12 @@ export default class MDXContent {
     return mdxSlugs(this.folder);
   }
 
+  /**
+   * Null for a slug with no file, so the page answers 404. `dynamicParams = false` covers every
+   * unknown slug but one: a request for the literal route pattern, /snippets/[slug], still renders.
+   */
   private read(slug: string) {
+    if (!this.getSlugs().includes(slug)) return null;
     const { content, data } = readMdx(this.folder, slug);
     if (!data.published) return null;
     const meta: FrontMatter = {

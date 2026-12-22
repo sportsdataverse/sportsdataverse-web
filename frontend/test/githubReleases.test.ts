@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listRepoReleases } from '../lib/platform/github.ts';
+import { readFileSync } from 'node:fs';
+import { listRepoReleases, listRepoTags } from '../lib/platform/github.ts';
 
 // sportsdataverse-data had 350 releases on 2026-09-26. A three-page cap
 // silently dropped the 50 OLDEST — espn_cfb_pbp, espn_nba_pbp, nba_stats_pbp,
@@ -43,4 +44,28 @@ test('hitting the page cap on a full page warns once, naming repo and cap', asyn
   } finally {
     globalThis.fetch = real;
   }
+});
+
+// Every public page's ticker reads the release tags. The full release list is 51 MB for
+// sportsdataverse-data, about 13 s, so it never finished inside a 15 s function to be cached.
+test('the tag names come from one small request, not the paged release list', async () => {
+  const real = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    urls.push(String(url));
+    // the shape GitHub returned on 2026-12-22, trimmed to three of 498
+    const body = ['ID', 'espn_cfb_pbp', 'v1/nested'].map((t) => ({
+      ref: `refs/tags/${t}`, node_id: 'x', url: '', object: { sha: '0', type: 'commit', url: '' },
+    }));
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await listRepoTags('sportsdataverse/test-tags'), ['ID', 'espn_cfb_pbp', 'v1/nested']);
+    assert.deepEqual(urls, ['https://api.github.com/repos/sportsdataverse/test-tags/git/matching-refs/tags']);
+  } finally {
+    globalThis.fetch = real;
+  }
+  const facts = readFileSync('lib/siteFacts.ts', 'utf8');
+  assert.match(facts, /listRepoTags\(RELEASES_REPO\)/);
+  assert.doesNotMatch(facts, /listRepoReleases/);
 });

@@ -12,7 +12,7 @@ import { billingOwner } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
 import { requireOrgMember } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
-import { CHECKOUT_TIERS, ENTERPRISE_TERMS, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
 export async function generateMetadata(): Promise<Metadata> {
   if (!(await requireOrgMember())) return {};
@@ -36,7 +36,7 @@ function features(t: Tier): string[] {
     "Historical play-by-play, box scores and models",
     ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
     ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
-    ...(t.live ? ["Live play-by-play (college football and NFL)"] : []),
+    ...(t.live ? [`Live play-by-play: ${LIVE_LEAGUES.join(", ")}`, "Live feed: new plays pushed to you as they arrive"] : []),
     ...(t.name === "commercial" ? ENTERPRISE_TERMS : []),
   ];
 }
@@ -88,12 +88,23 @@ export default async function PricingPage() {
   const signedIn = signup && billingOwner(session) !== null;
   // Members can preview plans before comparison and product tabs launch.
   const tabs = await isFlagOn("pricing");
+  const docs = await isFlagOn("api_docs");
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
         The packages and the open data releases stay free. These plans are for the hosted Data API.{" "}
         {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
         includes one API key.
+        {docs ? (
+          <>
+            {" "}
+            See every endpoint in the{" "}
+            <Link className="underline" href="/api-docs">
+              API reference
+            </Link>
+            .
+          </>
+        ) : null}
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
 

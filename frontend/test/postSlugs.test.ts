@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
+import MDXContent from '../lib/MDXContent.ts';
 import { readMdx } from '../lib/mdxFiles.ts';
 import { isPublishedSlug, publishedSlugs } from '../lib/postSlugs.ts';
 
@@ -36,6 +37,20 @@ test('shared MDX reader rejects paths and keeps policy pages outside the counter
   }
   assert.ok(readMdx('static_pages', 'terms-of-use').data.published);
   assert.equal(isPublishedSlug('terms-of-use'), false);
+});
+
+// Production answered 500 for /snippets/[slug] (the literal route pattern, which crawlers request):
+// `dynamicParams = false` lets that one through, and the page read a file that never existed.
+test('a slug with no file reads as null, so the page answers 404', () => {
+  for (const folder of ['snippets', 'posts'] as const) {
+    const content = new MDXContent(folder);
+    for (const slug of ['[slug]', '%5Bslug%5D', 'no-such-post', '../package', '']) {
+      assert.equal(content.getFrontMatter(slug), null, `${folder}/${slug}`);
+      assert.equal(content.getRawSource(slug), null, `${folder}/${slug}`);
+    }
+    const [first] = content.getAllPosts();
+    assert.equal(content.getRawSource(first.slug)?.meta.title, first.title);
+  }
 });
 
 test('an unpublished file is not a valid slug', () => {
