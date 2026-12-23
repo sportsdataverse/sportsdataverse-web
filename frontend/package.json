@@ -35,7 +35,7 @@
     "github-slugger": "^2.0.0",
     "globby": "^17.0.0",
     "gray-matter": "^4.0.3",
-    "lucide-react": "^0.469.0",
+    "lucide-react": "^1.94.0",
     "mdast-util-to-string": "^4.0.0",
     "mongodb": "^7.9.0",
     "motion": "^12.23.0",
