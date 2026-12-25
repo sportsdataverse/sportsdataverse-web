@@ -2,17 +2,9 @@
 
 import { StatusBadge, formatBytes, timeAgo } from "@components/platform/widgets";
 import type { DbStatusDoc } from "@lib/platform/schemas";
+import { heartbeatBadge } from "@lib/platform/timerStatus";
 
-/** A heartbeat older than this is flagged stale (droplet cron is daily). */
-const STALE_AFTER_MS = 26 * 60 * 60 * 1000;
-
-function statusOf(status: DbStatusDoc): string {
-  if (!status.ok) return "failed";
-  const age = Date.now() - Date.parse(status.collected_at);
-  return Number.isNaN(age) || age > STALE_AFTER_MS ? "stale" : "ok";
-}
-
-export default function DatabaseClient({ statuses }: { statuses: DbStatusDoc[] }) {
+export default function DatabaseClient({ statuses, now }: { statuses: DbStatusDoc[]; now: number }) {
   return (
     <>
       <div className="mb-6 flex items-center justify-between gap-4">
@@ -38,7 +30,7 @@ export default function DatabaseClient({ statuses }: { statuses: DbStatusDoc[] }
                 <h2 className="font-barlow text-xl font-semibold">
                   {status.host_label ?? status.source}
                 </h2>
-                <StatusBadge status={statusOf(status)} />
+                <StatusBadge status={heartbeatBadge(status, now)} />
                 <span className="font-inter text-xs text-muted-foreground" suppressHydrationWarning>
                   heartbeat {timeAgo(status.collected_at)} · received {timeAgo(status.received_at)}
                 </span>

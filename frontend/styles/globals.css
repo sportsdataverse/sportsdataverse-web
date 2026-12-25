@@ -325,6 +325,12 @@ pre::-webkit-scrollbar { display: none; }
   background-color: #10141c;
 }
 
+/* The typography plugin prints literal backticks around inline code. */
+.prose :not(pre) > code::before,
+.prose :not(pre) > code::after {
+  content: none;
+}
+
 /* Code line numbers + highlighting */
 code { counter-reset: line; }
 code span.line { padding: 0px 12px; border-left: 4px solid transparent; }
