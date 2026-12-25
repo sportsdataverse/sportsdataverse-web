@@ -2,7 +2,12 @@ name: Production catalog health
 
 on:
   schedule:
-    - cron: '13,43 * * * *'
+    # Give the watchdog six opportunities per 90 minutes. GitHub can delay
+    # or drop scheduled events, especially at the top of the hour.
+    - cron: '8 * * * *'
+    - cron: '23 * * * *'
+    - cron: '38 * * * *'
+    - cron: '53 * * * *'
   workflow_dispatch:
 
 permissions:

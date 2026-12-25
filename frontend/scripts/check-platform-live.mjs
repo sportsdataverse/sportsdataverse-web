@@ -8,14 +8,29 @@ const baseURL = "https://www.sportsdataverse.org";
 const member = process.argv.includes("--member");
 if (member && process.env.CI) throw new Error("Interactive member check is local only");
 
-const providers = await fetch(baseURL + "/api/auth/providers", { redirect: "error", signal: AbortSignal.timeout(15000) });
-assert.equal(providers.status, 200);
-assert.equal((await providers.json()).github?.id, "github");
-const guest = await fetch(baseURL + memberQuery, { redirect: "error", signal: AbortSignal.timeout(15000) });
-assert.equal(guest.status, 401);
-console.log("GitHub provider and guest denial passed.");
+async function checkProvider() {
+  const providers = await fetch(baseURL + "/api/auth/providers", { redirect: "error", signal: AbortSignal.timeout(15000) });
+  assert.equal(providers.status, 200);
+  assert.equal((await providers.json()).github?.id, "github");
+}
 
-if (member) {
+async function checkGuest() {
+  const guest = await fetch(baseURL + memberQuery, { redirect: "error", signal: AbortSignal.timeout(15000) });
+  assert.equal(guest.status, 401);
+}
+
+// Collect both results even if the provider endpoint is unavailable.
+const checks = await Promise.allSettled([checkProvider(), checkGuest()]);
+for (const [index, check] of checks.entries()) {
+  const name = index === 0 ? "GitHub provider" : "Guest denial";
+  if (check.status === "fulfilled") console.log(name, "passed.");
+  else {
+    console.error(name, "failed.", check.reason.message);
+    process.exitCode = 1;
+  }
+}
+
+if (member && !process.exitCode) {
   const browser = await (await loadChromium()).launch({ ...launchOptions(), headless: false });
   try {
     const context = await browser.newContext({ baseURL });

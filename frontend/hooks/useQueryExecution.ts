@@ -34,7 +34,6 @@ export default function useQueryExecution() {
     // the names this run asked for: the response carries none, and the builder may move on before it lands
     const asked = { id: ++runId.current, schema, table, params: params.toString() };
     setRunning(true);
-    setSqlResult(null);
     try {
       const res = await fetch(`/api/platform/query/run?${asked.params}`);
       if (!res.ok) {
@@ -43,6 +42,8 @@ export default function useQueryExecution() {
       }
       const body = (await res.json()) as Pick<QueryResult, "data" | "count">;
       if (asked.id !== runId.current) return;
+      // Preserve the active SQL view until replacement API rows arrive.
+      setSqlResult(null);
       setResult({ ...body, params: asked.params, schema_name: asked.schema, table: asked.table });
     } catch (err) {
       if (asked.id !== runId.current) return;

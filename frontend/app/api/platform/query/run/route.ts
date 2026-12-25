@@ -1,5 +1,6 @@
 import { requireMemberApp } from "@lib/platform/auth";
 import { LIMITS, memberSubject, rateLimited } from "@lib/routeLimit";
+import { duplicateKeys } from "@lib/platform/queryKeys";
 import { dataApi } from "@lib/platform/orch";
 
 /**
@@ -20,10 +21,12 @@ export async function GET(req: Request) {
   if (!ident.test(schema) || !ident.test(table)) {
     return Response.json({ message: "invalid schema/table" }, { status: 400 });
   }
-  const params: Record<string, string> = {};
-  url.searchParams.forEach((v, k) => {
-    if (k !== "schema" && k !== "table") params[k] = v;
-  });
+  if (duplicateKeys(url.searchParams.keys()).size) {
+    return Response.json({ message: "Duplicate query parameters" }, { status: 400 });
+  }
+  url.searchParams.delete("schema");
+  url.searchParams.delete("table");
+  const params = Object.fromEntries(url.searchParams);
   const upstream = await dataApi(`/v1/${schema}/${table}`, {
     searchParams: params,
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import {
@@ -12,7 +12,6 @@ import {
   Loader2,
   Play,
   Plus,
-  Terminal,
   X,
 } from "lucide-react";
 import fetcher from "@lib/fetcher";
@@ -29,6 +28,8 @@ import {
 } from "@components/ui/select";
 import { Skeleton } from "@components/ui/skeleton";
 import { cn } from "@lib/utils";
+import QueryResultsHeader from "./QueryResultsHeader";
+import { invalidFilterKeys } from "@lib/platform/queryKeys";
 import ResultsGrid from "@components/platform/ResultsGrid";
 import { columnTip, tableTip } from "@lib/platform/glossary";
 import {
@@ -104,15 +105,14 @@ export default function QueryBuilder({
   const [dragChip, setDragChip] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filter[]>(initial.filters);
   const [select, setSelect] = useState<string[]>(initial.select);
+  const filterErrorId = useId();
+  const [offset, setOffset] = useState(initial.offset ?? "");
+  const [cursor, setCursor] = useState(initial.cursor ?? "");
   const [order, setOrder] = useState(initial.order);
   const [limit, setLimit] = useState(initial.limit);
   const execution = useQueryExecution();
-  const { result, running, sqlBusy, sqlResult } = execution;
+  const { result, running, sqlResult } = execution;
   const [copied, setCopied] = useState(false);
-
-  // --- SQL-on-result (DuckDB over the fetched rows) ---
-  const [sql, setSql] = useState("");
-  const [sqlOpen, setSqlOpen] = useState(false);
 
   const { data: tablesPayload } = useSWR<{
     schema_name: string;
@@ -161,13 +161,16 @@ export default function QueryBuilder({
     setFilters([]);
     setSelect([]);
     setOrder("");
-    setSqlOpen(false);
+    setOffset("");
+    setCursor("");
     setColSearch("");
     // A linked-in sort/filter belongs to the table it came with; the tint is the reader's.
     setGridView((g) => ({ ...EMPTY_GRID, tint: g.tint }));
   }
 
-  const params = queryViewParams({ schema, table, filters, select, order, limit });
+  const invalid = invalidFilterKeys(filters);
+  const canExport = Boolean(table && (result || !invalid.size));
+  const params = queryViewParams({ schema, table, filters, select, order, limit, offset, cursor });
   // Only a successful Run changes the request behind visible rows. Grid keys
   // belong to the page URL alone. Before the first result, share the draft.
   const applied = result?.params ?? params.toString();
@@ -176,8 +179,9 @@ export default function QueryBuilder({
   gridViewParams(gridView, pageParams);
   useUrlMirror(pageParams);
 
-  const run = () => execution.run(schema, table, params);
-  const runSql = () => execution.runSql(sql);
+  const run = () => {
+    if (!invalid.size) void execution.run(schema, table, params);
+  };
 
   // A shared link runs its query once.
   useEffect(() => {
@@ -304,7 +308,16 @@ export default function QueryBuilder({
                 onChange={(e) => setLimit(Number(e.target.value) || 100)}
               />
             </div>
-            <Button onClick={run} disabled={!table || running} className="gap-2">
+            {cursor ? (
+              <Button variant="outline" onClick={() => setCursor("")}>Clear page cursor</Button>
+            ) : (
+              <label className="flex flex-col gap-1.5 font-mono text-xs text-muted-foreground">
+                offset
+                <Input type="number" min={0} className="w-24" value={offset} placeholder="0"
+                  onChange={event => setOffset(event.target.value)} />
+              </label>
+            )}
+            <Button onClick={run} disabled={!table || running || invalid.size > 0} className="gap-2">
               {running ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -315,7 +328,7 @@ export default function QueryBuilder({
             <Button
               variant="outline"
               onClick={downloadCsv}
-              disabled={!table}
+              disabled={!canExport}
               className="gap-2"
             >
               <Download className="size-4" /> CSV
@@ -332,7 +345,7 @@ export default function QueryBuilder({
 
           {/* table picker: searchable chip rail, not a blind dropdown */}
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-muted-foreground">
                 table ({tables.length})
               </span>
@@ -406,6 +419,11 @@ export default function QueryBuilder({
                     <Plus className="size-3" /> add
                   </Button>
                 </div>
+                {invalid.size ? (
+                  <p id={filterErrorId} role="alert" className="break-all text-sm text-destructive">
+                    Duplicate or reserved filter keys: {[...invalid].join(", ")}. Use each column and operator only once.
+                  </p>
+                ) : null}
                 {filters.map((f, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
                     <Select
@@ -455,6 +473,8 @@ export default function QueryBuilder({
                     </Select>
                     <Input
                       className="w-44 font-mono text-xs"
+                      aria-invalid={f.value !== "" && invalid.has(f.column + f.op)}
+                      aria-describedby={f.value !== "" && invalid.has(f.column + f.op) ? filterErrorId : undefined}
                       placeholder="value"
                       value={f.value}
                       onChange={(e) =>
@@ -467,6 +487,7 @@ export default function QueryBuilder({
                       variant="ghost"
                       size="icon"
                       className="size-7"
+                      aria-label="Remove filter"
                       onClick={() => setFilters((fs) => fs.filter((_, j) => j !== i))}
                     >
                       <X className="size-3.5" />
@@ -477,7 +498,7 @@ export default function QueryBuilder({
 
               {/* column selection: search + rearrangement (order = API select order) */}
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs text-muted-foreground">
                     columns ({select.length ? `${select.length} selected` : "all"})
                   </span>
@@ -558,12 +579,13 @@ export default function QueryBuilder({
 
               <div className="flex items-start gap-2">
                 <pre className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-3 font-mono text-xs leading-5">
-                  {curl}
+                  {canExport ? curl : "Resolve filter errors to generate curl."}
                 </pre>
                 <Button
                   variant="secondary"
                   size="sm"
                   className="gap-2 font-mono text-xs"
+                  disabled={!canExport}
                   onClick={async () => {
                     await navigator.clipboard.writeText(curl);
                     setCopied(true);
@@ -583,67 +605,8 @@ export default function QueryBuilder({
 
       {result ? (
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center font-display text-base">
-              {result.count} rows
-              <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
-                {result.schema_name}.{result.table}
-              </span>
-              <Button
-                variant={sqlOpen ? "secondary" : "outline"}
-                size="sm"
-                className="ml-auto gap-2 font-mono text-xs"
-                onClick={() => {
-                  setSqlOpen((o) => !o);
-                  if (!sql)
-                    setSql("SELECT *\nFROM result\nLIMIT 100");
-                }}
-              >
-                <Terminal className="size-3.5" /> SQL on result
-              </Button>
-            </CardTitle>
-          </CardHeader>
+          <QueryResultsHeader execution={execution} />
           <CardContent className="flex flex-col gap-4">
-            {sqlOpen ? (
-              <div className="flex flex-col gap-2">
-                <p className="font-mono text-xs text-muted-foreground">
-                  Reshape the fetched rows with DuckDB — the result set is the{" "}
-                  <code>result</code> table. Runs entirely in your browser.
-                </p>
-                <textarea
-                  value={sql}
-                  onChange={(e) => setSql(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runSql();
-                  }}
-                  rows={4}
-                  spellCheck={false}
-                  className="w-full rounded-md border border-input bg-card p-3 font-mono text-xs"
-                />
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={runSql} disabled={sqlBusy || running} className="gap-2">
-                    {sqlBusy ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Play className="size-3.5" />
-                    )}
-                    Run SQL
-                  </Button>
-                  {sqlResult ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={execution.showRaw}
-                      disabled={sqlBusy}
-                      className="font-mono text-xs"
-                    >
-                      back to raw rows
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-
             {sqlResult ? (
               // Its own instance (key): the SQL view is not in the URL, and sharing
               // the raw-rows grid's slot would re-map, then lose, that grid's view.

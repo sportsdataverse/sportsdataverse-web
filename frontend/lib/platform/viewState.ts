@@ -10,6 +10,7 @@
  * Filters everywhere speak the Data API's language — `col`, `col__gte`, … —
  * so a Query page URL and its curl are the same request.
  */
+import { QUERY_RESERVED } from "./queryKeys.ts";
 import { WP_SPORTS } from "../../content/wp.ts";
 import { TREND_SPORTS } from "../../content/trends.ts";
 import { LOOKUP_SPORTS } from "../../content/lookups.ts";
@@ -113,11 +114,12 @@ export function exploreViewParams(v: ExploreView): URLSearchParams {
 
 // --- Query (the URL IS the Data API request) ---------------------------------
 
-export type QueryView = { schema: string; table: string; filters: ApiFilter[]; select: string[]; order: string; limit: number };
-const QUERY_RESERVED = new Set(["schema", "table", "select", "order", "limit"]);
+export type QueryView = { schema: string; table: string; filters: ApiFilter[]; select: string[]; order: string; limit: number; offset?: string; cursor?: string };
 
 export function parseQueryView(sp: URLSearchParams, schemas: string[]): QueryView {
   const table = (sp.get("table") ?? "").slice(0, MAX_LEN);
+  const offset = sp.get("offset");
+  const cursor = sp.get("cursor");
   const order = (sp.get("order") ?? "").slice(0, MAX_LEN);
   return {
     schema: pick((sp.get("schema") ?? "").slice(0, MAX_LEN), schemas, schemas[0] ?? ""),
@@ -127,6 +129,8 @@ export function parseQueryView(sp: URLSearchParams, schemas: string[]): QueryVie
       .split(",")
       .map((c) => c.slice(0, MAX_LEN))
       .filter((c) => COLUMN.test(c)),
+    ...(offset ? { offset } : {}),
+    ...(cursor ? { cursor } : {}),
     order: COLUMN.test(order.replace(/^-/, "")) ? order : "",
     limit: clamp(Number(sp.get("limit") ?? 100), 1, 10_000, 100),
   };
@@ -138,6 +142,8 @@ export function queryViewParams(v: QueryView): URLSearchParams {
   writeFilters(p, v.filters, "");
   if (v.select.length) p.set("select", v.select.join(","));
   if (v.order) p.set("order", v.order);
+  if (v.offset) p.set("offset", v.offset);
+  if (v.cursor) p.set("cursor", v.cursor);
   p.set("limit", String(v.limit));
   return p;
 }
