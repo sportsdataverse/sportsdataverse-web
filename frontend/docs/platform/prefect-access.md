@@ -7,7 +7,7 @@ schedules), tunnel to the droplet — the Prefect server binds to localhost only
 and is **never** exposed publicly:
 
 ```sh
-ssh -L 4200:127.0.0.1:4200 root@sdv-data   # 161.35.59.239
+ssh -L 4200:127.0.0.1:4200 root@sdv-data   # the batch droplet, by its SSH alias (not sdv-pg or sdv-api)
 # then open http://localhost:4200
 ```
 
