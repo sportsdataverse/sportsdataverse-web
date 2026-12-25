@@ -13,10 +13,9 @@ const components = {
 };
 
 /**
- * Server-side MDX renderer for the App Router. Same rehype chain as the old
- * `MDXContent.getPostFromSlug` serialize path (slug anchors, autolinked
- * headings, shiki one-dark-pro highlighting), but compiled in the RSC pass —
- * no client hydration cost for static prose. remark-gfm adds GitHub-flavored
+ * Server-side MDX renderer for the App Router: slug anchors, autolinked
+ * headings and shiki one-dark-pro highlighting, compiled in the RSC pass, so
+ * static prose has no client hydration cost. remark-gfm adds GitHub-flavored
  * Markdown (pipe tables, strikethrough, task lists, footnotes, bare-URL links).
  */
 export function MdxRenderer({ source }: { source: string }) {
