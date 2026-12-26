@@ -22,9 +22,10 @@ import { NOT_PROVED, SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
 
 /**
- * Which text of the Terms of Use and API terms a buyer agrees to: the later effective date of the two as YYYY-MM-DD, or a
- * draft's date until they have one. sdv-db stores it on the Stripe session and subscription with the time, so one version
- * must always mean one text: a change to either page needs a new version here (test/billing.test.ts pins them together).
+ * Which text of the Terms of Use, API terms and Privacy Policy a buyer agrees to: the latest effective date of the three
+ * as YYYY-MM-DD, or a draft's date until they have one. sdv-db stores it on the Stripe session and subscription with the
+ * time, so one version must always mean one text: a change to any of them needs a new version here (test/billing.test.ts
+ * pins them together).
  * The box's own words (BillingButton.tsx) must say what the terms say about disputes.
  */
 export const TERMS_VERSION = "draft-2026-12-26";

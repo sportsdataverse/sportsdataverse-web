@@ -86,7 +86,7 @@ export default function BillingButton({
         <Link className="underline" href="/account">
           account
         </Link>
-        ; you keep the plan to the end of the month you paid for. No refunds for part of a month. Taxes may apply.
+        ; you keep the plan to the end of the billing period you paid for. No refunds for part of a month. Taxes may apply.
       </p>
       <label className="my-3 flex items-start gap-2 text-xs">
         <input type="checkbox" name="terms" required className="mt-0.5 h-4 w-4 shrink-0 rounded border-input text-primary focus:ring-primary/30" />

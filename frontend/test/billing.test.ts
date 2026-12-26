@@ -151,14 +151,14 @@ test('billingPost: no agreement to the current terms, no sale: the Data API is n
   assert.equal(api.calls.length, 0);
 });
 
-// A sale records the version alone, so one version must always mean one text. If this fails you changed /terms or
-// /api-terms: give them a new TERMS_VERSION in lib/billing.ts, check the box's words, then put the new pair here.
+// A sale records the version alone, so one version must always mean one text. If this fails you changed /terms,
+// /api-terms or the privacy policy buyers agree to: give them a new TERMS_VERSION in lib/billing.ts, check the box's words, then put the new pair here.
 test('a terms version names one text, in a form sdv-db accepts', () => {
-  const text = ['terms-of-use', 'api-terms']
+  const text = ['terms-of-use', 'api-terms', 'privacy-policy-draft']
     .map((f) => readFileSync(new URL(`../static_pages/${f}.mdx`, import.meta.url), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\s+/g, ' '))
     .join('\n');
   assert.match(TERMS_VERSION, /^(draft-)?\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '289ccfa7bb85d13b']);
+  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '5721b6e34c1e493c']);
 });
 
 test('the checkout button is a form whose terms box is required and links the terms', () => {
@@ -169,6 +169,7 @@ test('the checkout button is a form whose terms box is required and links the te
   assert.doesNotMatch(box, /hecked/);
   for (const href of ['/api-terms', '/terms', '/privacy']) assert.ok(src.includes(`href="${href}"`), href);
   assert.match(src, /billed today and every month until you cancel/);
+  assert.match(src, /to the end of the billing period you paid for/);
   // each page follows the sign-up switch per request, so an open checkout never links a page built while it was off
   for (const page of ['api-terms', 'terms', 'privacy']) {
     assert.match(readFileSync(new URL(`../app/(site)/${page}/page.tsx`, import.meta.url), 'utf8'), /export const dynamic = "force-dynamic";/, page);
