@@ -168,6 +168,9 @@ test('the checkout button is a form whose terms box is required and links the te
   assert.match(box, /\srequired\s/);
   assert.doesNotMatch(box, /hecked/);
   for (const href of ['/api-terms', '/terms', '/privacy']) assert.ok(src.includes(`href="${href}"`), href);
+  // The courts are named in the terms, not in the box.
+  assert.match(readFileSync(new URL('../static_pages/terms-of-use.mdx', import.meta.url), 'utf8'), /state or federal courts in Leon County, Florida/);
+  assert.doesNotMatch(src, /Leon County/);
   assert.match(src, /billed today and every month until you cancel/);
   assert.match(src, /to the end of the billing period you paid for/);
   // The two terms pages follow the sign-up switch per request, so an open checkout never links a 404 built while it

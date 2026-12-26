@@ -98,8 +98,8 @@ export default function BillingButton({
           , the{" "}
           <Link className="underline" href="/terms">
             Terms of Use
-          </Link>
-          , including that disputes go to court in Leon County, Florida, and the{" "}
+          </Link>{" "}
+          and the{" "}
           <Link className="underline" href="/privacy">
             Privacy Policy
           </Link>
