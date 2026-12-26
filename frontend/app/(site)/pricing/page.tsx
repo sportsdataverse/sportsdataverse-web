@@ -11,15 +11,19 @@ import { CONTACT_EMAIL } from "@content/links";
 import { signupEnabled } from "@lib/accountApi";
 import { billingOwner } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
-import { requireOrgMember } from "@lib/platform/auth";
+import { audience } from "@lib/flags";
+import { platformSession } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
+/** Everyone once SDV_FLAG_PRICING=on (paid launch); until then org members, as a preview. */
+const canSeePlans = async () => audience("pricing").everyone || (await platformSession())?.isOrgMember === true;
+
 export async function generateMetadata(): Promise<Metadata> {
-  if (!(await requireOrgMember())) return {};
+  if (!(await canSeePlans())) return {};
   return {
     title: "Pricing",
-    robots: { index: false },
+    ...(audience("pricing").everyone ? {} : { robots: { index: false } }),
     description: `SportsDataverse Data API plans: free, ${CHECKOUT_TIERS.map((n) => `$${TIERS[n].priceUsd}`).join(", ")} a month, and Enterprise by contract. The packages and open data stay free.`,
   };
 }
@@ -98,10 +102,9 @@ async function DocsLink() {
 }
 
 export default async function PricingPage() {
-  const session = await requireOrgMember();
-  if (!session) notFound();
+  if (!(await canSeePlans())) notFound();
   const signup = signupEnabled();
-  const signedIn = signup && billingOwner(session) !== null;
+  const signedIn = signup && billingOwner(await platformSession()) !== null;
   // Members can preview plans before comparison and product tabs launch.
   const tabs = await isFlagOn("pricing");
   return (

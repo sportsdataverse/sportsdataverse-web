@@ -6,13 +6,18 @@ import PricingTabs from "@components/site/PricingTabs";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@components/ui/table";
 import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
+import { audience } from "@lib/flags";
 import { LIVE_LEAGUES, TIERS, fmtCalls, type Tier } from "@lib/tiers";
 
 // The `pricing` flag (lib/flags.ts) gates this page: off, it is the site's 404 with no page title.
 export async function generateMetadata(): Promise<Metadata> {
   if (!(await isFlagOn("pricing"))) return {};
-  // Preview until launch; lib/sitemap.ts also keeps it out on this text. Drop it when the flag goes public.
-  return { title: "Compare plans", robots: { index: false } };
+  // Search engines see it, and lib/sitemap.ts lists it, once the flag is on for everyone.
+  return {
+    title: "Compare plans",
+    description: "SportsDataverse Data API plans side by side: price, calls, request rate, live play-by-play and exports.",
+    ...(audience("pricing").everyone ? {} : { robots: { index: false } }),
+  };
 }
 
 export const dynamic = "force-dynamic";
