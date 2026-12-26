@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingApi, billingBody, billingNext, billingOwner, billingPost, billingReply, canChangePlan, isPlan, isStripeUrl } from '../lib/billing.ts';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { billingApi, billingBody, billingNext, billingOwner, billingPost, billingReply, canChangePlan, isPlan, isStripeUrl, TERMS_VERSION } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
   assert.equal(billingOwner({ owner: 'email:a@b.org', login: 'octo' }), 'email:a@b.org');
@@ -124,9 +126,9 @@ test('billingPost: signed out, a bad plan or the limiter stop it before the Data
   assert.equal((await billingPost('checkout', null, { tier: 'pro' }, deps)).status, 401);
   assert.equal((await billingPost('portal', {}, null, deps)).status, 401);
   for (const tier of ['free', 'commercial', undefined]) {
-    assert.equal((await billingPost('checkout', { login: 'octo' }, { tier }, deps)).status, 422);
+    assert.equal((await billingPost('checkout', { login: 'octo' }, { tier, terms_version: TERMS_VERSION }, deps)).status, 422);
   }
-  const limited = await billingPost('checkout', { login: 'octo' }, { tier: 'pro' }, {
+  const limited = await billingPost('checkout', { login: 'octo' }, { tier: 'pro', terms_version: TERMS_VERSION }, {
     ...deps,
     limited: async (owner) =>
       owner === 'gh:octo' ? new Response('slow down', { status: 429, headers: { 'Retry-After': '30' } }) : null,
@@ -138,9 +140,52 @@ test('billingPost: signed out, a bad plan or the limiter stop it before the Data
   assert.equal(api.calls.length, 0);
 });
 
-test("billingPost: the owner is the session's, the body only names the plan", async () => {
+test('billingPost: no agreement to the current terms, no sale: the Data API is never asked', async () => {
   const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
-  const res = await billingPost('checkout', { owner: 'gh:Octo' }, { tier: 'pro', owner: 'gh:victim' }, {
+  for (const terms_version of [undefined, null, '', true, 'draft-2026-01-01']) {
+    const res = await billingPost('checkout', { login: 'octo' }, { tier: 'pro', terms_version }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+    const body = await res.json();
+    assert.deepEqual([res.status, body.error], [422, 'terms_not_agreed'], String(terms_version));
+    assert.deepEqual(billingNext(res.status, body, '/pricing'), { message: body.message });
+  }
+  assert.equal(api.calls.length, 0);
+});
+
+// A sale records the version alone, so one version must always mean one text. If this fails you changed /terms,
+// /api-terms or the privacy policy buyers agree to: give them a new TERMS_VERSION in lib/billing.ts, check the box's words, then put the new pair here.
+test('a terms version names one text, in a form sdv-db accepts', () => {
+  const text = ['terms-of-use', 'api-terms', 'privacy-policy-draft']
+    .map((f) => readFileSync(new URL(`../static_pages/${f}.mdx`, import.meta.url), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\s+/g, ' '))
+    .join('\n');
+  assert.match(TERMS_VERSION, /^(draft-)?\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '52f8f9ad830f9d4b']);
+});
+
+test('the checkout button is a form whose terms box is required and links the terms', () => {
+  const src = readFileSync(new URL('../components/site/BillingButton.tsx', import.meta.url), 'utf8');
+  const box = src.match(/<input [^>]*name="terms"[^>]*>/)![0];
+  assert.match(box, /type="checkbox"/);
+  assert.match(box, /\srequired\s/);
+  assert.doesNotMatch(box, /hecked/);
+  for (const href of ['/api-terms', '/terms', '/privacy']) assert.ok(src.includes(`href="${href}"`), href);
+  // How disputes are settled is in the terms, where it stands out, and not in the box.
+  const terms = readFileSync(new URL('../static_pages/terms-of-use.mdx', import.meta.url), 'utf8');
+  assert.match(terms, /## 14\. Disputes\n\n> \*\*Please read this section\. It affects your rights\.\*\* .*Leon County, Florida.*class action.*jury trial/);
+  assert.match(terms, /state or federal courts in Leon County, Florida/);
+  assert.doesNotMatch(src, /Leon County|class action|jury/i);
+  assert.match(src, /billed today and every month until you cancel/);
+  assert.match(src, /to the end of the billing period you paid for/);
+  // The two terms pages follow the sign-up switch per request, so an open checkout never links a 404 built while it
+  // was off. The privacy page is public already and stays prebuilt for speed, refreshed within a minute of a view.
+  const page = (name: string) => readFileSync(new URL(`../app/(site)/${name}/page.tsx`, import.meta.url), 'utf8');
+  for (const name of ['api-terms', 'terms']) assert.match(page(name), /export const dynamic = "force-dynamic";/, name);
+  assert.match(page('privacy'), /export const revalidate = 60;/);
+  assert.doesNotMatch(page('privacy'), /force-dynamic/);
+});
+
+test("billingPost: the owner is the session's, the body only names the plan and the terms", async () => {
+  const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
+  const res = await billingPost('checkout', { owner: 'gh:Octo' }, { tier: 'pro', terms_version: TERMS_VERSION, owner: 'gh:victim' }, {
     limited: open,
     env: ENV,
     fetchImpl: api.fetchImpl,
@@ -150,7 +195,7 @@ test("billingPost: the owner is the session's, the body only names the plan", as
   const [call] = api.calls;
   assert.equal(call.url, 'https://api.example/v1/billing/checkout-session');
   assert.equal((call.init.headers as Record<string, string>)['X-SDV-Owner'], 'gh:octo');
-  assert.equal(call.init.body, '{"tier":"pro"}');
+  assert.deepEqual(JSON.parse(String(call.init.body)), { tier: 'pro', terms_version: TERMS_VERSION });
 
   const portal = fakeApi(200, { url: 'https://billing.stripe.com/p/1' });
   await billingPost('portal', { owner: 'email:a@b.org' }, { tier: 'pro' }, { limited: open, env: ENV, fetchImpl: portal.fetchImpl });
@@ -180,7 +225,7 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
   const res = await billingPost('portal', session, null, { limited: open, env: {}, fetchImpl: api.fetchImpl, log });
   assert.ok(res.status === 503 && api.calls.length === 0 && lines.at(-1)?.includes('PROXY_KEY'));
   // a 429 keeps its Retry-After; a 409 is the buyer's, not logged
-  const busy = await billingPost('checkout', session, { tier: 'pro' }, {
+  const busy = await billingPost('checkout', session, { tier: 'pro', terms_version: TERMS_VERSION }, {
     limited: open,
     env: ENV,
     fetchImpl: fakeApi(429, { detail: 'too many open checkouts' }, { 'Retry-After': '60' }).fetchImpl,
@@ -188,7 +233,7 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
   });
   assert.ok(busy.status === 429 && busy.headers.get('Retry-After') === '60');
   assert.equal(lines.at(-1), 'billing checkout: Data API answered 429: too many open checkouts');
-  const odd = await billingPost('checkout', session, { tier: 'pro' }, {
+  const odd = await billingPost('checkout', session, { tier: 'pro', terms_version: TERMS_VERSION }, {
     limited: open,
     env: ENV,
     fetchImpl: fakeApi(429, { detail: 'x' }, { 'Retry-After': 'Fri, 01 Jan 2027 00:00:00 GMT' }).fetchImpl,
@@ -200,7 +245,7 @@ test("billingPost logs the site's own failures (status only) and forwards Retry-
     [409, 'already_subscribed'],
     [404, 'no_billing_account'],
   ] as const) {
-    const res = await billingPost('checkout', session, { tier: 'pro' }, {
+    const res = await billingPost('checkout', session, { tier: 'pro', terms_version: TERMS_VERSION }, {
       limited: open,
       env: ENV,
       fetchImpl: fakeApi(status, { detail: { error } }).fetchImpl,
@@ -225,12 +270,12 @@ test('billingPost: {flow: "plan"} opens the plan picker; anything else is the po
   }
   // checkout never takes the flow
   const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
-  await billingPost('checkout', session, { tier: 'pro', flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
+  await billingPost('checkout', session, { tier: 'pro', terms_version: TERMS_VERSION, flow: 'plan' }, { limited: open, env: ENV, fetchImpl: api.fetchImpl });
   assert.equal(api.calls[0].url, 'https://api.example/v1/billing/checkout-session');
 });
 
 test('the buttons post the plan, or the flow, or nothing; Change plan shows only for a live plan', () => {
-  assert.equal(billingBody('pro'), '{"tier":"pro"}');
+  assert.deepEqual(JSON.parse(billingBody('pro')!), { tier: 'pro', terms_version: TERMS_VERSION });
   assert.equal(billingBody(undefined, 'plan'), '{"flow":"plan"}');
   assert.equal(billingBody(), undefined);
   const sub = (over: object) => ({ status: 'active', cancel_at_period_end: false, ends_at: null, ...over });

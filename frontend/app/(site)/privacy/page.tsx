@@ -6,6 +6,11 @@ import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import StaticProse from "@components/site/StaticProse";
 import { signupEnabled } from "@lib/accountApi";
 
+// Visitors read this page today, so it stays prebuilt: rendered per request, its first paint went from about
+// 0.4 s to between 0.5 and 2.7 s. The short refresh corrects a build that could not read the sign-up switch, and
+// follows a flip after a view or two. Redeploy after a flip (SETUP-packages-auth.md) to switch the text at once.
+export const revalidate = 60;
+
 export function generateMetadata(): Metadata {
   const draft = signupEnabled();
   return {
