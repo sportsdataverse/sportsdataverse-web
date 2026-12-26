@@ -42,7 +42,8 @@ test('the plans pages are in the sitemap only while their flag is on for everyon
 
 test('noindex pages stay out, and public pages and posts stay in', async () => {
   const listed = await paths();
-  for (const p of ['/pricing', '/pricing/compare', '/account', '/signup']) assert.ok(!listed.includes(p), p);
+  // the plans pages follow SDV_FLAG_PRICING, which the test above covers in every state
+  for (const p of ['/account', '/signup']) assert.ok(!listed.includes(p), p);
   for (const p of ['', '/packages', '/stats', '/blog/intro-to-hoopR', '/snippets/baseballr-statcast-exit-velocity']) assert.ok(listed.includes(p), p);
 });
 
