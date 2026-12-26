@@ -26,8 +26,8 @@ import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
  * as YYYY-MM-DD, or a draft's date until they have one. sdv-db stores it on the Stripe session and subscription with the
  * time, so one version must always mean one text: a change to any of them needs a new version here (test/billing.test.ts
  * pins them together).
- * The box (BillingButton.tsx) links the terms and leaves the courts to them (owner, 2026-12-26). If the terms gain
- * class-action or jury waivers, name those in the box too.
+ * The box (BillingButton.tsx) only links the three. How disputes are settled is said in the terms alone (owner, 2026-12-26),
+ * where it has to stand out: Section 14 opens with a notice.
  */
 export const TERMS_VERSION = "draft-2026-12-26";
 

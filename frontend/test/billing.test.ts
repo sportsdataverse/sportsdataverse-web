@@ -158,7 +158,7 @@ test('a terms version names one text, in a form sdv-db accepts', () => {
     .map((f) => readFileSync(new URL(`../static_pages/${f}.mdx`, import.meta.url), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\s+/g, ' '))
     .join('\n');
   assert.match(TERMS_VERSION, /^(draft-)?\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '5721b6e34c1e493c']);
+  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '2788526548e2947e']);
 });
 
 test('the checkout button is a form whose terms box is required and links the terms', () => {
@@ -168,9 +168,11 @@ test('the checkout button is a form whose terms box is required and links the te
   assert.match(box, /\srequired\s/);
   assert.doesNotMatch(box, /hecked/);
   for (const href of ['/api-terms', '/terms', '/privacy']) assert.ok(src.includes(`href="${href}"`), href);
-  // The courts are named in the terms, not in the box.
-  assert.match(readFileSync(new URL('../static_pages/terms-of-use.mdx', import.meta.url), 'utf8'), /state or federal courts in Leon County, Florida/);
-  assert.doesNotMatch(src, /Leon County/);
+  // How disputes are settled is in the terms, where it stands out, and not in the box.
+  const terms = readFileSync(new URL('../static_pages/terms-of-use.mdx', import.meta.url), 'utf8');
+  assert.match(terms, /## 14\. Disputes\n\n> \*\*Please read this section\. It affects your rights\.\*\* .*Leon County, Florida.*class action.*jury trial/);
+  assert.match(terms, /state or federal courts in Leon County, Florida/);
+  assert.doesNotMatch(src, /Leon County|class action|jury/i);
   assert.match(src, /billed today and every month until you cancel/);
   assert.match(src, /to the end of the billing period you paid for/);
   // The two terms pages follow the sign-up switch per request, so an open checkout never links a 404 built while it
