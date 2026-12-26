@@ -44,10 +44,11 @@ The table below records the baseline. The branch now includes the following work
   A standalone Chromium exercise on 136 week-five CFB rows verified focus,
   original selection, pinning, sorting and the pinned-only toggle.
 
-- Pricing is an org-member preview. The route, metadata, account links and
-  navigation require membership. The pricing flag narrows the comparison and
-  Data API audience further. Packs use a separate flag. When launching publicly,
-  update the route, noindex policy, links, flag gate and preview tests together.
+- Pricing is an org-member preview until `SDV_FLAG_PRICING=on`, which is the one
+  launch switch: the route, metadata, noindex, sitemap, account links, footer and
+  navigation all read `audience("pricing").everyone`. Short of `on`, membership is
+  required and the flag narrows the comparison and Data API audience further. Packs
+  use a separate flag.
 - Chart rendering moved to components/platform/TrendCharts.tsx. The pin tray
   and hover rail live in GridComparison.tsx. The extraction preserved the NBA
   and CFB chart DOM at 390 and 1280 pixels. A subsequent fix lets the overlay

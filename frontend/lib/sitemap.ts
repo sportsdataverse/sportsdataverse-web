@@ -11,7 +11,11 @@ import { SITE } from "./metadata.ts";
 const UNLISTED = /\[|(^|\/)manage\/|^blog\/bookmark\/|^signup\//;
 const NOINDEX = /robots:\s*\{[^}]*index:\s*false/;
 // Listed exactly while their flag is on for everyone, which is when the page drops its noindex.
-const FLAGGED: Record<string, FlagName> = { "api-docs/page.tsx": "api_docs" };
+const FLAGGED: Record<string, FlagName> = {
+  "api-docs/page.tsx": "api_docs",
+  "pricing/page.tsx": "pricing",
+  "pricing/compare/page.tsx": "pricing",
+};
 
 const listed = (page: string) =>
   Object.hasOwn(FLAGGED, page)

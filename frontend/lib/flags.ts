@@ -12,8 +12,10 @@
  *   SDV_FLAG_<NAME>=on              everyone, signed in or not
  *
  * <NAME> is the flag's name upper-cased (`pricing` reads `SDV_FLAG_PRICING`).
- * During the pricing preview, flagGate.ts also requires org membership for
- * pricing, even when the configured audience is everyone.
+ * `pricing` is the launch switch for the Data API's plans: at `on`, /pricing, the
+ * comparison and /products/api open to everyone, drop their noindex, join the
+ * sitemap, and the nav, footer and /account link them. Short of `on`, flagGate.ts
+ * requires org membership whatever the audience says, and members see /pricing itself.
  * Separate tokens with commas: `pro team` is one unknown token. Admins see every flag that is not off, so a plan-only
  * flag can still be checked before anyone buys that plan. Plans match exactly,
  * with no ranking: `pro` is off for `team` (Live), so list every plan it is for. A token
@@ -37,7 +39,7 @@ import type { TierName } from "./tiers.ts";
 
 /** Every flag the site checks. Add one here before reading it. */
 export const FLAGS = {
-  /** L6: the Data API's pages: /pricing's tabs, /pricing/compare and /products/api. */
+  /** L6: the Data API's pages: /pricing, /pricing/compare and /products/api. `on` at paid launch. */
   pricing: "The Data API plan comparison and product page",
   /** The data pack and AI kit pages, /products/data-packs and /products/ai-kit (owner, 2026-12-11). */
   packs: "The data pack and AI kit pages",

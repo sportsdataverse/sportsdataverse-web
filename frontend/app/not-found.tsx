@@ -2,13 +2,14 @@ import Link from "next/link";
 import PageHeader from "@components/site/PageHeader";
 import SiteNav from "@components/site/SiteNav";
 import SiteFooter from "@components/site/SiteFooter";
+import { audience } from "@lib/flags";
 
 // The root not-found renders above the (site) layout, so it brings its own nav and footer.
 // No Ticker here: it reads Mongo, and a 404 should not.
 export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteNav />
+      <SiteNav pricing={audience("pricing").everyone} />
       <main
         id="main-content"
         tabIndex={-1}

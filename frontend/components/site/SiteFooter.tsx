@@ -18,6 +18,8 @@ const GROUPS: {
       { href: "/about", label: "About" },
       { href: "/stats", label: "Stats" },
       { href: "/status", label: "Status" },
+      // In every static page, like "Data API" below: only once the flag is on for everyone.
+      ...(audience("pricing").everyone ? [{ href: "/pricing", label: "Pricing" }] : []),
       { href: "/snippets", label: "Snippets" },
       { href: "/resources", label: "Resources" },
     ],

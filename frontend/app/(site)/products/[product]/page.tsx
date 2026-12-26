@@ -5,6 +5,7 @@ import PageHeader from "@components/site/PageHeader";
 import PricingTabs from "@components/site/PricingTabs";
 import { isFlagOn } from "@lib/flagGate";
 import { PRODUCT_PRICES } from "@lib/packs";
+import { audience } from "@lib/flags";
 import { PRODUCT_FLAG } from "@lib/pricingNav";
 import { PROSE_MEASURE } from "@lib/prose";
 
@@ -44,8 +45,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = (await params).product;
   const p = find(slug);
   if (!p || !(await isFlagOn(PRODUCT_FLAG[slug as Slug]))) return {};
-  // Preview until launch; dynamic routes stay out of lib/sitemap.ts anyway. Drop it when the flag goes public.
-  return { title: p.title, robots: { index: false } };
+  // Search engines see it once its own flag is on for everyone (dynamic routes stay out of lib/sitemap.ts).
+  return {
+    title: p.title,
+    description: p.lede,
+    ...(audience(PRODUCT_FLAG[slug as Slug]).everyone ? {} : { robots: { index: false } }),
+  };
 }
 
 export const dynamic = "force-dynamic";

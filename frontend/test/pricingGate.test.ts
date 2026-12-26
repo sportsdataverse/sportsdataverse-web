@@ -28,7 +28,12 @@ test('every page under /products and /pricing/compare 404s with its flag off', (
       /if \(!p \|\| !\(await isFlagOn\(PRODUCT_FLAG\[slug as Slug\]\)\)\) notFound\(\);|if \(!\(await isFlagOn\("pricing"\)\)\) notFound\(\);/,
       f
     );
-    assert.match(src, /robots:\s*\{[^}]*index:\s*false/, `${f} is noindex in preview`);
+    // noindex until the page's own flag is on for everyone, and never dropped on any other condition
+    assert.match(
+      src,
+      /\.\.\.\(audience\((PRODUCT_FLAG\[slug as Slug\]|"pricing")\)\.everyone \? \{\} : \{ robots: \{ index: false \} \}\)/,
+      `${f} is noindex in preview`
+    );
   }
 });
 
@@ -49,15 +54,26 @@ test('only the gated product page reads the pack prices', () => {
   assert.deepEqual(readers, [join(SITE, 'products', '[product]', 'page.tsx'), join('lib', 'packs.ts')]);
 });
 
-test('members-only /pricing hides its metadata and shows the tabs only when the flag is on', () => {
+const EVERYONE = 'audience\\("pricing"\\)\\.everyone';
+
+test('/pricing is members-only, metadata included, until the flag is on for everyone', () => {
   const src = read(join(SITE, 'pricing', 'page.tsx'));
-  assert.match(src, /if \(!\(await requireOrgMember\(\)\)\) return \{\};/);
-  assert.match(src, /const session = await requireOrgMember\(\);\s+if \(!session\) notFound\(\);/);
-  assert.match(src, /robots:\s*\{[^}]*index:\s*false/);
-  assert.match(read('lib/flagGate.ts'), /if \(name === "pricing" && !\(await requireOrgMember\(\)\)\) return false;/);
+  assert.match(src, new RegExp(`const canSeePlans = async \\(\\) => ${EVERYONE} \\|\\| \\(await platformSession\\(\\)\\)\\?\\.isOrgMember === true;`));
+  assert.match(src, /generateMetadata\(\): Promise<Metadata> \{\s+if \(!\(await canSeePlans\(\)\)\) return \{\};/);
+  assert.match(src, /export default async function PricingPage\(\) \{\s+if \(!\(await canSeePlans\(\)\)\) notFound\(\);/);
+  assert.match(src, new RegExp(`\\.\\.\\.\\(${EVERYONE} \\? \\{\\} : \\{ robots: \\{ index: false \\} \\}\\)`));
+  assert.match(read('lib/flagGate.ts'), new RegExp(`if \\(name === "pricing" && !${EVERYONE} && !\\(await requireOrgMember\\(\\)\\)\\) return false;`));
   assert.match(src, /const tabs = await isFlagOn\("pricing"\);/);
   assert.match(src, /\{tabs \? <PricingTabs current="\/pricing" \/> : null\}/);
   assert.equal(src.match(/<PricingTabs/g)?.length, 1);
+});
+
+test('every link to /pricing follows the same launch switch', () => {
+  // the nav is a client component: the server passes the switch, and only members see the link before it
+  assert.match(read('components/site/SiteNav.tsx'), /const links = pricing \|\| session\?\.isOrgMember \? \[\.\.\.LINKS, \{ href: "\/pricing"/);
+  for (const f of ['app/(site)/layout.tsx', 'app/not-found.tsx']) assert.match(read(f), new RegExp(`<SiteNav pricing=\\{${EVERYONE}\\} />`), f);
+  assert.match(read('components/site/SiteFooter.tsx'), new RegExp(`\\.\\.\\.\\(${EVERYONE} \\? \\[\\{ href: "/pricing"`));
+  assert.match(read('app/(site)/account/page.tsx'), new RegExp(`showPlans=\\{${EVERYONE} \\|\\| !!session\\.isOrgMember\\}`));
 });
 
 test('every product tab has a product page entry', () => {

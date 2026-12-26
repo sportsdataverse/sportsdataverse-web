@@ -15,7 +15,7 @@ import { auth } from "@lib/auth";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
-import { flagOn } from "@lib/flags";
+import { audience, flagOn } from "@lib/flags";
 import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
 
@@ -94,7 +94,7 @@ export default async function AccountPage() {
           )}
         </p>
       ) : (
-        <Loaded {...got} owner={owner} showPlans={!!session.isOrgMember} />
+        <Loaded {...got} owner={owner} showPlans={audience("pricing").everyone || !!session.isOrgMember} />
       )}
       {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
       {"problem" in got && got.problem === "suspended" ? (

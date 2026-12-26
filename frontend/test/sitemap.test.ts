@@ -22,6 +22,24 @@ test('/api-docs is in the sitemap only while its flag is on for everyone', async
   }
 });
 
+// SDV_FLAG_PRICING=on is the plans' launch switch: the pages drop their noindex on the same
+// `audience("pricing").everyone`, so they are never listed while noindexed or members-only.
+test('the plans pages are in the sitemap only while their flag is on for everyone', async () => {
+  const before = process.env.SDV_FLAG_PRICING;
+  try {
+    for (const [value, expected] of [[undefined, false], ['off', false], ['admin', false], ['member,pro', false], ['on,off', false], ['on', true]] as const) {
+      if (value === undefined) delete process.env.SDV_FLAG_PRICING;
+      else process.env.SDV_FLAG_PRICING = value;
+      const listed = await paths();
+      for (const p of ['/pricing', '/pricing/compare']) assert.equal(listed.includes(p), expected, `${p} at ${value}`);
+      assert.ok(!listed.some((p) => p.startsWith('/products')), 'product pages are never listed');
+    }
+  } finally {
+    if (before === undefined) delete process.env.SDV_FLAG_PRICING;
+    else process.env.SDV_FLAG_PRICING = before;
+  }
+});
+
 test('noindex pages stay out, and public pages and posts stay in', async () => {
   const listed = await paths();
   for (const p of ['/pricing', '/pricing/compare', '/account', '/signup']) assert.ok(!listed.includes(p), p);

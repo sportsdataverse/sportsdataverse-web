@@ -159,10 +159,14 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
   );
 }
 
-export default function SiteNav() {
+/**
+ * `pricing`: link /pricing for everyone (SDV_FLAG_PRICING=on). Until then only org members
+ * see the link. The server passes it, since the flag's variable never reaches the browser.
+ */
+export default function SiteNav({ pricing }: { pricing: boolean }) {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const links = session?.isOrgMember ? [...LINKS, { href: "/pricing", label: "Pricing" }] : LINKS;
+  const links = pricing || session?.isOrgMember ? [...LINKS, { href: "/pricing", label: "Pricing" }] : LINKS;
   const drawer = useRef<HTMLDialogElement>(null);
   // Back / forward can change the route without a click in the drawer.
   useEffect(() => drawer.current?.close(), [pathname]);
