@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "@components/ui/button";
 import { billingBody, billingNext } from "@lib/billing";
-import type { TierName } from "@lib/tiers";
+import { TIERS, type TierName } from "@lib/tiers";
 
 /**
- * Checkout for `tier`, or the billing portal without one (on its plan picker
- * with `flow="plan"`): asks /api/billing/* for a Stripe URL and goes there
+ * Checkout for `tier`, with how the plan renews and a box the buyer must tick
+ * to agree to the terms (ask the owner before changing the words), or the
+ * billing portal without one (on its plan picker with `flow="plan"`): asks /api/billing/* for a Stripe URL and goes there
  * (lib/billing.ts `billingNext` says where else).
  */
 export default function BillingButton({
@@ -53,16 +55,59 @@ export default function BillingButton({
     setBusy(false);
   }
 
+  const button = (
+    <Button className={className} variant={variant} type={tier ? "submit" : "button"} onClick={tier ? undefined : go} disabled={busy} aria-busy={busy}>
+      {busy ? "Opening…" : children}
+    </Button>
+  );
+  const alert = message ? (
+    <p role="alert" className="mt-2 text-sm text-destructive">
+      {message}
+    </p>
+  ) : null;
+  if (!tier) {
+    return (
+      <div>
+        {button}
+        {alert}
+      </div>
+    );
+  }
   return (
-    <div>
-      <Button className={className} variant={variant} onClick={go} disabled={busy} aria-busy={busy}>
-        {busy ? "Opening…" : children}
-      </Button>
-      {message ? (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {message}
-        </p>
-      ) : null}
-    </div>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <p className="text-xs text-muted-foreground">
+        <strong className="text-foreground">${TIERS[tier].priceUsd} a month, billed today and every month until you cancel.</strong>{" "}
+        Cancel any time from your{" "}
+        <Link className="underline" href="/account">
+          account
+        </Link>
+        ; you keep the plan to the end of the month you paid for. No refunds for part of a month. Taxes may apply.
+      </p>
+      <label className="my-3 flex items-start gap-2 text-xs">
+        <input type="checkbox" name="terms" required className="mt-0.5 h-4 w-4 shrink-0 rounded border-input text-primary focus:ring-primary/30" />
+        <span>
+          I agree to the{" "}
+          <Link className="underline" href="/api-terms">
+            API terms
+          </Link>
+          , the{" "}
+          <Link className="underline" href="/terms">
+            Terms of Use
+          </Link>
+          , including that disputes go to court in Leon County, Florida, and the{" "}
+          <Link className="underline" href="/privacy">
+            Privacy Policy
+          </Link>
+          .
+        </span>
+      </label>
+      {button}
+      {alert}
+    </form>
   );
 }

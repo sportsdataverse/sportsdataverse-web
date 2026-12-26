@@ -13,13 +13,21 @@
  * the routes are thin wrappers around `billingPost`, which it tests whole.
  *
  * The buttons on /pricing and /account are components/site/BillingButton.tsx:
- * it POSTs `{tier}` (checkout), `{flow: "plan"}` (the portal's plan picker) or
+ * it POSTs `{tier, terms_version}` (checkout, from a form whose box agrees to the terms), `{flow: "plan"}` (the portal's plan picker) or
  * nothing (the portal home), and `billingNext` below says
  * where its answer sends the browser.
  */
 
 import { NOT_PROVED, SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
+
+/**
+ * Which text of the Terms of Use and API terms a buyer agrees to: the later effective date of the two as YYYY-MM-DD, or a
+ * draft's date until they have one. sdv-db stores it on the Stripe session and subscription with the time, so one version
+ * must always mean one text: a change to either page needs a new version here (test/billing.test.ts pins them together).
+ * The box's own words (BillingButton.tsx) must say what the terms say about disputes.
+ */
+export const TERMS_VERSION = "draft-2026-12-26";
 
 export function isPlan(value: unknown): value is TierName {
   return typeof value === "string" && (CHECKOUT_TIERS as readonly string[]).includes(value);
@@ -80,9 +88,9 @@ export async function billingApi(
   });
 }
 
-/** What a billing button posts: `{tier}` for checkout, `{flow}` for the plan picker, else nothing. */
+/** What a billing button posts: `{tier}` and the terms version shown for checkout, `{flow}` for the plan picker, else nothing. */
 export function billingBody(tier?: TierName, flow?: "plan"): string | undefined {
-  return tier ? JSON.stringify({ tier }) : flow ? JSON.stringify({ flow }) : undefined;
+  return tier ? JSON.stringify({ tier, terms_version: TERMS_VERSION }) : flow ? JSON.stringify({ flow }) : undefined;
 }
 
 /**
@@ -180,11 +188,11 @@ export type BillingDeps = {
 };
 
 /**
- * The whole of `POST /api/billing/checkout` (`kind` "checkout", body `{tier}`)
+ * The whole of `POST /api/billing/checkout` (`kind` "checkout", body `{tier, terms_version}`)
  * and `/api/billing/portal` (body `{flow: "plan"}` opens Stripe's plan picker,
  * which shows the new price and asks before charging), for the session `auth()`
- * returned. The owner is the session's; nothing but the plan or flow is read
- * from the body.
+ * returned. The owner is the session's; nothing but the plan, the terms version
+ * or the flow is read from the body. No sale without agreement to today's terms.
  */
 export async function billingPost(
   kind: "checkout" | "portal",
@@ -206,7 +214,17 @@ export async function billingPost(
         { status: 422 }
       );
     }
-    send = { tier };
+    if ((body as { terms_version?: unknown }).terms_version !== TERMS_VERSION) {
+      return Response.json(
+        {
+          success: false,
+          error: "terms_not_agreed",
+          message: "Agree to the current terms to buy a plan. If you ticked the box, reload the page and try again.",
+        },
+        { status: 422 }
+      );
+    }
+    send = { tier, terms_version: TERMS_VERSION };
   }
   const limited = await deps.limited(owner);
   if (limited) {

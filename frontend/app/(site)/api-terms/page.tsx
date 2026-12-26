@@ -5,6 +5,10 @@ import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import StaticProse from "@components/site/StaticProse";
 import { signupEnabled } from "@lib/accountApi";
 
+// Read the sign-up switch on each request. Built ahead, the page could keep a build-time "off" for an hour
+// while checkout asks buyers to agree to it.
+export const dynamic = "force-dynamic";
+
 // The draft's title and description stay off the flag-off 404 too.
 export function generateMetadata(): Metadata {
   if (!signupEnabled()) return {};
