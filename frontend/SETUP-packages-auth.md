@@ -106,8 +106,9 @@ has a 3 s timeout, so an API that hangs delays a cold start by up to 3 s.
 the status call; any other value does nothing. Customer sessions end only on a known
 off (forced, or the API said so), never while the API is unreachable. Dynamic pages
 follow a flip within about a minute; statically built pages (the feedback button on
-`/` and the blog) keep the value they were built with until the next deploy, so redeploy
-once after flipping. The route must exist in sdv-db before this code ships: until then
+`/` and the blog) keep the value they were built with until the next deploy, and `/privacy`
+can serve the old text for a view or two, so redeploy once after flipping, before
+checkout opens. The route must exist in sdv-db before this code ships: until then
 sdv-db's catch-all answers 401, and every 401 counts toward its per-IP failed-auth
 budget (`SDV_API_AUTH_FAIL_MAX`), which Vercel's other bearer calls share.
 

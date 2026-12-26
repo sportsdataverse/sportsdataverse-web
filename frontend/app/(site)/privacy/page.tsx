@@ -6,9 +6,10 @@ import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import StaticProse from "@components/site/StaticProse";
 import { signupEnabled } from "@lib/accountApi";
 
-// Read the sign-up switch on each request. Built ahead, the page could keep a build-time "off" for an hour
-// while checkout asks buyers to agree to it.
-export const dynamic = "force-dynamic";
+// Visitors read this page today, so it stays prebuilt: rendered per request, its first paint went from about
+// 0.4 s to between 0.5 and 2.7 s. The short refresh corrects a build that could not read the sign-up switch, and
+// follows a flip after a view or two. Redeploy after a flip (SETUP-packages-auth.md) to switch the text at once.
+export const revalidate = 60;
 
 export function generateMetadata(): Metadata {
   const draft = signupEnabled();

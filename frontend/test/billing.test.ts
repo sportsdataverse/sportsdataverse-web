@@ -170,10 +170,12 @@ test('the checkout button is a form whose terms box is required and links the te
   for (const href of ['/api-terms', '/terms', '/privacy']) assert.ok(src.includes(`href="${href}"`), href);
   assert.match(src, /billed today and every month until you cancel/);
   assert.match(src, /to the end of the billing period you paid for/);
-  // each page follows the sign-up switch per request, so an open checkout never links a page built while it was off
-  for (const page of ['api-terms', 'terms', 'privacy']) {
-    assert.match(readFileSync(new URL(`../app/(site)/${page}/page.tsx`, import.meta.url), 'utf8'), /export const dynamic = "force-dynamic";/, page);
-  }
+  // The two terms pages follow the sign-up switch per request, so an open checkout never links a 404 built while it
+  // was off. The privacy page is public already and stays prebuilt for speed, refreshed within a minute of a view.
+  const page = (name: string) => readFileSync(new URL(`../app/(site)/${name}/page.tsx`, import.meta.url), 'utf8');
+  for (const name of ['api-terms', 'terms']) assert.match(page(name), /export const dynamic = "force-dynamic";/, name);
+  assert.match(page('privacy'), /export const revalidate = 60;/);
+  assert.doesNotMatch(page('privacy'), /force-dynamic/);
 });
 
 test("billingPost: the owner is the session's, the body only names the plan and the terms", async () => {
