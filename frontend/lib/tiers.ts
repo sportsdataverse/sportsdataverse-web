@@ -16,8 +16,7 @@
  * includes a right to redistribute the data (a separate license, quoted case
  * by case).
  *
- * TODO(ACC-2026-0158): sdv-db serves no tier config, so this is a copy. Read the
- * names and limits from sdv-db once L4's role and capability matrix exposes them.
+ * planCatalog.ts uses /v1/plans for display and falls back to these rows when unavailable.
  */
 
 export type TierName = "free" | "academic" | "plus" | "pro" | "team" | "commercial";

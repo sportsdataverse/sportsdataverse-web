@@ -21,6 +21,7 @@ export function siteManaged(scopes: string[] | undefined): boolean {
   return (scopes ?? ["read"]).every((s) => s === "read" || s === "trigger");
 }
 export type Usage = {
+  max_keys?: number;
   tier: string;
   metered: boolean;
   period: string;

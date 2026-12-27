@@ -7,7 +7,8 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
-import { LIVE_LEAGUES, TIERS, fmtCalls, type Tier } from "@lib/tiers";
+import { LIVE_LEAGUES, fmtCalls } from "@lib/tiers";
+import { planCatalog, type DisplayPlan as Tier } from "@lib/planCatalog";
 
 // The `pricing` flag (lib/flags.ts) gates this page: off, it is the site's 404 with no page title.
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,14 +34,17 @@ const ROWS: { label: string; cell: (t: Tier) => string }[] = [
   { label: "Rows a request", cell: (t) => (t.maxRows ? fmtCalls(t.maxRows) : "No plan cap") },
   { label: "API keys", cell: (t) => String(t.keys) },
   { label: "Game reports and transfer portal", cell: (t) => yes(t.paidTables) },
+  { label: "Player projections", cell: (t) => yes(t.projections) },
+  { label: "Historical GraphQL", cell: (t) => yes(t.graphql) },
+  { label: "GraphQL subscriptions", cell: (t) => yes(t.graphql && t.live) },
   { label: "Live play-by-play", cell: (t) => yes(t.live) },
-  { label: "Live feed", cell: (t) => yes(t.live) },
+  { label: "Live feed", cell: (t) => t.streams ? `${t.streams} streams` : "No" },
   { label: "Whole-season export", cell: (t) => yes(t.bulkExport) },
 ];
 
 export default async function ComparePage() {
   if (!(await isFlagOn("pricing"))) notFound();
-  const tiers = Object.values(TIERS);
+  const tiers = await planCatalog();
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Compare plans">Every Data API plan side by side. The packages and open data stay free.</PageHeader>
@@ -54,7 +58,7 @@ export default async function ComparePage() {
             </TableHead>
             {tiers.map((t) => (
               <TableHead key={t.name} scope="col">
-                {t.label}
+                {t.name === "academic" ? t.label : <Link className="underline" href={`/pricing#${t.name}`}>{t.label}</Link>}
               </TableHead>
             ))}
           </TableRow>
@@ -62,7 +66,12 @@ export default async function ComparePage() {
         <TableBody>
           {ROWS.map((r) => (
             <TableRow key={r.label}>
-              <TableHead scope="row">{r.label}</TableHead>
+              <TableHead scope="row">
+                {r.label}
+                {tiers.find(t => r.cell(t) === "Yes")?.label && (
+                  <span className="block text-xs text-muted-foreground">From {tiers.find(t => r.cell(t) === "Yes")?.label}</span>
+                )}
+              </TableHead>
               {tiers.map((t) => (
                 <TableCell key={t.name}>{r.cell(t)}</TableCell>
               ))}
