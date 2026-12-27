@@ -4,6 +4,7 @@ import PageHeader from "@components/site/PageHeader";
 import { canRank, parseView, viewPath } from "@lib/statTables";
 import PlayerTable from "@components/site/PlayerTable";
 import Workspace from "@components/site/Workspace";
+import { evidenceAccess } from "@lib/workspaceEvidence";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { trackActivity } from "@lib/activationServer";
 import { auth } from "@lib/auth";
@@ -27,7 +28,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
       <PageHeader title="Data workspace">Browse available datasets and run queries against your monthly allowance.</PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
         <strong className="text-xl">{usage.label} plan</strong>
-        <span className="tabular-nums">{usage.used.toLocaleString("en-US")} of {usage.quota.toLocaleString("en-US")} calls used this month</span>
+        <span className="tabular-nums">{usage.used.toLocaleString("en-US")} of {usage.quota?.toLocaleString("en-US") ?? "unlimited"} calls used this month</span>
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
@@ -37,7 +38,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
       </nav>
-      <Workspace bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} />
+      <Workspace bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
       {canRank(usage.tier) ? <PlayerTable defaultSeason={new Date().getUTCFullYear() - 1} initial={view} key={view ? viewPath(view) : "default"}/> :
         <p id="player-table" className="text-sm">Basketball player stat tables start on Hobby.</p>}
     </div>

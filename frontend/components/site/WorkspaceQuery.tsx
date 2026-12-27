@@ -5,17 +5,41 @@ import ResultTable from "./ResultTable";
 import ChartStudio from "./ChartStudio";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
-import { ask, csv, curl, querySchema, type Query, type Row } from "@lib/workspaceQuery";
+import { evidenceLimit, evidenceQuery, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
+import { ask, csv, curl, querySchema, queryString, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: { bulk:boolean; chartStudio:boolean; initial: Query; onSave: () => void }) {
+export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evidence }: { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
+  const [requested, optIn] = useState(false);
+  const [reviewed, review] = useState(false);
+  const [blocked, block] = useState(false);
+  const optedIn = requested && evidence === "available" && !blocked;
+  const preview = optedIn && reviewed ? evidenceQuery.safeParse(draft) : null;
   const [message, report] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null; countCsv: boolean} | null>(null);
+  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null; countCsv: boolean; answer?: string} | null>(null);
   function patch(change: Partial<Query>) { set({ ...draft, ...change }); }
+  function propose() {
+    if (!optedIn) {
+      const suggested = ask(question, draft);
+      if (suggested) { set(suggested); report("Check the filters below, then run your query."); }
+      else report("Try “Show 25 for 2025 by game_id” or “Top 10 by pts”.");
+      return;
+    }
+    const suggestion = interpret(question, draft);
+    if ("clarify" in suggestion) {
+      review(false);
+      return report(suggestion.clarify);
+    }
+    set(suggestion.query);
+    review(true);
+    report("Review the filters and order before approving. Edits update the request below.");
+  }
+
   async function run() {
+    if (optedIn && !preview?.success) return;
     const parsed = querySchema.safeParse(draft);
     if (!parsed.success) return report("Use 1–250 rows, valid column names and both parts of the filter.");
     setBusy(true);
@@ -23,11 +47,21 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
     try {
       const response = await fetch("/api/account/workspace", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "query", ...parsed.data }),
+        body: JSON.stringify(optedIn
+          ? { action: "evidence", approved: true, query: parsed.data }
+          : { action: "query", ...parsed.data }),
       });
       const data = await response.json();
-      if (!response.ok) return report(data.message);
-      show({ query: parsed.data, rows: data.data, modified: data.modified, countCsv: data.countCsv === true });
+      if (!response.ok) {
+        if (optedIn && (response.status === 403 || response.status === 429)) {
+          block(true);
+          optIn(false);
+          review(false);
+        }
+        return report(data.message);
+      }
+      show({ query: parsed.data, rows: data.data, modified: data.modified,
+        countCsv: data.countCsv === true, answer: data.answer });
     } catch {
       report("Could not load rows. Check your connection and try again.");
     } finally { setBusy(false); }
@@ -35,15 +69,27 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
 
   return <div className="space-y-4 border-t pt-5">
     <h3 className="font-semibold">Query {draft.league}.{draft.table}</h3>
+    {evidence === "available" && !blocked ?
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={optedIn} disabled={busy} onChange={e => {
+          optIn(e.target.checked); review(false); report("");
+        }}/> Ask with evidence
+      </label> :
+      <p className="text-sm text-muted-foreground">{evidence === "upgrade"
+        ? "Ask with evidence starts on Developer."
+        : evidence === "exhausted" ? "Ask with evidence is paused until your monthly allowance resets."
+        : "Ask with evidence is unavailable. Refresh to recheck access."} Manual filters remain available.</p>}
+    {optedIn && <p className="text-sm text-muted-foreground">
+      Questions stay in this browser. Use exact column names and up to one filter. Request at most {evidenceLimit} rows.
+      Try “Top 5 by pts in 2025” or “Bottom 3 by ast where minutes &gt;= 500”.
+    </p>}
     <div className="flex flex-wrap items-end gap-2">
-      <label className="grid grow gap-1 text-sm">Ask with a pattern
-        <input className={field} value={question} onChange={e => setQuestion(e.target.value)} placeholder="Show 25 for 2025 by game_id" />
+      <label className="grid grow gap-1 text-sm">{optedIn ? "Question" : "Ask with a pattern"}
+        <input className={field} value={question} disabled={busy}
+          onChange={e => { setQuestion(e.target.value); review(false); report(""); }}
+          placeholder={optedIn ? "What was the highest pts in 2025?" : "Show 25 for 2025 by game_id"} />
       </label>
-      <Button variant="outline" onClick={() => {
-        const suggested = ask(question, draft);
-        if (suggested) { set(suggested); report("Check the filters below, then run your query."); }
-        else report("Try “Show 25 for 2025” or “Top 10 by pts”.");
-      }}>Fill filters</Button>
+      <Button variant="outline" disabled={busy} onClick={propose}>{optedIn ? "Preview filters" : "Fill filters"}</Button>
     </div>
     <div className="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
       <label>Filter column<input className={field} placeholder="season" value={draft.column} onChange={e => patch({ column: e.target.value })}/></label>
@@ -55,15 +101,26 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
       <label>Direction<select className={field} value={draft.descending ? "desc":"asc"} onChange={e => patch({ descending:e.target.value === "desc" })}>
         <option value="asc">Ascending</option><option value="desc">Descending</option>
       </select></label>
-      <label>Rows<input type="number" min="1" max="250" className={field} value={draft.limit || ""} onChange={e => patch({limit:Number(e.target.value)})}/></label>
+      <label>Rows<input type="number" min="1" max={optedIn ? evidenceLimit : 250} className={field} value={draft.limit || ""} onChange={e => patch({limit:Number(e.target.value)})}/></label>
     </div>
-    <Button disabled={busy} onClick={run}>{busy ? "Running…" : "Run query · 1 call"}</Button>
+    {preview && <p className="break-all rounded-md bg-muted p-3 text-sm">
+      {preview.success ? <>Planned request · <code>{queryString(preview.data)}</code></>
+        : "Choose an order column, one complete filter or none, and 1–25 rows. Seasons must be 1850–2100."}
+    </p>}
+    <Button disabled={busy || (optedIn && !preview?.success)} onClick={run}>
+      {busy ? "Running…" : optedIn ? "Approve and run · 1 call" : "Run query · 1 call"}
+    </Button>
     <SaveQuery query={draft} onSave={onSave}/>
     <p role="status" className="text-sm">{message}</p>
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
       <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
-      <ResultTable key={JSON.stringify(result.query)} rows={result.rows} />
+      {result.answer && <div className="space-y-1 rounded-md border p-3 text-sm">
+        <p role="status" className="font-medium">{result.answer}</p>
+        <p className="break-all text-muted-foreground">Source · <code>{queryString(result.query)}</code></p>
+        <p>Source numbers follow the original response. Searching or sorting the table leaves the answer unchanged.</p>
+      </div>}
+      <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />
       <ChartStudio key={"chart" + JSON.stringify(result.query)} rows={result.rows} query={result.query} paid={chartStudio} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
       <div className="flex gap-2">
