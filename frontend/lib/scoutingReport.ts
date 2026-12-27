@@ -1,3 +1,4 @@
+import { alternative, planFor } from "./staffPlan.ts";
 import { z } from "zod";
 import type { WorkspaceDeps } from "./workspace.ts";
 import type { ApprovedVersions } from "./transferReport.ts";
@@ -8,6 +9,7 @@ const name = z.string().trim().min(1).max(120);
 const note = z.string().trim().max(4000);
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1);
 const request = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("plan"), id: z.uuid(), revision, input: alternative }),
   z.strictObject({ action: z.literal("read"), id: z.uuid() }),
   z.strictObject({ action: z.literal("save"), id: z.uuid(), revision, note }),
   z.strictObject({ action: z.literal("export"), id: z.uuid() }),
@@ -29,6 +31,7 @@ const grant = z.object({
     })).max(500),
   }),
   transfer: z.unknown().optional(),
+  planning: z.unknown().optional(),
 });
 const transfer = z.object({
   approved: z.literal(true), asOf: z.iso.date(), team_id: identifier, season: z.number().int(),
@@ -61,11 +64,13 @@ export function prepare(raw: unknown, owner: string, id: string, features: strin
     t.season === g.season && t.asOf <= today;
   // Shared notes may refer to the transfer model. Withhold them alongside
   // an unavailable source, even if a previously approved viewer has a link.
-  const complete = g.transfer == null || !!visible;
+  const plan = t && visible ? planFor(g.planning, g, t.model_version, today) : null;
+  const complete = (g.transfer == null || !!visible) && (g.planning == null || !!plan);
   const report = {
+    planning: plan?.details ?? null,
     opponent: g.opponent, league: g.league, season: g.season,
     revision: g.revision, note: complete ? g.note : null,
-    editable: complete && g.role === "editor", exportable: complete && g.exportAllowed,
+    editable: complete && g.role === "editor", exportable: complete && g.exportAllowed && !plan,
     asOf: g.lineups.asOf, rows: g.lineups.rows.map(r => ({
       Lineup: [r.player_1, r.player_2, r.player_3, r.player_4, r.player_5].join(" · "),
       Possessions: r.poss, "Net rating": r.poss ? r.net_rtg : null,
@@ -75,7 +80,7 @@ export function prepare(raw: unknown, owner: string, id: string, features: strin
       rows: [{ In: t.transfers_in, Out: t.transfers_out, "Projected change": t.pred_em_delta }],
     } : null,
   };
-  return { organization: g.organization, report };
+  return { organization: g.organization, report, plan };
 }
 
 export type ScoutingReport = NonNullable<ReturnType<typeof prepare>>["report"];
@@ -100,6 +105,11 @@ export async function scoutingPost(req: Request, deps: Deps) {
     const result = prepare(raw, owner, input.id, plan.data.features, deps.versions, new Date());
     if (!result) return unavailable();
     const { organization, report } = result;
+    if (input.action === "plan") {
+      if (!report.editable || !result.plan || input.revision !== report.revision) return unavailable();
+      const proposal = result.plan.calculate(input.input);
+      return proposal ? reportReply(proposal) : unavailable();
+    }
     if (input.action === "save") {
       if (!report.editable) return unavailable();
       if (input.revision !== report.revision || !(await deps.store.save({
