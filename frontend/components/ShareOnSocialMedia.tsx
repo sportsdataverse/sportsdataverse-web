@@ -3,8 +3,8 @@ import { BsThreeDots } from "react-icons/bs";
 import {
   FacebookShareButton,
   LinkedinShareButton,
-  TwitterShareButton,
   WhatsappShareButton,
+  XShareButton,
 } from "react-share";
 
 import useShare from "../hooks/useShare";
@@ -80,22 +80,17 @@ export default function ShareOnSocialMedia({
             <GrFacebookOption className="w-4 h-4" />
           </div>
         </FacebookShareButton>
-        <TwitterShareButton title={title} url={url} related={["@saiemgilani"]}>
+        <XShareButton text={title} url={url} related={["@saiemgilani"]}>
           <div className="p-2 bg-foreground text-background transition-all duration-200 hover:bg-primary hover:text-primary-foreground hover:scale-110 rounded-full">
             <GrTwitter className="w-4 h-4" />
           </div>
-        </TwitterShareButton>
-        <LinkedinShareButton
-          title={title}
-          summary={summary}
-          url={url}
-          source={url}
-        >
+        </XShareButton>
+        <LinkedinShareButton url={url}>
           <div className="p-2 bg-foreground text-background transition-all duration-200 hover:bg-primary hover:text-primary-foreground hover:scale-110 rounded-full">
             <FiLinkedin className="w-4 h-4 " />
           </div>
         </LinkedinShareButton>
-        <WhatsappShareButton title={title} url={url}>
+        <WhatsappShareButton message={title} url={url}>
           <div className="bg-foreground text-background transition-all duration-200 hover:bg-primary hover:text-primary-foreground hover:scale-110 p-1.5 rounded-full">
             <FaWhatsapp className="w-5 h-5 " />
           </div>
