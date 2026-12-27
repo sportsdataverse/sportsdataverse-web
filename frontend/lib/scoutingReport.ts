@@ -1,4 +1,4 @@
-import { alternative, planFor } from "./staffPlan.ts";
+import { allocation, alternative, planFor } from "./staffPlan.ts";
 import { z } from "zod";
 import type { WorkspaceDeps } from "./workspace.ts";
 import type { ApprovedVersions } from "./transferReport.ts";
@@ -9,6 +9,7 @@ const name = z.string().trim().min(1).max(120);
 const note = z.string().trim().max(4000);
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1);
 const request = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("rotate"), id: z.uuid(), revision, input: allocation }),
   z.strictObject({ action: z.literal("plan"), id: z.uuid(), revision, input: alternative }),
   z.strictObject({ action: z.literal("read"), id: z.uuid() }),
   z.strictObject({ action: z.literal("save"), id: z.uuid(), revision, note }),
@@ -105,6 +106,12 @@ export async function scoutingPost(req: Request, deps: Deps) {
     const result = prepare(raw, owner, input.id, plan.data.features, deps.versions, new Date());
     if (!result) return unavailable();
     const { organization, report } = result;
+    if (input.action === "rotate") {
+      if (!report.editable || !result.plan || input.revision !== report.revision ||
+          input.input.version !== report.planning?.version || !report.planning.rotation) return unavailable();
+      const rows = result.plan.rotate(input.input);
+      return rows ? reportReply(rows) : reportError("Allocate 40 regulation minutes within each player’s approved capacity.", 422);
+    }
     if (input.action === "plan") {
       if (!report.editable || !result.plan || input.revision !== report.revision) return unavailable();
       const proposal = result.plan.calculate(input.input);

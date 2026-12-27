@@ -18,11 +18,24 @@ const fitReport = z.object({
     transfers: z.number().int().min(0).max(500), seasons: z.number().int().min(1).max(20),
   })).min(1).max(50),
 });
+const duration = z.number().int().min(0).max(40);
+const rotation = z.object({
+  approved: z.literal(true), units: z.array(z.object({
+    players: z.array(id).length(5), minutes: duration,
+  })).min(1).max(30),
+  completed: z.object({
+    approved: z.literal(true), final: z.literal(true), game: id, asOf: z.iso.date(),
+    minutes: z.array(z.object({ player: id, value: z.number().min(0).max(40) })).min(5).max(40),
+  }).optional(),
+});
+export const allocation = z.strictObject({ version: id, minutes: z.array(duration).min(1).max(30) });
+
 const snapshot = z.object({
   approved: z.literal(true), organization: name, report: z.uuid(), teamId: name, league: z.enum(["mbb", "wbb"]),
   season: z.number().int(), asOf: z.iso.date(), version: id, modelVersion: id,
   players: z.array(player).min(5).max(40),
   fits: z.array(fitReport).max(40).optional(),
+  rotation: rotation.optional(),
 });
 
 export const alternative = z.strictObject({
@@ -87,6 +100,42 @@ function rankFit(item: z.infer<typeof fitReport>, player: Player) {
     preferredLevel: item.preferredLevel, asOf: item.asOf, rows };
 }
 
+function rotationFor(source: z.infer<typeof rotation>, players: Player[], asOf: string) {
+  const roster = new Map(players.filter(p => p.origin === "roster").map(p => [p.id, p]));
+  const { units, completed } = source;
+  if (units.some(u => new Set(u.players).size !== 5 || u.players.some(id => !roster.has(id))) ||
+      new Set(units.map(u => [...u.players].sort().join("/"))).size !== units.length) return null;
+  const actual = new Map(completed?.minutes.map(m => [m.player, m.value]));
+  if (completed && (completed.asOf > asOf || actual.size !== completed.minutes.length ||
+      completed.minutes.some(m => !roster.has(m.player)) ||
+      Math.abs(completed.minutes.reduce((n,m) => n + m.value, 0) - 200) > 0.01)) return null;
+  function compare(minutes: number[]) {
+    if (minutes.length !== units.length || minutes.reduce((a,b) => a + b, 0) !== 40) return null;
+    const planned = new Map<string, number>();
+    for (const [index, unit] of units.entries()) {
+      for (const player of unit.players) {
+        const next = (planned.get(player) ?? 0) + minutes[index];
+        if (next > roster.get(player)!.capacity) return null;
+        planned.set(player, next);
+      }
+    }
+    return Array.from(roster.values(), p => {
+      const target = planned.get(p.id) ?? 0, observed = actual.get(p.id);
+      return { Player: p.name, Capacity: p.capacity, Planned: target, Final: observed ?? null,
+        "Final − planned": observed === undefined ? null : +(observed - target).toFixed(2) };
+    });
+  }
+  const rows = compare(units.map(u => u.minutes));
+  if (!rows) return null;
+  return {
+    compare,
+    initial: {
+      rows, game: completed?.game, asOf: completed?.asOf,
+      units: units.map(u => ({ names: u.players.map(id => roster.get(id)!.name).join(" · "), minutes: u.minutes })),
+    },
+  };
+}
+
 export function planFor(raw: unknown, scope: Scope, modelVersion: string, today: string) {
   const parsed = snapshot.safeParse(raw);
   if (!parsed.success) return null;
@@ -103,12 +152,17 @@ export function planFor(raw: unknown, scope: Scope, modelVersion: string, today:
     fits.push(rankFit(item, athlete));
   }
   if (new Set(s.fits?.map(item => item.athlete)).size !== fits.length) return null;
+  const rotation = s.rotation && rotationFor(s.rotation, eligible, s.asOf);
+  if (s.rotation && !rotation) return null;
   const baseline = new Set(eligible.filter(p => p.origin === "roster").map(p => p.id));
   return {
     details: {
-      asOf: s.asOf, version: s.version, model: s.modelVersion, fits,
+      asOf: s.asOf, version: s.version, model: s.modelVersion, fits, rotation: rotation?.initial,
       choices: eligible.map(p => ({ id: p.id, name: p.name, position: p.position, origin: p.origin })),
       baseline: projection(eligible, baseline),
+    },
+    rotate(input: z.infer<typeof allocation>) {
+      return input.version === s.version && rotation ? rotation.compare(input.minutes) : null;
     },
     calculate(input: z.infer<typeof alternative>) {
       const active = new Set(input.active);

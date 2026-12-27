@@ -78,3 +78,34 @@ test("program rankings disclose dated components without unapproved fields or fa
   fit.approved = false;
   assert.equal((await (await call(undefined, data)).json()).planning, null);
 });
+
+test("eligible five-player units reconcile regulation minutes and compare only with final results", async () => {
+  const six = [...players, { ...players[0], id: "7", name: "Reserve", capacity: 25 }];
+  const rotation = {
+    approved: true,
+    units: [{ players: base, minutes: 30 }, { players: ["7", ...base.slice(1)], minutes: 10 }],
+    completed: { approved: true, final: true, game: "g1", asOf: "2025-01-01",
+      minutes: [...base, "7"].map(player => ({ player, value: player === "0" ? 22 : player === "7" ? 18 : 40 })) },
+  };
+  const grant = { ...doc, planning: { ...plan, players: six, rotation } };
+  const rotate = (minutes: number[]) => ({ action: "rotate", revision: 5, input: { version: plan.version, minutes } });
+  const result = await (await call(rotate([20,20]), grant)).json();
+  assert.equal(result[0].Planned, 20);
+  assert.equal(result[0].Final, 22);
+  assert.equal(result[0]["Final − planned"], 2);
+  const viewer = { ...grant, role: "viewer" };
+  assert.equal((await (await call(undefined, viewer)).json()).planning.rotation.rows[0].Planned, 30);
+  assert.equal((await call(rotate([20,20]), viewer)).status, 404);
+  assert.equal((await call(rotate([20,20]), null)).status, 404);
+  assert.equal((await call(rotate([20,25]), grant)).status, 422);
+  assert.equal((await call(rotate([10,30]), grant)).status, 422);
+  assert.equal((await call({ ...rotate([20,20]), revision: 4 }, grant)).status, 404);
+  rotation.completed.minutes[0].value = 40;
+  assert.equal((await (await call(undefined, grant)).json()).planning, null);
+  rotation.completed.minutes[0].value = 22;
+  rotation.completed.final = false;
+  assert.equal((await (await call(undefined, grant)).json()).planning, null);
+  rotation.completed.final = true;
+  rotation.units[1].players[0] = "6";
+  assert.equal((await (await call(undefined, grant)).json()).planning, null);
+});
