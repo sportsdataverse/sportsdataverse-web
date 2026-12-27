@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@components/ui/button";
 import type { ScoutingReport } from "@lib/scoutingReport";
+import StaffPlan from "./StaffPlan";
 import ResultTable from "./ResultTable";
 
 export default function Scouting({id}: {id: string}) {
@@ -77,6 +78,20 @@ export default function Scouting({id}: {id: string}) {
       <p className="text-sm">Model {report.impact.version} · {report.impact.asOf} · Change in points per 100 possessions</p>
       <ResultTable rows={report.impact.rows}/>
     </section>}
+    {report.planning && <StaffPlan key={report.revision} plan={report.planning} editable={report.editable} disabled={busy}
+      calculate={async active => {
+        setBusy(true);
+        announce("");
+        try {
+          const response = await send("plan", undefined, { revision: report.revision, input: { version: report.planning?.version, active } });
+          if (!response.ok) throw Error();
+          return await response.json();
+        } catch {
+          setReport(undefined);
+          edit("");
+          announce("Unable to confirm access. Reload this report.");
+        } finally { setBusy(false); }
+      }} />}
     {report.note !== null && <section className="grid gap-3">
       <label htmlFor="notes" className="text-xl font-semibold">Shared scouting notes</label>
       <textarea className="min-h-36 rounded-lg border bg-background p-3" id="notes" value={draft} maxLength={4000}

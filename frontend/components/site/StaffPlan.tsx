@@ -1,0 +1,48 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@components/ui/button";
+import type { Plan } from "@lib/staffPlan";
+import ResultTable from "./ResultTable";
+
+function Scenario({ title, data }: { title: string; data: Plan["baseline"] }) {
+  return <article className="min-w-0 space-y-2 rounded-lg border p-4">
+    <h3 className="font-medium">{title} · {data.continuity}% of 200 minutes retained by current players</h3>
+    {!!data.unassigned && <p role="alert">Incomplete rotation. {data.unassigned} minutes cannot be covered.</p>}
+    {data.needs.some(n => n["Over budget"]) && <p role="alert">Requested minutes exceed capacity. Projections respect the available minutes.</p>}
+    <ResultTable rows={data.needs} />
+    {data.rows.length > 0 && <ResultTable rows={data.rows} />}
+  </article>;
+}
+
+type Props = {
+  plan: Plan; editable: boolean; disabled: boolean;
+  calculate: (active: string[]) => Promise<Plan["baseline"] | undefined>;
+};
+
+export default function StaffPlan({ plan, editable, disabled, calculate }: Props) {
+  const [scenarios, set] = useState<Plan["baseline"][]>([]);
+  return <section className="min-w-0 space-y-4">
+    <h2 className="text-xl font-semibold">Roster scenarios</h2>
+    <p className="text-sm">Roster {plan.version} · {plan.asOf} · Fit model {plan.model}. Minutes use requested shares with a 40-minute cap per position. Primary roles project at least 20 minutes. Transfer fit is an approved score out of 100.</p>
+    <Scenario title="Frozen roster" data={plan.baseline} />
+    {editable && <form onSubmit={async event => {
+      event.preventDefault();
+      const result = await calculate(new FormData(event.currentTarget).getAll("active").map(String));
+      if (result) set(prev => [result, ...prev].slice(0, 3));
+    }}>
+      <fieldset disabled={disabled} className="space-y-3">
+        <legend>Select eligible players for an alternative</legend>
+        <div className="grid gap-2 text-sm md:grid-cols-2">
+          {plan.choices.map(p => <label key={p.id} className="flex items-center gap-2">
+            <input type="checkbox" name="active" value={p.id} defaultChecked={p.origin === "roster"} />
+            {p.name} · {p.position} · {p.origin}
+          </label>)}
+        </div>
+        <Button type="submit">Compare roster</Button>
+        <p className="text-sm">Only the last three alternatives appear here. They clear when this report reloads.</p>
+      </fieldset>
+    </form>}
+    {scenarios.map((data, i) => <Scenario key={i} title={"Alternative " + (i + 1)} data={data} />)}
+  </section>;
+}
