@@ -24,6 +24,8 @@
     "@emailjs/browser": "^5.0.3",
     "@radix-ui/react-slot": "^1.5.4",
     "@sentry/nextjs": "^11.28.0",
+    "@sportsdataverse/sdvplot": "0.5.0",
+    "@sportsdataverse/sdvtables": "0.4.0",
     "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@components/ui/button";
 import { metricNames, statView, viewPath, type StatView } from "@lib/statTables";
 import type { Row } from "@lib/workspaceQuery";
-import { ResultTable } from "./WorkspaceQuery";
+import ResultTable from "./ResultTable";
 
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
 export default function PlayerTable({initial, defaultSeason}: {initial: StatView | null; defaultSeason: number}) {
@@ -47,7 +47,7 @@ export default function PlayerTable({initial, defaultSeason}: {initial: StatView
     {result && <div className="space-y-3">
       <h3 className="font-semibold">{result.view.league.toUpperCase()} · {result.view.season} · {metricNames[result.view.rank]}</h3>
       <p className="text-sm">{result.rows.length} players with at least {result.view.minutes} minutes and a reported value. Percentile is the percentage at or below that player’s value. Ties share a rank.</p>
-      <ResultTable rows={result.rows} />
+      <ResultTable rows={result.rows} leaderboard />
       <a className="text-sm underline" href={viewPath(result.view)}>Reopen this view</a>
       <Button className="ml-3" variant="outline" onClick={async () => {
         try { await navigator.clipboard.writeText(location.origin + viewPath(result.view)); report("View link copied."); }

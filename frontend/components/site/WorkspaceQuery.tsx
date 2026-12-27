@@ -1,24 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import ResultTable from "./ResultTable";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
-import { ask, csv, curl, displayCell, querySchema, type Query, type Row } from "@lib/workspaceQuery";
+import { ask, csv, curl, querySchema, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-export function ResultTable({ rows }: { rows: Row[] }) {
-  const columns = Object.keys(rows[0] ?? {});
-  if (!rows.length) return <p>No matching rows. Try another season or filter.</p>;
-  return <div className="max-h-96 overflow-auto rounded-lg border">
-    <table className="w-full text-left text-sm tabular-nums">
-      <thead className="sticky top-0 bg-muted"><tr>{columns.map(k => <th className="px-3 py-2" key={k}>{k}</th>)}</tr></thead>
-      <tbody>{rows.map((row, i) => <tr className="border-t even:bg-muted/30" key={i}>
-        {columns.map(k => <td key={k} className="max-w-72 truncate px-3 py-2" title={displayCell(row[k])}>{displayCell(row[k])}</td>)}
-      </tr>)}</tbody>
-    </table>
-  </div>;
-}
-
 export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean; initial: Query; onSave: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
@@ -74,7 +62,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
       <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
-      <ResultTable rows={result.rows} />
+      <ResultTable key={JSON.stringify(result.query)} rows={result.rows} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
       <div className="flex gap-2">
         <Button variant="outline" onClick={async () => {
@@ -86,7 +74,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean
           link.href = URL.createObjectURL(new Blob([csv(result.rows)], {type: "text/csv;charset=utf-8"}));
           link.download = result.query.table + ".csv"; link.click();
           setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        }}>Download CSV</Button>}
+        }}>Download all query rows as CSV</Button>}
       </div>
     </div>}
     {bulk ? <form className="space-y-3 border-t pt-4" method="post" action="/api/account/season" target="_blank" rel="noopener">

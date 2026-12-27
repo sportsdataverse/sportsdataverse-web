@@ -1,7 +1,8 @@
 "use client";
 
+import DataTable from "@components/DataTable";
+import { endpointSpec, latencySpec, trafficSpec } from "@lib/reportTables";
 import useSWR from "swr";
-import { Sparkline } from "@components/platform/widgets";
 
 const fetcher = (u: string) =>
   fetch(u).then((r) => {
@@ -31,17 +32,14 @@ type Summary = {
 function Stat({
   label,
   value,
-  extra,
 }: {
   label: string;
   value: string;
-  extra?: React.ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <p className="font-inter text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-1 font-display text-2xl font-bold tracking-tight">{value}</p>
-      {extra ? <div className="mt-2">{extra}</div> : null}
     </div>
   );
 }
@@ -50,31 +48,7 @@ function TopEndpoints({ rows }: { rows: Summary["top_endpoints"] }) {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <h3 className="mb-2 font-barlow text-lg font-semibold">Top endpoints</h3>
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left font-inter text-sm">
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="px-4 py-2">Route</th>
-              <th className="px-4 py-2">Requests</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.route_pattern} className="border-t border-border">
-                <td className="px-4 py-2 font-mono text-xs">{r.route_pattern}</td>
-                <td className="px-4 py-2">{r.n.toLocaleString()}</td>
-              </tr>
-            ))}
-            {rows.length === 0 ? (
-              <tr>
-                <td className="px-4 py-2 text-muted-foreground" colSpan={2}>
-                  No data.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable label="Top endpoints" rows={rows} spec={endpointSpec} />
     </div>
   );
 }
@@ -83,35 +57,7 @@ function LatencyTable({ rows }: { rows: Summary["latency"] }) {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <h3 className="mb-2 font-barlow text-lg font-semibold">Latency by route</h3>
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left font-inter text-sm">
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="px-4 py-2">Route</th>
-              <th className="px-4 py-2">p50</th>
-              <th className="px-4 py-2">p95</th>
-              <th className="px-4 py-2">p99</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.route_pattern} className="border-t border-border">
-                <td className="px-4 py-2 font-mono text-xs">{r.route_pattern}</td>
-                <td className="px-4 py-2">{Math.round(r.p50)} ms</td>
-                <td className="px-4 py-2">{Math.round(r.p95)} ms</td>
-                <td className="px-4 py-2">{Math.round(r.p99)} ms</td>
-              </tr>
-            ))}
-            {rows.length === 0 ? (
-              <tr>
-                <td className="px-4 py-2 text-muted-foreground" colSpan={4}>
-                  No data.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable label="Latency by route" rows={rows} spec={latencySpec} />
     </div>
   );
 }
@@ -125,7 +71,6 @@ export default function AdminOverviewClient() {
       </p>
     );
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  const reqSeries = data.requests.map((b) => b.n);
   const errTotal = data.requests.reduce((s, b) => s + b.errors, 0);
   const reqTotal = data.requests.reduce((s, b) => s + b.n, 0);
   return (
@@ -137,7 +82,6 @@ export default function AdminOverviewClient() {
         <Stat
           label="Requests (24h)"
           value={reqTotal.toLocaleString()}
-          extra={<Sparkline values={reqSeries} />}
         />
         <Stat
           label="Error rate"
@@ -149,6 +93,12 @@ export default function AdminOverviewClient() {
           value={data.latency[0] ? `${Math.round(data.latency[0].p99)} ms` : "–"}
         />
       </div>
+      {data.requests.length > 1 && (
+        <DataTable label="Traffic over the last 24 hours" spec={trafficSpec} rows={[
+          { name: "Requests", total: reqTotal, series: data.requests.map(b => b.n) },
+          { name: "Errors", total: errTotal, series: data.requests.map(b => b.errors) },
+        ]} />
+      )}
       <TopEndpoints rows={data.top_endpoints} />
       <LatencyTable rows={data.latency} />
     </div>
