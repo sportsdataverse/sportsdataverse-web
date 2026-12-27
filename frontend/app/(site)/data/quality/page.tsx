@@ -1,0 +1,39 @@
+import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
+import ResultTable from "@components/site/ResultTable";
+import { qualityReports, reportLink, checked } from "@lib/publicQuality";
+import { archive, license } from "@lib/publicData";
+
+export const metadata = { title: "Release quality and coverage" };
+
+export default function QualityPage() {
+  return <PublicDataPage current="quality" title="Release quality"
+    intro="See when each historical file was published, what the snapshot covers and which checks passed.">
+    <section className={panel}>
+      <h2 className="text-xl font-semibold">Snapshot checked {checked.slice(0, 10)}</h2>
+      <p>We compared each downloaded CSV with its published SHA-256 checksum and checked season values,
+        sample columns and row counts. These checks cannot establish that every game or player is present.</p>
+      <p>ESPN via <a className={textLink} href={archive + "#update-schedule"}>SportsDataverse</a>
+        {" "}· <a className={textLink} href={license}>CC BY 4.0</a>. The producer schedule covers current seasons.
+        Historical files may change after corrections. This report covers the versions below.</p>
+      <p className="text-sm text-muted-foreground">Issue links open a public GitHub draft for the selected file.
+        Include the field and a public source. Omit keys, account details and private logs.</p>
+    </section>
+    {qualityReports.map(({ dataset, rows, cadence }) =>
+      <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24"}>
+        <h2 className="text-xl font-semibold">{dataset.league} · {dataset.title}</h2>
+        <p className="text-sm text-muted-foreground">{cadence}</p>
+        <ResultTable rows={rows} />
+        {dataset.slug === "nba-schedule" && <p>Lookup includes completed games only and omits postponed records.</p>}
+        <details>
+          <summary className="cursor-pointer font-semibold">Check a version or report an issue</summary>
+          <ul className="divide-y">{dataset.releases.map(r => <li key={r.year} className="space-y-1 py-3 text-sm">
+            <div className="flex flex-wrap justify-between gap-3">
+              <a className={textLink} href={r.url}>{r.file}</a>
+              <a className={textLink} href={reportLink(dataset.tag, r.year)!}>Report a {r.year} issue</a>
+            </div>
+            <code className="break-all">SHA-256 · {r.sha256}</code>
+          </li>)}</ul>
+        </details>
+      </section>)}
+  </PublicDataPage>;
+}
