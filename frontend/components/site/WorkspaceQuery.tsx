@@ -3,9 +3,10 @@
 import { useState } from "react";
 import ResultTable from "./ResultTable";
 import ChartStudio from "./ChartStudio";
+import SquareSeries from "./SquareSeries";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
-import { evidenceLimit, evidenceQuery, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
+import { citedRows, evidenceLimit, evidenceQuery, followUp, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
 import { ask, csv, curl, querySchema, queryString, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
@@ -28,7 +29,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
       else report("Try “Show 25 for 2025 by game_id” or “Top 10 by pts”.");
       return;
     }
-    const suggestion = interpret(question, draft);
+    const suggestion = result?.answer ? followUp(question, result.query) : interpret(question, draft);
     if ("clarify" in suggestion) {
       review(false);
       return report(suggestion.clarify);
@@ -82,6 +83,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
     {optedIn && <p className="text-sm text-muted-foreground">
       Questions stay in this browser. Use exact column names and up to one filter. Request at most {evidenceLimit} rows.
       Try “Top 5 by pts in 2025” or “Bottom 3 by ast where minutes &gt;= 500”.
+      {result?.answer && <> Follow up on your last approved query with “What about 2024?”, “where minutes &gt; 500” or “show 3 rows”. A new filter replaces the previous one.</>}
     </p>}
     <div className="flex flex-wrap items-end gap-2">
       <label className="grid grow gap-1 text-sm">{optedIn ? "Question" : "Ask with a pattern"}
@@ -110,7 +112,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
     <Button disabled={busy || (optedIn && !preview?.success)} onClick={run}>
       {busy ? "Running…" : optedIn ? "Approve and run · 1 call" : "Run query · 1 call"}
     </Button>
-    <SaveQuery query={draft} onSave={onSave}/>
+    {!optedIn && <SaveQuery query={draft} onSave={onSave}/>}
     <p role="status" className="text-sm">{message}</p>
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
@@ -119,6 +121,12 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
         <p role="status" className="font-medium">{result.answer}</p>
         <p className="break-all text-muted-foreground">Source · <code>{queryString(result.query)}</code></p>
         <p>Source numbers follow the original response. Searching or sorting the table leaves the answer unchanged.</p>
+        {result.rows.some(r => typeof r[result.query.order] === "number") &&
+          <details open><summary className="cursor-pointer font-semibold">Suggested chart · {result.query.order} by source row</summary>
+            <p>Squares show numeric values in the original CSV order. Missing values keep their source number in the table.</p>
+            <SquareSeries rows={result.rows} metric={result.query.order} />
+          </details>}
+        <SaveQuery query={result.query} onSave={onSave} />
       </div>}
       <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />
       <ChartStudio key={"chart" + JSON.stringify(result.query)} rows={result.rows} query={result.query} paid={chartStudio} />
@@ -130,7 +138,8 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
         }}>Copy curl</Button>
         {result.rows.length > 0 && <Button variant="outline" onClick={() => {
           const link = document.createElement("a");
-          link.href = URL.createObjectURL(new Blob([csv(result.rows)], {type: "text/csv;charset=utf-8"}));
+          const exported = result.answer ? citedRows(result.rows) : result.rows;
+          link.href = URL.createObjectURL(new Blob([csv(exported)], {type: "text/csv;charset=utf-8"}));
           link.download = result.query.table + ".csv"; link.click();
           if (result.countCsv) void fetch("/api/account/workspace", {
             method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
