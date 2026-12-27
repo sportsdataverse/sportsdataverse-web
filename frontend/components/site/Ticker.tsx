@@ -4,13 +4,11 @@
  * component; the package count comes from Mongo and the warehouse figures from
  * the snapshot /stats reads. A figure that does not load is left out, never guessed.
  */
-import { connectToDatabase } from "@lib/mongodb";
-import { packageCount } from "@lib/packageDirectory";
-import { getSiteFacts } from "@lib/siteFacts";
+import { tickerReads } from "@lib/tickerReads";
 import { tickerFacts } from "@lib/warehouseFigures";
 
 export default async function Ticker() {
-  const [count, facts] = await Promise.all([packageCount(connectToDatabase), getSiteFacts()]);
+  const [count, facts] = await tickerReads();
   const items = [
     ...(count != null ? [`${count} open-source packages`] : []),
     "R · Python · Node.js",
