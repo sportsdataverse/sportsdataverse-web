@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { liveCap } from "../lib/liveAccess.ts";
+import { replayIds, replayGames } from "../lib/replayGames.ts";
 import { configuredFeed, upstream, type VerifiedFeed } from "../lib/liveSource.ts";
 import { liveGet } from "../lib/liveStream.ts";
 import { timeline, type Play } from "../lib/liveTimeline.ts";
@@ -97,6 +98,26 @@ test("the account cap blocks concurrent streams and disconnect releases exactly 
   assert.deepEqual(counts(), [1, 1]);
   await c.body!.cancel();
   assert.deepEqual(counts(), [0, 2]);
+});
+
+test("four independent games consume all four slots and one cancelled game leaves three intact", async () => {
+  const { deps, counts } = setup({ ...usage, max_streams: 4 });
+  deps.fixtureDelay = 0;
+  assert.equal((await liveGet(request("mode=demo&replay=other"), deps)).status, 400);
+  const feeds = await Promise.all(replayIds.map(id => liveGet(request("mode=demo&replay=" + id),
+    id === "hill" ? { ...deps, fixtureDelay: 10000 } : deps)));
+  assert.deepEqual(counts(), [4, 0]);
+  assert.match(await (await liveGet(request(), deps)).text(), /"type":"limit"/);
+  const slow = feeds.pop()!;
+  const others = await Promise.all(feeds.map(r => r.text()));
+  others.forEach((text, i) => {
+    const [team, , clock] = replayGames[replayIds[i]];
+    assert.ok(text.includes(team) && text.includes(clock));
+    assert.match(text, /id: 2/);
+  });
+  assert.deepEqual(counts(), [1, 3]);
+  await slow.body!.cancel();
+  assert.deepEqual(counts(), [0, 4]);
 });
 
 test("an enabled adapter constrains league, origin, authentication and response format", async () => {

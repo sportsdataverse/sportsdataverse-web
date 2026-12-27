@@ -2,9 +2,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { frame, type LiveFrame } from "./liveTimeline.ts";
 import { leagueNames } from "./workspaceQuery.ts";
+import { replayIds, replayGames, type ReplayId } from "./replayGames.ts";
 
 const game = z.strictObject({ mode: z.literal("feed"), league: z.enum(leagueNames), game: z.string().regex(/^\d{1,12}$/) });
-export const selection = z.union([game, z.strictObject({ mode: z.literal("demo") })]);
+export const selection = z.union([game, z.strictObject({ mode: z.literal("demo"), replay: z.enum(replayIds).optional() })]);
 type Game = z.infer<typeof game>;
 type Connection = { owner: string; cursor: string; signal: AbortSignal };
 export type StreamItem = LiveFrame | "complete";
@@ -56,12 +57,20 @@ const demo: LiveFrame[] = [
   {cursor:"5", plays:[{id:"d", order:4, revision:0, clock:"Q1 10:58", text:"South · missed free throw"}]},
 ];
 
-export async function* rehearsal({ cursor, signal }: Connection, interval = 1200): AsyncGenerator<StreamItem> {
+export async function* rehearsal({ cursor, signal }: Connection, interval = 1200, id: ReplayId = "north"): AsyncGenerator<StreamItem> {
+  const [home, away, quarter] = replayGames[id];
   const start = cursor ? demo.findIndex(f => f.cursor === cursor) : 0;
   if (start < 0) throw new Error("Unknown cursor");
   for (let i = start; i < demo.length; i++) {
-    await wait(interval, undefined, { signal });
-    yield demo[i];
+    const delay = id === "hill" && i === 1 && start === 0 ? interval * 8 : interval;
+    await wait(delay, undefined, { signal });
+    yield {
+      cursor: demo[i].cursor,
+      plays: demo[i].plays.map(play => ({
+        ...play, clock: play.clock.replace("Q1", quarter),
+        text: play.text.replace("North", home).replace("South", away),
+      })),
+    };
     if (i === 1 && start < 1) return;
   }
   yield "complete";

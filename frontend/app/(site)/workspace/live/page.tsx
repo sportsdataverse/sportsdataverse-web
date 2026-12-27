@@ -19,7 +19,10 @@ export default async function LivePage() {
   const cap = liveCap(usage, owner);
   return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-20">
     <PageHeader title="Live feed console">Inspect play order, scoring corrections and reconnects.</PageHeader>
-    <Link href="/workspace" className="text-sm underline">Back to workspace</Link>
+    <div className="flex flex-wrap gap-4 text-sm underline">
+      <Link href="/workspace">Back to workspace</Link>
+      <Link prefetch={false} href="/workspace/live/slate">Multi-game monitor</Link>
+    </div>
     {usage?.owner !== owner || usage.metered !== true ? <p role="alert">Unable to verify account access.</p> :
       cap ? <LiveConsole cap={cap} leagues={configuredFeed()?.leagues ?? []} /> :
       <p>The console requires live feed access on Live or Enterprise. <Link className="underline" href="/pricing">Compare plans</Link></p>}
