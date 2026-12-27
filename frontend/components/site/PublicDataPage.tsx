@@ -6,6 +6,7 @@ const destinations = {
   lookup: "Lookup",
   releases: "Open releases",
   tutorial: "API tutorial",
+  quality: "Release quality",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";

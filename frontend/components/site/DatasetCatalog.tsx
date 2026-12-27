@@ -57,7 +57,10 @@ export default function DatasetCatalog() {
             <a className={textLink} href={release.url}>Download {release.year} CSV</a>
           </div>
           <ResultTable key={release.year} rows={release.sample} />
-          <Link className={textLink} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <Link className={textLink} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
+            <Link className={textLink} href={"/data/quality#" + dataset.slug}>Coverage and corrections</Link>
+          </div>
           <details className="border-y py-3">
             <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>
             <p className="my-3 text-sm">This guide covers the sample columns. The archive file includes additional fields.</p>
