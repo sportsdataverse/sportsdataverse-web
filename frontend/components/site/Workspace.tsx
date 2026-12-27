@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SavedProjects from "./SavedProjects";
 import WorkspaceQuery from "./WorkspaceQuery";
 import { initialQuery, type Query } from "@lib/workspaceQuery";
 import { leagues } from "@lib/workspace";
@@ -11,11 +12,15 @@ export default function Workspace() {
   const [league, setLeague] = useState<Query["league"]>("nba");
   const [tables, setTables] = useState<string[]>([]);
   const [table, setTable] = useState("");
+  const [library, refresh] = useState(0);
+  const [restored, restore] = useState<Query | null>(null);
+  const [revision, bump] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   async function load() {
     setPending(true);
     setMessage("");
+    restore(null);
     setTable("");
     setTables([]);
     try {
@@ -35,11 +40,17 @@ export default function Workspace() {
   }
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5">
+      <SavedProjects key={library} open={query => {
+        if (pending) return;
+        setLeague(query.league); setTables([query.table]); setTable(query.table);
+        setMessage("Saved filters loaded. Run the query to recheck access.");
+        restore(query); bump(n => n+1);
+      }}/>
       <h2 className="font-display text-2xl font-semibold uppercase">Datasets</h2>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">League
           <select value={league} disabled={pending} className={field} onChange={(e) => {
-            setLeague(e.target.value as Query["league"]); setTable(""); setTables([]); setMessage("");
+            restore(null); setLeague(e.target.value as Query["league"]); setTable(""); setTables([]); setMessage("");
           }}>
             {leagues.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
           </select>
@@ -48,12 +59,12 @@ export default function Workspace() {
       </div>
       <p role="status" className="text-sm text-muted-foreground">{message}</p>
       {tables.length > 0 && <label className="grid max-w-lg gap-1 text-sm">Dataset
-        <select className={field + " w-full"} value={table} onChange={(e) => setTable(e.target.value)}>
+        <select className={field + " w-full"} value={table} onChange={(e) => {restore(null); setTable(e.target.value);}}>
           <option value="">Select a dataset</option>
           {tables.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
       </label>}
-      {table && <WorkspaceQuery key={league + "." + table} initial={initialQuery(league, table)} />}
+      {table && <WorkspaceQuery key={league + "." + table + revision} onSave={() => refresh(n => n+1)} initial={restored ?? initialQuery(league, table)} />}
     </section>
   );
 }
