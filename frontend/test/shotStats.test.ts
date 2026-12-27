@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   butterfly, byDistance, COURT_ZONES, sideTotals, courtZones, DIST_STEP, distBin, kernelSmooth, RINK_ZONES, rinkZoneOf, rinkZones, SMOOTH_SIGMA, smoothBins, zoneOf, zoneStats,
 } from '../lib/platform/viz/shotStats.ts';
-import { binSlot, HEX_RADIUS, hexbin, hexSize, type HexBin } from '../lib/platform/viz/hexbin.ts';
+import { binSlot, SHOT_GRID, shotBins, squareScale, type ShotBin } from '../lib/platform/viz/shotBins.ts';
 import { COURT, COURTS, normalizeShot, RINK, RINK_GOAL_Y, type Shot } from '../lib/platform/viz/surfaces.ts';
 
 const shot = (x: number, y: number, made = false, xg?: number): Shot => ({ x, y, made, dist: Math.hypot(x, y), ...(xg === undefined ? {} : { xg }) });
@@ -14,7 +14,7 @@ const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < e
 const fixture = (name: string, source: 'nba_stats' | 'nhl'): Shot[] =>
   (JSON.parse(readFileSync(new URL(`./fixtures/shots/${name}.json`, import.meta.url), 'utf8')).data as Record<string, unknown>[]).flatMap((r) => normalizeShot(source, r) ?? []);
 
-/** A deterministic uniform fill (an LCG), as test/hexbin.test.ts. */
+/** A deterministic uniform fill (an LCG), as test/shotBins.test.ts. */
 function uniform(n: number, x0: number, x1: number, y0: number, y1: number): Shot[] {
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -43,8 +43,8 @@ test('kernelSmooth: two bins give the attempt-weighted Gaussian average; a lone 
 });
 
 test('smoothBins: two neighbouring bins become their attempt-weighted average; a lone bin keeps its rate; centres, counts, sizes unchanged', () => {
-  const r = HEX_RADIUS.court;
-  const [a, b] = hexbin([...Array.from({ length: 10 }, (_, i) => shot(0, 0, i < 5)), ...Array.from({ length: 30 }, (_, i) => shot(r * Math.sqrt(3), 0, i < 6))], r);
+  const side = SHOT_GRID.court.side;
+  const [a, b] = shotBins([...Array.from({ length: 10 }, (_, i) => shot(0, 0, i < 5)), ...Array.from({ length: 30 }, (_, i) => shot(side, 0, i < 6))], 'court');
   assert.deepEqual([a.n, a.made, b.n, b.made], [10, 5, 30, 6], 'the setup: 50% of 10 next to 20% of 30');
   const d = Math.hypot(b.cx - a.cx, b.cy - a.cy);
   const k = Math.exp(-(d * d) / (2 * 3 * 3));
@@ -53,23 +53,36 @@ test('smoothBins: two neighbouring bins become their attempt-weighted average; a
   near(sb.made / sb.n, (k * 5 + 6) / (k * 10 + 30));
   assert.ok(sa.made / sa.n < 0.5 && sa.made / sa.n > 0.2 && sb.made / sb.n > 0.2 && sb.made / sb.n < 0.5, 'both pulled toward each other');
   assert.deepEqual([sa.cx, sa.cy, sa.n, sa.sumDist, sb.cx, sb.cy, sb.n, sb.sumDist], [a.cx, a.cy, a.n, a.sumDist, b.cx, b.cy, b.n, b.sumDist]);
-  assert.equal(hexSize(sa.n, 30), hexSize(a.n, 30), 'the mark size is the bin\'s own volume');
+  assert.equal(squareScale(sa.n, 30), squareScale(a.n, 30), 'the mark size is the bin\'s own volume');
   // a lone bin: its own rate (and xG)
-  const lone: HexBin = { cx: 0, cy: 0, n: 7, made: 3, sumDist: 10, sumXg: 0.9 };
+  const lone: ShotBin = { cx: 0, cy: 0, n: 7, made: 3, sumDist: 10, sumXg: 0.9 };
   assert.deepEqual(smoothBins([lone], 3), [lone]);
-  // a lone shot stays a lone shot (n = 1 → a dot), now coloured by its neighbourhood
-  const dot = smoothBins([lone, { cx: r * Math.sqrt(3), cy: 0, n: 1, made: 0, sumDist: 3, sumXg: 0 }], 3)[1];
-  assert.equal(dot.n, 1);
-  assert.ok(dot.made > 0 && dot.made < 1, `a miss among makes reads ${dot.made}`);
+  // a lone shot stays a lone shot (n = 1 → a small square), now coloured by its neighbourhood
+  const single = smoothBins([lone, { cx: side, cy: 0, n: 1, made: 0, sumDist: 3, sumXg: 0 }], 3)[1];
+  assert.equal(single.n, 1);
+  assert.ok(single.made > 0 && single.made < 1, `a miss among makes reads ${single.made}`);
   // beyond 3σ nothing reaches: two bins 10 ft apart at σ 3 stay themselves
   const far = smoothBins([lone, { cx: 10, cy: 0, n: 4, made: 4, sumDist: 40, sumXg: 0 }], 3);
   assert.deepEqual(far[0], lone);
   assert.deepEqual(smoothBins([], 3), []);
 });
 
+test('square cells preserve attempts, makes, distance and xG on both game fixtures', () => {
+  for (const [file, source, surface] of [
+    ['nba_stats-0022500013', 'nba_stats', 'court'], ['nhl-2025020001', 'nhl', 'rink'],
+  ] as const) {
+    const shots = fixture(file, source);
+    const bins = shotBins(shots, surface);
+    assert.equal(bins.reduce((n, b) => n + b.n, 0), shots.length);
+    assert.equal(bins.reduce((n, b) => n + b.made, 0), shots.filter(s => s.made).length);
+    near(bins.reduce((n, b) => n + b.sumDist, 0), shots.reduce((n, s) => n + s.dist, 0));
+    near(bins.reduce((n, b) => n + b.sumXg, 0), shots.reduce((n, s) => n + (s.xg ?? 0), 0));
+  }
+});
+
 test('smoothed ≠ raw on a real game: the nba_stats fixture\'s bins change colour, and its goals − xG on the NHL fixture', () => {
   const shots = fixture('nba_stats-0022500013', 'nba_stats');
-  const raw = hexbin(shots, HEX_RADIUS.court);
+  const raw = shotBins(shots, "court");
   const smooth = smoothBins(raw, SMOOTH_SIGMA.court);
   assert.ok(raw.length > 40, `${raw.length} bins`);
   const changed = raw.filter((b, i) => Math.abs(b.made / b.n - smooth[i].made / smooth[i].n) > 1e-9).length;
@@ -77,14 +90,14 @@ test('smoothed ≠ raw on a real game: the nba_stats fixture\'s bins change colo
   const recoloured = raw.filter((b, i) => binSlot(b, 'FG') !== binSlot(smooth[i], 'FG')).length;
   assert.ok(recoloured > 0, 'no bin changed its sequential slot');
   near(smooth.reduce((s, b) => s + b.n, 0), shots.length);
-  const nhl = hexbin(fixture('nhl-2025020001', 'nhl'), HEX_RADIUS.rink);
+  const nhl = shotBins(fixture('nhl-2025020001', 'nhl'), "rink");
   const nhlSmooth = smoothBins(nhl, SMOOTH_SIGMA.rink);
   assert.ok(nhl.some((b, i) => Math.abs(b.sumXg - nhlSmooth[i].sumXg) > 1e-9), 'xG is smoothed with the goals');
 });
 
 test('every mode stays under 300 marks on 50,000 uniform points: raw and smoothed share one lattice, zones are 5', () => {
   const shots = uniform(50_000, ...COURT_BOX);
-  const raw = hexbin(shots, HEX_RADIUS.court);
+  const raw = shotBins(shots, "court");
   const smooth = smoothBins(raw, SMOOTH_SIGMA.court);
   const zones = zoneStats(shots, { kind: 'court', court: 'nba' });
   assert.ok(raw.length <= 300 && raw.length >= 250, `raw ${raw.length}`);
@@ -98,7 +111,7 @@ test('every mode stays under 300 marks on 50,000 uniform points: raw and smoothe
   const rinkZ = zoneStats(rink, { kind: 'rink' });
   assert.equal(rinkZ.length, 4);
   assert.equal(rinkZ.reduce((s, z) => s + z.n, 0), 50_000);
-  assert.equal(smoothBins(hexbin(rink, HEX_RADIUS.rink), SMOOTH_SIGMA.rink).length, hexbin(rink, HEX_RADIUS.rink).length);
+  assert.equal(smoothBins(shotBins(rink, "rink"), SMOOTH_SIGMA.rink).length, shotBins(rink, "rink").length);
   console.log(`marks: raw ${raw.length}, smoothed ${smooth.length}, zones ${zones.length} (rink ${rinkZ.length})`);
 });
 

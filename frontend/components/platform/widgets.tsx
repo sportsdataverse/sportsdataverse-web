@@ -21,7 +21,7 @@ import {
   Flame,
   ChartScatter,
   ListOrdered,
-  Hexagon,
+  Grid2X2,
   UserCog,
 } from "lucide-react";
 
@@ -74,7 +74,7 @@ export const PLATFORM_NAV: { title: string | null; items: PlatformNavItem[] }[] 
       { href: "/platform/scatter", label: "Scatter", icon: ChartScatter },
       { href: "/platform/rolling", label: "Rolling form", icon: Flame },
       { href: "/platform/ratings", label: "Ratings", icon: ListOrdered },
-      { href: "/platform/shots", label: "Shots", icon: Hexagon },
+      { href: "/platform/shots", label: "Shots", icon: Grid2X2 },
     ],
   },
   {

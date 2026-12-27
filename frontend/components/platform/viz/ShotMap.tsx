@@ -5,11 +5,11 @@ import { Court } from "./Court";
 import { Rink } from "./Rink";
 import type { ShotsSurface } from "@content/shots";
 import { chartVar, DIVERGING, SEQUENTIAL } from "@lib/platform/chartTokens";
-import { binKey, binSlot, HEX_RADIUS, hexPoints, hexSize, LEAGUE_CUTS, nearestBin, pct, readoutText, signed, XG_CUTS, type CurveRow, type HexBin, type MadeKind } from "@lib/platform/viz/hexbin";
+import { binKey, binSlot, SHOT_GRID, squareScale, LEAGUE_CUTS, nearestBin, pct, readoutText, signed, XG_CUTS, type CurveRow, type ShotBin, type MadeKind } from "@lib/platform/viz/shotBins";
 import { DIST_STEP, distBin, SMOOTH_SIGMA, ZONE_LABELS, type ZoneStat } from "@lib/platform/viz/shotStats";
 import type { ShotsView } from "@lib/platform/viewState";
 
-/** The surfaces' default feet→px scales (Court 8, Rink 4): a 1 px dot in the viewBox is 1/scale ft. */
+/** The surfaces' default scales in pixels per foot. */
 const SCALE = { court: 8, rink: 4 } as const;
 
 /** Arrow keys walk the marks: +y is down the screen on both surfaces. */
@@ -19,11 +19,11 @@ const ARROWS: Record<string, readonly [number, number]> = { ArrowRight: [1, 0], 
 const zoneLabel = (z: ZoneStat, kind: MadeKind) => (z.n === 0 ? "—" : `${kind === "FG" ? pct(z.made / z.n) : signed(z.made - z.sumXg)} · ${z.n.toLocaleString("en-US")}`);
 
 /**
- * A player's shots as hexagons on a court or rink: every bin a hex sized by
- * volume (lib/platform/viz/hexbin.ts `hexSize`, against the busiest bin in
+ * A player's shots as squares on a court or rink: every bin a square sized by
+ * volume (lib/platform/viz/shotBins.ts `squareScale`, against the busiest bin in
  * `all`) and coloured by `binSlot` — against the league's FG% at the bin's
- * distance when a `curve` is given — a lone shot a 2 px dot. One mark per
- * bin, at most ~300 (the radii are chosen for it), all SVG. In the
+ * distance when a `curve` is given — a lone shot a small square. One mark per
+ * bin, at most ~300 (bounded by the grid dimensions), all SVG. In the
  * `smoothed` mode the page hands in bins whose rates are already smoothed
  * (`smoothBins`): the same marks, recoloured, and the readout says so. In
  * the `zones` mode the marks are the `zones` instead — a region fill per
@@ -44,9 +44,9 @@ const zoneLabel = (z: ZoneStat, kind: MadeKind) => (z.n === 0 ? "—" : `${kind 
  */
 export default function ShotMap({ bins, all, surface, kind, curve = null, mode = "raw", zones = [], hoverDistance = null, onHoverDistance }: {
   /** The bins drawn (those at or above the page's min-n); smoothed already in the smoothed mode. */
-  bins: readonly HexBin[];
+  bins: readonly ShotBin[];
   /** Every bin, for the size scale: the min-n slider never rescales the marks. */
-  all: readonly HexBin[];
+  all: readonly ShotBin[];
   surface: ShotsSurface;
   kind: MadeKind;
   /** The league's F4 FG% by distance for the season (hoops): the marks and
@@ -64,15 +64,14 @@ export default function ShotMap({ bins, all, surface, kind, curve = null, mode =
   // change mid-hover can never point at another bin
   const [hovered, setHovered] = useState<string | null>(null);
   const refs = useRef(new Map<string, SVGElement>());
-  const radius = HEX_RADIUS[surface.kind];
-  const dot = 1 / SCALE[surface.kind];
+  const side = SHOT_GRID[surface.kind].side;
   const step = DIST_STEP[surface.kind];
   const max = all.reduce((m, b) => Math.max(m, b.n), 0);
-  const items: readonly HexBin[] = mode === "zones" ? zones : bins;
+  const items: readonly ShotBin[] = mode === "zones" ? zones : bins;
   const ordered = useMemo(() => [...items].sort((a, b) => a.cy - b.cy || a.cx - b.cx), [items]);
   const hover = hovered === null ? undefined : ordered.find((b) => binKey(b) === hovered);
   const tabKey = hover ? hovered : ordered.length ? binKey(ordered[0]) : null;
-  const enter = (b: HexBin) => {
+  const enter = (b: ShotBin) => {
     setHovered(binKey(b));
     onHoverDistance?.(b.n ? distBin(b, step) : null);
   };
@@ -80,14 +79,14 @@ export default function ShotMap({ bins, all, surface, kind, curve = null, mode =
     setHovered(null);
     onHoverDistance?.(null);
   };
-  const onKey = (e: React.KeyboardEvent, b: HexBin) => {
+  const onKey = (e: React.KeyboardEvent, b: ShotBin) => {
     const dir = ARROWS[e.key];
     const next = e.key === "Home" ? ordered[0] : e.key === "End" ? ordered[ordered.length - 1] : dir ? nearestBin(ordered, b, dir) : null;
     if (!next) return;
     e.preventDefault();
     refs.current.get(binKey(next))?.focus();
   };
-  const label = (b: HexBin) => {
+  const label = (b: ShotBin) => {
     const zone = mode === "zones" ? `${ZONE_LABELS[(b as ZoneStat).zone]} · ` : "";
     if (b.n === 0) return `${zone}no shots`;
     return `${zone}${readoutText(b, kind)}${mode === "smoothed" ? " · smoothed" : ""}`;
@@ -144,12 +143,8 @@ export default function ShotMap({ bins, all, surface, kind, curve = null, mode =
             </g>
           );
         }
-        const size = hexSize(b.n, max);
-        return size === 0 ? (
-          <circle key={key} cx={b.cx} cy={b.cy} r={dot} {...shared} />
-        ) : (
-          <polygon key={key} points={hexPoints(b.cx, b.cy, radius * size)} {...shared} />
-        );
+        const size = side * squareScale(b.n, max);
+        return <rect key={key} x={b.cx - size / 2} y={b.cy - size / 2} width={size} height={size} {...shared} />;
       })}
     </g>
   );
@@ -179,7 +174,7 @@ export default function ShotMap({ bins, all, surface, kind, curve = null, mode =
           aria-live="polite"
           className="absolute bottom-2 left-2 z-10 rounded-md border border-border bg-card px-2.5 py-1.5 font-inter text-xs tabular-nums shadow-sm"
         >
-          {hover ? <span className="text-foreground">{label(hover)}</span> : <span className="text-muted-foreground">{mode === "zones" ? "Hover a zone" : "Hover a hexagon"}</span>}
+          {hover ? <span className="text-foreground">{label(hover)}</span> : <span className="text-muted-foreground">{mode === "zones" ? "Hover a zone" : "Hover a square"}</span>}
         </p>
       </div>
       <Legend ramp={kind === "goals" ? "xg" : curve ? "league" : "fg"} mode={mode} sigma={SMOOTH_SIGMA[surface.kind]} />
@@ -211,7 +206,7 @@ function Legend({ ramp, mode, sigma }: { ramp: "fg" | "league" | "xg"; mode: Sho
         ))}
         {unit ? <span className="self-end tabular-nums">{unit}</span> : null}
       </span>
-      <span>{mode === "zones" ? `label = ${ramp === "xg" ? "goals − xG" : "FG%"} · shots` : "hex size = shots · dot = 1 shot"}</span>
+      <span>{mode === "zones" ? `label = ${ramp === "xg" ? "goals − xG" : "FG%"} · shots` : "Square size = shots · smallest = 1 shot"}</span>
     </div>
   );
 }
