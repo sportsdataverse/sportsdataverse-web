@@ -19,6 +19,7 @@ export default async function DeliveryPage() {
   return <div className="mx-auto max-w-5xl space-y-6 px-4 pb-20">
     <PageHeader title="Delivery previews">Plan a recurring report and check its format.</PageHeader>
     <Link href="/workspace" className="text-sm underline">Back to workspace</Link>
+    {process.env.SDV_REPORTS_ENABLED === "1" && <Link href="/account/report" className="block underline">Manage scheduled queries and private report email</Link>}
     {access === "unavailable" ? <p role="alert">Unable to verify account access.</p> :
       access === "upgrade" ? <p>Delivery previews require Developer or above. <Link className="underline" href="/pricing">Compare plans</Link></p> :
       <>
