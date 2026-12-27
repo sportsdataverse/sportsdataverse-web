@@ -2,17 +2,22 @@ import { initDb } from "./platform/duckdb.ts";
 import { assets, fields, previewSql } from "./publicSql.ts";
 import type { Row } from "./workspaceQuery.ts";
 
-export async function runPublicSql(sql: string, file: string): Promise<Row[]> {
+export async function runPublicSql(sql: string, file: string, comparison?: string): Promise<Row[]> {
   const query = previewSql(sql);
-  if (!assets.some(asset => asset.file === file)) throw new Error("Choose a listed season.");
+  const sources = comparison ? {stats: file, comparison} : {stats: file};
+  for (const name of Object.values(sources)) {
+    if (!assets.some(asset => asset.file === name)) throw new Error("Choose a listed season.");
+  }
   const db = await initDb();
   async function execute() {
     const connection = await db.connect();
-    const response = await fetch("/api/public/sql/" + file, { signal: AbortSignal.timeout(15000), credentials: "omit" });
-    if (!response.ok) throw new Error("Release unavailable");
-    await db.registerFileBuffer(file, new Uint8Array(await response.arrayBuffer()));
-    const read = file.endsWith(".csv") ? "read_csv_auto" : "read_parquet";
-    await connection.query("CREATE TEMP TABLE stats AS SELECT " + fields + " FROM " + read + "('" + file + "')");
+    for (const [table, name] of Object.entries(sources)) {
+      const response = await fetch("/api/public/sql/" + name, { signal: AbortSignal.timeout(15000), credentials: "omit" });
+      if (!response.ok) throw new Error("Release unavailable");
+      await db.registerFileBuffer(name, new Uint8Array(await response.arrayBuffer()));
+      const read = name.endsWith(".csv") ? "read_csv_auto" : "read_parquet";
+      await connection.query(`CREATE TEMP TABLE ${table} AS SELECT ${fields} FROM ${read}('${name}')`);
+    }
     await connection.query("SET enable_external_access = false");
     await connection.query("SET lock_configuration = true");
     const result = await connection.query(query);
