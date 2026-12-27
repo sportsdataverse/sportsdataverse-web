@@ -4,6 +4,11 @@ export type Definition = {
 };
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 export const catalog: Record<string, Definition> = {
+  portal: {
+    title: "Transfer timelines", feature: "transfer_portal",
+    description: "Filter by the college name at entry or destination. A timeline uses one source and one player key. Events show when a change was observed. College basketball impact models stay separate.",
+    fields: { league: { label: "Sport", options: ["mbb", "wbb", "cfb"] }, season, school: { label: "College name" } },
+  },
   games: {
     title: "NBA game reports", feature: "game_reports",
     description: "Preview only until source rights are confirmed. NBA.com coverage includes game flow, shots and player matchups where recorded. Use team abbreviations and the schedule date. A missing report means no coverage for this game.",

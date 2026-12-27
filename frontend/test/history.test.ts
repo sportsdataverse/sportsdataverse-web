@@ -38,3 +38,23 @@ test("NBA reports require independent source, plan, feature and catalog approval
   const empty = await fixture({ ...tables, game_flow: [] }).post("games", p, true);
   assert.match((await empty.json()).panels[0].note, /unavailable/);
 });
+
+test("transfer records stay source-specific and exclude unsupported event fields", async () => {
+  const entry = { season: 2024, player_key: 123, name: "Alex", from_school: "Sample", to_school: null,
+    status: "entered", entered_at: null, withdrawn_at: null, committed_at: null, source: "A" };
+  const event = { ...entry, field: "status", observed_at: "2024-03-01", baseline: false, old: null };
+  const { post } = fixture({
+    portal_entries: [entry, { ...entry, player_key: null }],
+    portal_events: [
+      { ...event, observed_at: "2024-03-02", new: "reentered" },
+      { ...event, observed_at: "2024-03-01", new: "withdrawn" },
+      { ...event, source: "B", new: "wrong person" },
+      { ...event, field: "nil_value", new: "private" },
+    ],
+  });
+  const p = { league: "mbb", season: "2024", school: "sample" };
+  const [entries, events] = (await (await post("portal", p)).json()).panels;
+  assert.equal(entries.rows[1].Timeline, "Unmatched");
+  assert.deepEqual(events.rows.map((r: Row) => [r.Timeline, r.Current]), [[1, "withdrawn"], [1, "reentered"]]);
+  assert.equal((await fixture({}, "plus", []).post("portal", p)).status, 403);
+});
