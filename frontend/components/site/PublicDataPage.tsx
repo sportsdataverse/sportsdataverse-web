@@ -5,6 +5,7 @@ const destinations = {
   catalog: "Dataset catalog",
   lookup: "Lookup",
   releases: "Open releases",
+  tutorial: "API tutorial",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";

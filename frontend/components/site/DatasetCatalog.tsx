@@ -62,6 +62,7 @@ export default function DatasetCatalog() {
             <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>
             <p className="my-3 text-sm">This guide covers the sample columns. The archive file includes additional fields.</p>
             <ResultTable rows={dataset.definitions} />
+            <Link className={textLink} href="/data/tutorial">Try a historical API query</Link>
           </details>
           <p className="text-sm text-muted-foreground">Selected rows from ESPN via{" "}
             <a className={textLink} href={archive + "/releases/tag/" + dataset.tag}>SportsDataverse</a>
