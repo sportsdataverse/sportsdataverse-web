@@ -17,7 +17,8 @@ import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
 import { audience, flagOn } from "@lib/flags";
 import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
-import { CHECKOUT_TIERS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, fmtCalls, labelList } from "@lib/tiers";
+import { planCatalog } from "@lib/planCatalog";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -119,7 +120,7 @@ export default async function AccountPage() {
   );
 }
 
-function Loaded({
+async function Loaded({
   usage: u,
   keys,
   subscription,
@@ -132,7 +133,7 @@ function Loaded({
   subscription: Subscription | null;
   owner: string;
 }) {
-  const tier = (TIERS as Record<string, Tier>)[u.tier];
+  const tier = (await planCatalog()).find(t => t.name === u.tier);
   const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
   const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
   const line = subscriptionLine(subscription, fmtDate);
@@ -176,7 +177,7 @@ function Loaded({
         initial={keys
           .filter((k) => !k.disabled)
           .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes) }))}
-        allowed={tier?.keys ?? 1}
+        allowed={u.max_keys ?? tier?.keys ?? 1}
       />
 
       <section className="rounded-lg border border-border bg-card p-5">

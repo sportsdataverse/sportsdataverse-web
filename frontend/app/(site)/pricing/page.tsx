@@ -14,7 +14,8 @@ import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
 import { platformSession } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
-import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, PRICING_CARDS, TIERS, fmtCalls, labelList, type Tier } from "@lib/tiers";
+import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, TIERS, fmtCalls, labelList } from "@lib/tiers";
+import { planCatalog, type DisplayPlan as Tier } from "@lib/planCatalog";
 
 /** Everyone once SDV_FLAG_PRICING=on (paid launch); until then org members, as a preview. */
 const canSeePlans = async () => audience("pricing").everyone || (await platformSession())?.isOrgMember === true;
@@ -40,8 +41,10 @@ function features(t: Tier): string[] {
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
     "Historical play-by-play, box scores and models",
     ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
+    ...(t.projections ? ["Player projections and preseason outlooks"] : []),
+    ...(t.graphql ? ["Historical GraphQL queries"] : []),
     ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
-    ...(t.live ? [`Live play-by-play: ${LIVE_LEAGUES.join(", ")}`, "Live feed: new plays pushed to you as they arrive"] : []),
+    ...(t.live ? [`Live play-by-play: ${LIVE_LEAGUES.join(", ")}`, `Live feed and GraphQL subscriptions · ${t.streams} streams`] : []),
     ...(t.name === "commercial" ? ENTERPRISE_TERMS : []),
   ];
 }
@@ -54,6 +57,7 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
       </Button>
     );
   }
+  if (t.name === "scale") return <span className="text-sm">Test preview</span>;
   if (!CHECKOUT_TIERS.includes(t.name)) {
     return signup ? (
       <Button asChild variant="outline" className="w-full">
@@ -103,6 +107,7 @@ async function DocsLink() {
 
 export default async function PricingPage() {
   if (!(await canSeePlans())) notFound();
+  const plans = await planCatalog();
   const signup = signupEnabled();
   const signedIn = signup && billingOwner(await platformSession()) !== null;
   // Members can preview plans before comparison and product tabs launch.
@@ -110,7 +115,7 @@ export default async function PricingPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
-        The packages and the open data releases stay free. These plans are for the hosted Data API.{" "}
+        Open releases and packages stay free. Managed season exports start with Developer. These plans are for the hosted Data API.{" "}
         {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
         includes one API key.
         <Suspense fallback={null}>
@@ -120,10 +125,9 @@ export default async function PricingPage() {
       {tabs ? <PricingTabs current="/pricing" /> : null}
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {PRICING_CARDS.map((name) => {
-          const t = TIERS[name];
+        {plans.filter(t => t.name !== "academic").map((t) => {
           return (
-            <section key={t.name} className="flex flex-col rounded-lg border border-border bg-card p-5">
+            <section id={t.name} key={t.name} className="flex flex-col rounded-lg border border-border bg-card p-5">
               <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{t.label}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t.audience}</p>
               <p className="mt-3">
@@ -141,7 +145,7 @@ export default async function PricingPage() {
               </ul>
               {t.name === "free" ? (
                 <p className="mt-4 text-xs text-muted-foreground">
-                  Sign up with a .edu or .ac.uk email for Academic: {fmtCalls(TIERS.academic.monthlyCalls)} calls a month, free.
+                  Sign up with a .edu or .ac.uk email for Academic: {fmtCalls(plans.find(t => t.name === "academic")!.monthlyCalls)} calls a month, free.
                 </p>
               ) : null}
               <div className="mt-5">
