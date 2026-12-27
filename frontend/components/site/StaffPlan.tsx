@@ -26,6 +26,15 @@ export default function StaffPlan({ plan, editable, disabled, calculate }: Props
     <h2 className="text-xl font-semibold">Roster scenarios</h2>
     <p className="text-sm">Roster {plan.version} · {plan.asOf} · Fit model {plan.model}. Minutes use requested shares with a 40-minute cap per position. Primary roles project at least 20 minutes. Transfer fit is an approved score out of 100.</p>
     <Scenario title="Frozen roster" data={plan.baseline} />
+    {plan.fits.length > 0 && <section className="space-y-3">
+      <h3 className="font-semibold">Individual program fit</h3>
+      <p className="text-sm">Preference points combine estimated minutes (0–40), a positional opening (25), level match (20 less 5 per level away) and historical transfer volume (5 per annual arrival, capped at 15). This score does not predict success.</p>
+      {plan.fits.map((fit, i) => <details key={i} className="rounded-lg border p-3">
+        <summary className="cursor-pointer">{fit.athlete} · {fit.position} · Programs as of {fit.asOf}</summary>
+        <p className="my-3 text-sm">Observed minutes per game {fit.observed ?? "unavailable"} · Preferred program level {fit.preferredLevel} of 5 · Future minutes are estimates.</p>
+        <ResultTable rows={fit.rows} />
+      </details>)}
+    </section>}
     {editable && <form onSubmit={async event => {
       event.preventDefault();
       const result = await calculate(new FormData(event.currentTarget).getAll("active").map(String));

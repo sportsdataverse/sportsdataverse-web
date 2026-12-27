@@ -9,10 +9,20 @@ const player = z.object({
   capacity: z.number().int().min(1).max(40), observed: z.number().min(0).max(65).nullable(),
   fit: z.number().min(0).max(100).nullable(),
 });
+const level = z.number().int().min(1).max(5);
+const fitReport = z.object({
+  approved: z.literal(true), athlete: id, preferredLevel: level, asOf: z.iso.date(),
+  programs: z.array(z.object({
+    name, position: z.enum(positions), openings: z.number().int().min(0).max(40),
+    estimatedMinutes: z.number().min(0).max(40), level,
+    transfers: z.number().int().min(0).max(500), seasons: z.number().int().min(1).max(20),
+  })).min(1).max(50),
+});
 const snapshot = z.object({
   approved: z.literal(true), organization: name, report: z.uuid(), teamId: name, league: z.enum(["mbb", "wbb"]),
   season: z.number().int(), asOf: z.iso.date(), version: id, modelVersion: id,
   players: z.array(player).min(5).max(40),
+  fits: z.array(fitReport).max(40).optional(),
 });
 
 export const alternative = z.strictObject({
@@ -58,6 +68,25 @@ function projection(players: Player[], active: Set<string>) {
   return { rows, needs, unassigned, continuity: retained / 2 };
 }
 
+// These are preference points, never probability or a player valuation.
+// Each component is shown so a member can reproduce the ordering.
+function rankFit(item: z.infer<typeof fitReport>, player: Player) {
+  const rows = item.programs.map(program => {
+    const minutes = program.estimatedMinutes;
+    const roles = program.openings ? 25 : 0;
+    const level = 20 - 5 * Math.abs(program.level - item.preferredLevel);
+    const history = Math.min(15, 5 * program.transfers / program.seasons);
+    return {
+      Program: program.name, Score: +(minutes + roles + level + history).toFixed(2),
+      Openings: program.openings, "Estimated MPG": minutes, Level: program.level,
+      Transfers: program.transfers, Seasons: program.seasons,
+      Explanation: `${minutes} minutes + ${roles} role + ${level} level + ${+history.toFixed(2)} history`,
+    };
+  }).sort((a,b) => b.Score - a.Score || a.Program.localeCompare(b.Program));
+  return { athlete: player.name, position: player.position, observed: player.observed,
+    preferredLevel: item.preferredLevel, asOf: item.asOf, rows };
+}
+
 export function planFor(raw: unknown, scope: Scope, modelVersion: string, today: string) {
   const parsed = snapshot.safeParse(raw);
   if (!parsed.success) return null;
@@ -66,10 +95,18 @@ export function planFor(raw: unknown, scope: Scope, modelVersion: string, today:
       s.teamId !== scope.teamId || s.season !== scope.season || s.asOf > today || s.modelVersion !== modelVersion ||
       new Set(s.players.map(p => p.id)).size !== s.players.length) return null;
   const eligible = s.players.filter(p => p.eligible);
+  const fits = [];
+  for (const item of s.fits ?? []) {
+    const athlete = eligible.find(p => p.id === item.athlete);
+    if (!athlete || item.asOf > s.asOf || item.programs.some(p => p.position !== athlete.position) ||
+        new Set(item.programs.map(p => p.name.toLowerCase())).size !== item.programs.length) return null;
+    fits.push(rankFit(item, athlete));
+  }
+  if (new Set(s.fits?.map(item => item.athlete)).size !== fits.length) return null;
   const baseline = new Set(eligible.filter(p => p.origin === "roster").map(p => p.id));
   return {
     details: {
-      asOf: s.asOf, version: s.version, model: s.modelVersion,
+      asOf: s.asOf, version: s.version, model: s.modelVersion, fits,
       choices: eligible.map(p => ({ id: p.id, name: p.name, position: p.position, origin: p.origin })),
       baseline: projection(eligible, baseline),
     },

@@ -58,3 +58,23 @@ test("editor only actions and private notes require current membership, scope an
   assert.equal((await call(action(base), null)).status, 404);
   assert.equal((await call({ action: "export" })).status, 404);
 });
+
+test("program rankings disclose dated components without unapproved fields or fabricated minutes", async () => {
+  const program = { name: "West", position: "PG", openings: 1, estimatedMinutes: 25, level: 3,
+    transfers: 4, seasons: 2, valuation: "never disclose" };
+  const fit = { approved: true, asOf: "2025-01-01", athlete: "5", preferredLevel: 3,
+    programs: [{ ...program, name: "North", openings: 0 }, program] };
+  const data = { ...doc, role: "viewer", planning: { ...plan, fits: [fit] } };
+  const report = await (await call(undefined, data)).json();
+  const [match] = report.planning.fits;
+  assert.equal(match.observed, null);
+  assert.equal(match.rows[0].Program, "West");
+  assert.equal(match.rows[0].Score, 80);
+  assert.match(match.rows[0].Explanation, /10 history/);
+  assert.equal(match.asOf, fit.asOf);
+  assert.equal(report.editable, false);
+  assert.doesNotMatch(JSON.stringify(report), /never disclose/);
+  assert.equal((await (await call(undefined, data, ["transfer_portal"])).json()).planning, null);
+  fit.approved = false;
+  assert.equal((await (await call(undefined, data)).json()).planning, null);
+});
