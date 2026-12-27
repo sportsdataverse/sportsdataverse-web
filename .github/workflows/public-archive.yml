@@ -1,0 +1,24 @@
+name: public-archive
+on:
+  pull_request:
+    paths:
+      - 'frontend/content/publicSeasons.ts'
+      - 'frontend/lib/public*.ts'
+      - 'frontend/scripts/check-public-archive.mjs'
+      - '.github/workflows/public-archive.yml'
+  schedule:
+    - cron: '23 11 * * 1'
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --experimental-strip-types frontend/scripts/check-public-archive.mjs
