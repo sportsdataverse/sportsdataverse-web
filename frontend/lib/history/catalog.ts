@@ -5,6 +5,11 @@ export type Definition = {
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  skills: {
+    title: "Basketball skill profiles",
+    description: "Explore one NBA game against other starters or reserves who played. A positive expected-minus-actual gap means the player fell short of the model. These are single-game comparisons.",
+    fields: { game: { label: "Completed NBA game ID" }, athlete: { label: "Athlete ID" } },
+  },
   ratings: {
     title: "Ratings and custom metrics",
     description: "Compare up to four IDs across three seasons. Select two compatible measures. Your metric is their weighted sum divided by the sum of absolute weights. The reference mean covers all qualifying records in each season.",

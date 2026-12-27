@@ -89,3 +89,18 @@ test("four-team comparisons retain weights, axes, dates and full reference popul
   assert.equal((await post("ratings", { ...p, b: "adj_tempo" })).status, 422);
   assert.equal((await post("ratings", { ...p, wa: "0", wb: "0" })).status, 422);
 });
+
+test("starter percentiles exclude reserves and missing values without losing zeros", async () => {
+  const player_box = [1,2,3,4].map(id => ({ game_id: 5, athlete_id: id, athlete_display_name: "P" + id,
+    starter: id !== 4, did_not_play: false, minutes: 5, field_goals_made: 0, field_goals_attempted: 2, steals: 0, blocks: null }));
+  const player_game_expected_box = player_box.map(r => ({ ...r, pts: [null, 0, 10, null, 99][r.athlete_id],
+    pts_exp: 3, ast: 1, ast_exp: null, reb: 1, reb_exp: 0, rate_games: 3 }));
+  const response = await fixture({ player_box, player_game_expected_box, pbp: [], schedule: [
+    { game_id: 5, status_type_completed: true }] }).post("skills", { game: "5", athlete: "1" });
+  const [metrics, defense] = (await response.json()).panels;
+  assert.equal(metrics.rows[0]["Expected − actual"], 3);
+  assert.equal(metrics.rows[0]["Actual percentile"], 50);
+  assert.match(metrics.note, /Small/);
+  assert.equal(defense.rows[0]["Attempts inside 4 ft"], null);
+  assert.equal(defense.rows[0]["FG %"], 0);
+});
