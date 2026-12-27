@@ -64,6 +64,41 @@ export function interpret(text: string, dataset: Pick<Query, "league" | "table">
   return evidenceQuery.safeParse(query).success ? { query } : { clarify };
 }
 
+// A follow-up always starts from the last server-verified request. The only
+// supported edits replace the one filter or the row count, never the metric.
+export function followUp(text: string, previous: Query): Proposal {
+  if (text.length > questionLimit || !evidenceQuery.safeParse(previous).success) {
+    return { clarify: "Start with a new ranking question." };
+  }
+  const clean = text.trim().toLowerCase().replace(/\?$/, "").replace(/ +/g, " ");
+  const year = /^(?:what about|how about|same for|in|for|change season to) (\d{4})$/.exec(clean);
+  if (year || clean.startsWith("where ")) {
+    const order = previous.descending ? "Top" : "Bottom";
+    const filter = year ? "in " + year[1] : clean;
+    return interpret(`${order} ${previous.limit} by ${previous.order} ${filter}`, previous);
+  }
+  const count = /^(?:show|limit to) (\d+)(?: rows)?$/.exec(clean);
+  if (count) {
+    const result = evidenceQuery.safeParse({ ...previous, limit: Number(count[1]) });
+    return result.success ? { query: result.data } : { clarify: "Choose 1–25 rows." };
+  }
+  if (/^(what about|how about|where \w*name|same for)\b/.test(clean)) {
+    return { clarify: "Names can be ambiguous. Use a numeric ID such as “where player_id = 42” or specify a season." };
+  }
+  return interpret(text, previous);
+}
+
+// Include every cited column, even when the first returned row lacks one.
+// Source numbers survive sorting and match the square chart labels.
+export function citedRows(rows: Row[]): Row[] {
+  const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
+  let source = "Source row";
+  while (keys.includes(source)) source += " #";
+  return rows.map((row, i) => Object.fromEntries([
+    [source, i + 1], ...keys.map(k => [k, Object.hasOwn(row, k) ? row[k] : null]),
+  ]));
+}
+
 // Scope the claim to returned numeric cells. A page of results cannot prove
 // a full-season record or establish that a top-N cutoff contains every tie.
 export function answer(query: Query, rows: Row[]) {
