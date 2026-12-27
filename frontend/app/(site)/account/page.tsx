@@ -94,7 +94,10 @@ export default async function AccountPage() {
           )}
         </p>
       ) : (
-        <Loaded {...got} owner={owner} showPlans={audience("pricing").everyone || !!session.isOrgMember} />
+        <>
+          <Button asChild className="mt-4"><Link href="/workspace">Open data workspace</Link></Button>
+          <Loaded {...got} owner={owner} showPlans={audience("pricing").everyone || !!session.isOrgMember} />
+        </>
       )}
       {/* email customers with an account (sdv-db refuses these for none); a GitHub session is not versioned, so it can't be ended from here */}
       {"problem" in got && got.problem === "suspended" ? (

@@ -253,6 +253,7 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
     },
     body: call.body === undefined ? undefined : JSON.stringify(call.body),
     cache: "no-store",
+    redirect: "error", // Never forward the proxy secret or owner to a redirect target.
     signal: AbortSignal.timeout(call.timeoutMs ?? 15000),
   });
 }
