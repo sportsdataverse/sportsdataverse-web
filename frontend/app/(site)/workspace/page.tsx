@@ -35,6 +35,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/finders">Football finders</Link>
         <Link prefetch={false} href="/workspace/form">Player form and shot splits</Link>
         {["team", "commercial"].includes(usage.tier) && <Link prefetch={false} href="/workspace/live">Live feed console</Link>}
+        {["scale", "team", "commercial"].includes(usage.tier) && usage.features.includes("graphql") && <Link prefetch={false} href="/workspace/graphql">GraphQL workbench</Link>}
         <Link prefetch={false} href="/workspace/lineups">Basketball lineups</Link>
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
