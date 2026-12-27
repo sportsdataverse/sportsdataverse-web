@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import HistoryPlot from "./HistoryPlot";
 import { Button } from "@components/ui/button";
 import DataTable from "@components/DataTable";
 import { resultTable } from "@lib/resultTable";
@@ -13,6 +14,7 @@ function Results({ panel }: { panel: Panel }) {
   return <section className="min-w-0 space-y-3">
     <h2 className="text-xl font-semibold">{panel.title}</h2>
     {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
+    {panel.plot && <HistoryPlot plot={panel.plot} />}
     {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
     {panel.rows.length > 25 && <div className="flex items-center gap-3 text-sm">
       <Button variant="outline" disabled={!start} onClick={() => page(start - 25)}>Previous</Button>
