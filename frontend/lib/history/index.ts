@@ -7,7 +7,8 @@ import { games } from "./games.ts";
 
 import { portal } from "./portal.ts";
 import { probability } from "./probability.ts";
-const reports: Record<string, Report> = { probability, portal, games };
+import { ratings } from "./ratings.ts";
+const reports: Record<string, Report> = { ratings, probability, portal, games };
 
 export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false) {
   const body = await req.json().catch(() => null);

@@ -27,10 +27,11 @@ function Results({ panel }: { panel: Panel }) {
 
 const style = "min-w-0 rounded-md border bg-background p-2 text-sm";
 export default function HistoricalReport({ name, definition }: { name: string; definition: Definition }) {
+  const [permalink, save] = useState("");
   const [pending, wait] = useState(false);
   const [data, set] = useState<Panel[]>([]);
   const [message, report] = useState("");
-  function reset() { set([]); report(""); }
+  function reset() { set([]); report(""); save(""); }
   async function load(params: Record<string, FormDataEntryValue>) {
     reset(); wait(true);
     try {
@@ -39,6 +40,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
       });
       const payload = await response.json();
       if (!response.ok) return report(payload.message || "Report unavailable.");
+      if (name === "ratings") save("/workspace/history/ratings?" + new URLSearchParams(params as Record<string, string>));
       set(payload.panels);
     } catch { report("Unable to load this report."); }
     finally { wait(false); }
@@ -61,6 +63,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
         <Button type="submit">{pending ? "Loading…" : "Run report"}</Button>
       </fieldset>
     </form>
+    {permalink && <a href={permalink} className="underline">Bookmark these comparison settings</a>}
     <p role="status">{message}</p>
     {data.map((panel, index) => <Results key={index} panel={panel} />)}
   </div>;
