@@ -32,6 +32,12 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
+        <Link prefetch={false} href="/workspace/history">Historical reports</Link>
+        {["pro","scale","team","commercial"].includes(usage.tier) && <>
+          <Link prefetch={false} href="/workspace/sql">Advanced SQL</Link>
+          <Link prefetch={false} href="/workspace/delivery">Delivery preview</Link>
+        </>}
+        <Link prefetch={false} href="/workspace/dashboard">Dashboard and watchlists</Link>
         <Link prefetch={false} href="/workspace/finders">Football finders</Link>
         <Link prefetch={false} href="/workspace/form">Player form and shot splits</Link>
         {["team", "commercial"].includes(usage.tier) && <Link prefetch={false} href="/workspace/live">Live feed console</Link>}
