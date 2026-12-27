@@ -64,7 +64,8 @@ export default async function ProductPage({ params }: Props) {
       <PageHeader title={p.title}>{p.lede}</PageHeader>
       <PricingTabs current={`/products/${slug as Slug}`} />
       <p className="mt-6">
-        <Link className="underline" href="/data/releases">Open packages and season files</Link> are available without an account.
+        <Link className="underline" href="/data/releases">Open packages and season files</Link> are available without an account.{" "}
+        <Link className="underline" href="/data/guide">Compare SportsDataverse with Game on Paper</Link>.
       </p>
       <div className={PROSE_MEASURE}>
         {p.price === null ? (

@@ -32,8 +32,9 @@ test('the pack and kit prices are the decided ones', () => {
 test('the product page renders the prices from lib/packs.ts and has no buy link yet', () => {
   const src = readFileSync('app/(site)/products/[product]/page.tsx', 'utf8');
   assert.doesNotMatch(src, /TBD|gumroad/i);
-  // The only link is the API's "See the plans"; a buy link waits for the store listing.
-  assert.equal([...src.matchAll(/href=/g)].length, 1);
+  // Only these informational links are published until a store listing exists.
+  assert.deepEqual([...src.matchAll(/href=(?:"([^"]*)")?/g)].map(match => match[1]).sort(),
+    ["/data/guide", "/data/releases", "/pricing"]);
   assert.match(src, /href="\/pricing"/);
   assert.match(src, /price: PRODUCT_PRICES\["data-packs"\]/);
   assert.match(src, /price: PRODUCT_PRICES\["ai-kit"\]/);

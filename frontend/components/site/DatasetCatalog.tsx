@@ -29,7 +29,7 @@ export default function DatasetCatalog() {
     </div>
     <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
       <div className="space-y-2">
-        <p className="text-sm text-muted-foreground" role="status">{results.length} matching datasets</p>
+        <p className="text-sm text-muted-foreground" role="status">{results.length} matching {results.length === 1 ? "dataset" : "datasets"}</p>
         {results.map(d => <button key={d.slug} type="button" aria-pressed={d === dataset}
           className="block w-full rounded-lg border bg-card p-3 text-left hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5"
           onClick={() => { select(d.slug); setYear(""); }}>
