@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
+import { canRank, parseView, viewPath } from "@lib/statTables";
+import PlayerTable from "@components/site/PlayerTable";
 import Workspace from "@components/site/Workspace";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { auth } from "@lib/auth";
@@ -8,10 +10,11 @@ import { auth } from "@lib/auth";
 export const metadata = { title: "Data workspace", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-export default async function WorkspacePage() {
+export default async function WorkspacePage({searchParams}: {searchParams: Promise<Record<string, string | string[] | undefined>>}) {
   if (!signupEnabled()) notFound();
   const owner = (await auth())?.owner;
-  if (!owner) redirect("/signin?callbackUrl=%2Fworkspace");
+  const view = parseView(await searchParams);
+  if (!owner) redirect("/signin?callbackUrl=" + encodeURIComponent(view ? viewPath(view) : "/workspace"));
   const usage = await ownerApi({ method: "GET", path: "/v1/me/usage", owner })
     .then(async (r) => r.ok ? r.json() : null).catch(() => null);
   if (usage?.owner !== owner || !usage.metered || !Array.isArray(usage.features)) {
@@ -26,6 +29,8 @@ export default async function WorkspacePage() {
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
       <Workspace bulk={usage.features.includes("bulk_export")} />
+      {canRank(usage.tier) ? <PlayerTable defaultSeason={new Date().getUTCFullYear() - 1} initial={view} key={view ? viewPath(view) : "default"}/> :
+        <p id="player-table" className="text-sm">Basketball player stat tables start on Hobby.</p>}
     </div>
   );
 }
