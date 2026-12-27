@@ -10,6 +10,7 @@ const TABS = [
   { href: "/platform/staff/billing", label: "Billing" },
   { href: "/platform/staff/feedback", label: "Feedback" },
   { href: "/platform/staff/queries", label: "Queries" },
+  { href: "/platform/staff/activation", label: "Activation" },
 ];
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {

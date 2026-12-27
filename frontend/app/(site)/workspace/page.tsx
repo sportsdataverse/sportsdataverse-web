@@ -5,6 +5,7 @@ import { canRank, parseView, viewPath } from "@lib/statTables";
 import PlayerTable from "@components/site/PlayerTable";
 import Workspace from "@components/site/Workspace";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
+import { trackActivity } from "@lib/activationServer";
 import { auth } from "@lib/auth";
 
 export const metadata = { title: "Data workspace", robots: { index: false } };
@@ -20,6 +21,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
   if (usage?.owner !== owner || !usage.metered || !Array.isArray(usage.features)) {
     return <p role="alert" className="mx-auto max-w-3xl px-4 py-16">This workspace is unavailable. <Link className="underline" href="/account">Check your account</Link></p>;
   }
+  trackActivity(owner, "visit", usage.tier);
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pb-20">
       <PageHeader title="Data workspace">Browse available datasets and run queries against your monthly allowance.</PageHeader>
