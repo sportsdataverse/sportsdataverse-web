@@ -19,12 +19,12 @@ export function ResultTable({ rows }: { rows: Row[] }) {
   </div>;
 }
 
-export default function WorkspaceQuery({ initial, onSave }: { initial: Query; onSave: () => void }) {
+export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean; initial: Query; onSave: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
   const [message, report] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, show] = useState<{query: Query; rows: Row[]} | null>(null);
+  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null} | null>(null);
   function patch(change: Partial<Query>) { set({ ...draft, ...change }); }
   async function run() {
     const parsed = querySchema.safeParse(draft);
@@ -38,7 +38,7 @@ export default function WorkspaceQuery({ initial, onSave }: { initial: Query; on
       });
       const data = await response.json();
       if (!response.ok) return report(data.message);
-      show({ query: parsed.data, rows: data.data });
+      show({ query: parsed.data, rows: data.data, modified: data.modified });
     } catch {
       report("Could not load rows. Check your connection and try again.");
     } finally { setBusy(false); }
@@ -73,6 +73,7 @@ export default function WorkspaceQuery({ initial, onSave }: { initial: Query; on
     <p role="status" className="text-sm">{message}</p>
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
+      <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
       <ResultTable rows={result.rows} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
       <div className="flex gap-2">
@@ -88,5 +89,17 @@ export default function WorkspaceQuery({ initial, onSave }: { initial: Query; on
         }}>Download CSV</Button>}
       </div>
     </div>}
+    {bulk ? <form className="space-y-3 border-t pt-4" method="post" action="/api/account/season" target="_blank" rel="noopener">
+      <h4 className="font-semibold">Full season · {draft.league}.{draft.table}</h4>
+      <p className="text-sm text-muted-foreground">Downloads every row for one season. Preview filters and row limits apply only to the grid. The table must have a season column.</p>
+      <input type="hidden" name="league" value={draft.league}/>
+      <input type="hidden" name="table" value={draft.table}/>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">Season<input className={field} type="number" min="1850" max="2100" required name="season"
+          defaultValue={draft.column === "season" && draft.operator === "eq" ? draft.value : ""} placeholder="2025"/></label>
+        <label className="text-sm">File<select name="format" className={field}><option value="csv">CSV</option><option value="parquet">Parquet</option></select></label>
+        <Button type="submit" variant="outline">Download season · 1 call</Button>
+      </div>
+    </form> : <p className="text-sm text-muted-foreground">Full season downloads start on Developer. You can still save the preview as CSV.</p>}
   </div>;
 }

@@ -42,7 +42,7 @@ export async function workspacePost(req: Request, deps: WorkspaceDeps) {
     if (body.action === "query") {
       if (!Array.isArray(payload?.data) || payload.data.length > body.limit ||
           !payload.data.every((row: unknown) => row && typeof row === "object" && !Array.isArray(row))) return problem("Invalid result.", 502);
-      return Response.json({ data: payload.data }, { headers: privateHeaders });
+      return Response.json({ data: payload.data, modified: result.headers.get("last-modified") }, { headers: privateHeaders });
     }
     if (!Array.isArray(payload?.tables) || !payload.tables.every((t: unknown) => typeof t === "string")) {
       return problem("Dataset list unavailable.", 502);

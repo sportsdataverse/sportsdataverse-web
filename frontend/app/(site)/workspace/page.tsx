@@ -25,7 +25,7 @@ export default async function WorkspacePage() {
         <span className="tabular-nums">{usage.used.toLocaleString("en-US")} of {usage.quota.toLocaleString("en-US")} calls used this month</span>
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
-      <Workspace />
+      <Workspace bulk={usage.features.includes("bulk_export")} />
     </div>
   );
 }

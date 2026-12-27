@@ -8,7 +8,7 @@ import { leagues } from "@lib/workspace";
 import { Button } from "@components/ui/button";
 
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
-export default function Workspace() {
+export default function Workspace({bulk}: {bulk:boolean}) {
   const [league, setLeague] = useState<Query["league"]>("nba");
   const [tables, setTables] = useState<string[]>([]);
   const [table, setTable] = useState("");
@@ -64,7 +64,7 @@ export default function Workspace() {
           {tables.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
       </label>}
-      {table && <WorkspaceQuery key={league + "." + table + revision} onSave={() => refresh(n => n+1)} initial={restored ?? initialQuery(league, table)} />}
+      {table && <WorkspaceQuery bulk={bulk} key={league + "." + table + revision} onSave={() => refresh(n => n+1)} initial={restored ?? initialQuery(league, table)} />}
     </section>
   );
 }
