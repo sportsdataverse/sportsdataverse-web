@@ -39,7 +39,7 @@ import type { CourtKey, ShotSource } from "../lib/platform/viz/surfaces.ts";
  * League baseline (`curves`): the schema whose `metric_curves` holds the F4
  * league curve `fg_pct_by_shot_distance` (`entity_type=league`, 37 buckets
  * of [x_lo, x_hi) feet with a made `rate`, one row set per season), which
- * colours each hexagon by its FG% minus the league's at the bin's mean
+ * colours each square by its FG% minus the league's at the bin's mean
  * distance. Producers exist today (2026-10-01) for `nba_stats` (1997–2026,
  * season = END year) and `wnba_stats` (1997–2026, the calendar year) only:
  *

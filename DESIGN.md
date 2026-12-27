@@ -26,6 +26,10 @@ For custom markup, the headless React hook keeps table sorting separate
 from the view, as in `ScatterTable`. Use the published `sdvplot` adapters
 for chart marks and `sporty` for playing surfaces when the coordinates match.
 
+Use square cells for binned maps, density plots and spatial summaries.
+Choose `squarebin` from `@sportsdataverse/sdvplot/bins` and draw squares
+for single observations too. Keep the grid fixed across filters and exports.
+
 Keep displayed units, source values, keyboard access, and exports consistent
 during migrations. Check both themes and narrow screens. Compare shot counts
 and boundary cases against existing fixtures before changing the binning rule.

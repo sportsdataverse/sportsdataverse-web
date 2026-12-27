@@ -6,10 +6,10 @@
  * - `kernelSmooth`: the attempt-weighted Gaussian smoother ported from the
  *   Blazing the Nets clone (sdv-next-clone/src/components/blazingthenets/
  *   lib.ts), d3-free, for the by-distance curve (σ 0.9 bins);
- * - `smoothBins`: the same idea over the hex lattice — a bin's rate becomes
+ * - `smoothBins`: the same idea over the square grid — a bin's rate becomes
  *   the attempt-weighted Gaussian average of the bins around it, σ
  *   `SMOOTH_SIGMA` feet, on the SAME lattice (same bins, same sizes, same
- *   mark count; a lone shot stays a dot);
+ *   mark count; a lone shot stays a small square);
  * - `zoneOf` / `rinkZoneOf` and `zoneStats`: the zone partition and its
  *   fills (five on a court, four on a rink);
  * - `byDistance` and `butterfly`: the distance bins behind DistanceCurves
@@ -18,7 +18,7 @@
  * Every helper here is pinned by test/shotStats.test.ts.
  */
 import type { ShotsSurface } from "../../../content/shots.ts";
-import { pct, type BinStats, type HexBin, type MadeKind } from "./hexbin.ts";
+import { pct, type BinStats, type ShotBin, type MadeKind } from "./shotBins.ts";
 import { arcCornerY, boards, circle, COURT, COURTS, rect, RINK, RINK_GOAL_Y, threeLine, type Court, type CourtKey, type Shot } from "./surfaces.ts";
 
 // --- Smoothing ----------------------------------------------------------------------
@@ -46,24 +46,21 @@ export function kernelSmooth(values: readonly number[], weights: readonly number
   return out;
 }
 
-/** The Smoothed mode's kernel bandwidth, σ in feet, per surface: ~0.94 of
- *  the lattice spacing (√3 × the hex radius), so a neighbouring bin weighs
- *  0.57 of the bin itself and the second ring 0.13–0.19; the window is cut
- *  at 3σ. The rink's is double the court's, as its radius is. */
+/** Gaussian bandwidth in feet, approximately one square on each surface. */
 export const SMOOTH_SIGMA = { court: 3, rink: 6 } as const;
 
 /**
  * The bins with each one's makes (and summed xG) replaced by its
  * attempt-weighted Gaussian average over the bins within 3σ of its centre,
  * scaled back to its own attempts: `made' = n × Σ K·made / Σ K·n`, so
- * `made'/n` is the smoothed rate and `binSlot`, `readoutText` and `hexSize`
+ * `made'/n` is the smoothed rate and `binSlot`, `readoutText` and `squareScale`
  * read the result unchanged. Centres, counts and distances are untouched —
- * the same marks at the same sizes, a lone shot still a dot. Smooth every
+ * the same marks at the same sizes, a lone shot still a small square. Smooth every
  * bin BEFORE the page's min-n filter, so a hidden bin still informs its
  * neighbours. ponytail: O(bins²); a surface holds ≤ 300 bins, so ≤ 90,000
  * pairs.
  */
-export function smoothBins(bins: readonly HexBin[], sigma: number): HexBin[] {
+export function smoothBins(bins: readonly ShotBin[], sigma: number): ShotBin[] {
   const reach = 3 * sigma;
   return bins.map((b) => {
     let made = 0;
@@ -143,7 +140,7 @@ export function rinkZoneOf(x: number, y: number): RinkZone {
 
 /** A zone's fill as path data in feet (non-overlapping with `fillRule="evenodd"`:
  *  an outer boundary and the zones it encloses as holes), and its anchor —
- *  where its label sits and what the arrow keys walk between (as a hex's
+ *  where its label sits and what the arrow keys walk between (as a square's
  *  centre); `rotate` turns the label along a narrow corner strip, `mirror`
  *  letters it at (−cx, cy) as well — the corners are one zone, two strips. */
 export type ZoneShape = { zone: ZoneKey; path: string; cx: number; cy: number; rotate?: boolean; mirror?: boolean };
@@ -178,12 +175,12 @@ export function rinkZones(): ZoneShape[] {
   ];
 }
 
-/** A zone with its shots' stats: a HexBin (its anchor as the centre) so the
+/** A zone with its shots' stats: a ShotBin (its anchor as the centre) so the
  *  map hovers, colours and reads it as a bin. ponytail: with a league curve,
  *  `binSlot` compares a zone to the league rate at the zone's MEAN distance,
- *  as a hex's; Σ leagueRateAt(dᵢ)/n would weight it by the zone's own
+ *  as a square's; Σ leagueRateAt(dᵢ)/n would weight it by the zone's own
  *  distance mix. */
-export type ZoneStat = HexBin & ZoneShape;
+export type ZoneStat = ShotBin & ZoneShape;
 
 const stats = (): BinStats => ({ n: 0, made: 0, sumDist: 0, sumXg: 0 });
 const add = (a: BinStats, s: Shot) => {
@@ -247,6 +244,6 @@ export function sideTotals(s: BinStats, kind: MadeKind): string {
   return `${shots} · ${kind === "FG" ? `${pct(s.made / s.n)} FG` : `${s.made} ${s.made === 1 ? "goal" : "goals"}`}`;
 }
 
-/** The distance bin holding a bin's mean distance: what hovering a hex or a
+/** The distance bin holding a bin's mean distance: what hovering a square or a
  *  zone hands the companions. */
 export const distBin = (b: BinStats, step: number) => Math.floor(b.sumDist / b.n / step) * step;

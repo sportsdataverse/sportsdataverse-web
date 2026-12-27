@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { chartVar } from "@lib/platform/chartTokens";
-import { leagueRateAt, pct, signed, type CurveRow, type MadeKind } from "@lib/platform/viz/hexbin";
+import { leagueRateAt, pct, signed, type CurveRow, type MadeKind } from "@lib/platform/viz/shotBins";
 import { kernelSmooth, type DistRow } from "@lib/platform/viz/shotStats";
 
 /** The by-distance smoother: σ 0.9 bins, weighted by attempts. */

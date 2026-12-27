@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { binKey, binSlot, HEX_RADIUS, hexbin, hexPoints, hexSize, leagueRateAt, nearestBin, onSurface, readoutText, type CurveRow, type HexBin } from '../lib/platform/viz/hexbin.ts';
+import { binKey, binSlot, shotBins, SHOT_GRID, squareScale, leagueRateAt, nearestBin, onSurface, readoutText, type CurveRow, type ShotBin } from '../lib/platform/viz/shotBins.ts';
 import { COURT, RINK, RINK_GOAL_Y, type Shot } from '../lib/platform/viz/surfaces.ts';
 
 const shot = (x: number, y: number, made = false, xg?: number): Shot => ({ x, y, made, dist: Math.hypot(x, y), ...(xg === undefined ? {} : { xg }) });
 
-test('hexbin puts (0,0), (0.5,0.2) and (10,10) at r = 1.75 into 2 bins, counts 2 and 1', () => {
-  const bins = hexbin([shot(0, 0, true), shot(0.5, 0.2), shot(10, 10, true, 0.3)], 1.75);
+test('shotBins puts (0,0), (0.5,0.2) and (10,10) on the court into 2 bins, counts 2 and 1', () => {
+  const bins = shotBins([shot(0, 0, true), shot(0.5, 0.2), shot(10, 10, true, 0.3)], 'court');
   assert.equal(bins.length, 2);
   assert.deepEqual(bins.map((b) => b.n), [2, 1]);
-  assert.deepEqual(bins[0], { cx: 0, cy: 0, n: 2, made: 1, sumDist: Math.hypot(0.5, 0.2), sumXg: 0 });
+  assert.deepEqual(bins[0], { cx: 0, cy: -1, n: 2, made: 1, sumDist: Math.hypot(0.5, 0.2), sumXg: 0 });
   assert.equal(bins[1].made, 1);
   assert.ok(Math.abs(bins[1].sumXg - 0.3) < 1e-12 && Math.abs(bins[1].sumDist - Math.hypot(10, 10)) < 1e-12);
-  assert.ok(Math.hypot(bins[1].cx - 10, bins[1].cy - 10) <= 1.75, 'a bin centre is within one radius of its shot');
-  assert.deepEqual(hexbin([], 1.75), []);
+  assert.deepEqual([bins[1].cx, bins[1].cy], [9, 11]);
+  assert.deepEqual(shotBins([], 'court'), []);
 });
 
 /** A deterministic uniform fill (an LCG), so the count is the same every run. */
@@ -29,40 +29,51 @@ function grid(x0: number, x1: number, y0: number, y1: number): Shot[] {
   return out;
 }
 
-test('50,000 uniform points over a half court make at most 300 bins at the court radius; the rink too', () => {
+test('50,000 uniform points over a half court make at most 300 bins on the square grid; the rink too', () => {
   const w2 = COURT.width / 2;
   const court = uniform(50_000, -w2, w2, -COURT.hoop, COURT.half - COURT.hoop);
-  const n = hexbin(court, HEX_RADIUS.court).length;
+  const n = shotBins(court, "court").length;
   assert.ok(n <= 300 && n >= 250, `court: ${n} bins`);
   const r2 = RINK.width / 2;
   const rink = uniform(50_000, -r2, r2, -RINK.goalLine, RINK_GOAL_Y);
-  const m = hexbin(rink, HEX_RADIUS.rink).length;
+  const m = shotBins(rink, "rink").length;
   assert.ok(m <= 300 && m >= 250, `rink: ${m} bins`);
   // and exhaustively: every cell either surface can touch
-  assert.ok(hexbin(grid(-w2, w2, -COURT.hoop, COURT.half - COURT.hoop), HEX_RADIUS.court).length <= 300);
-  assert.ok(hexbin(grid(-r2, r2, -RINK.goalLine, RINK_GOAL_Y), HEX_RADIUS.rink).length <= 300);
+  assert.ok(shotBins(grid(-w2, w2, -COURT.hoop, COURT.half - COURT.hoop), "court").length <= 300);
+  assert.ok(shotBins(grid(-r2, r2, -RINK.goalLine, RINK_GOAL_Y), "rink").length <= 300);
 });
 
-test('hexPoints is a pointy-top hexagon; hexSize runs 30%–100% by √ of volume with a lone shot at 0', () => {
-  const pts = hexPoints(0, 0, 2).split(' ').map((p) => p.split(',').map(Number));
-  assert.equal(pts.length, 6);
-  assert.ok(pts.every(([x, y]) => Math.abs(Math.hypot(x, y) - 2) < 0.01));
-  assert.ok(pts.some(([x, y]) => Math.abs(x) < 0.01 && Math.abs(y - 2) < 0.01), 'a vertex points straight down the y axis');
-  assert.equal(hexSize(1, 40), 0);
-  assert.ok(Math.abs(hexSize(2, 40) - (0.3 + 0.7 * Math.sqrt(1 / 39))) < 1e-12);
-  assert.ok(Math.abs(hexSize(2, 1e9) - 0.3) < 1e-4, 'the floor is 30% of the radius');
-  assert.equal(hexSize(40, 40), 1);
-  assert.ok(Math.abs(hexSize(11, 41) - (0.3 + 0.7 * 0.5)) < 1e-12);
-  assert.equal(hexSize(2, 2), 1);
+test('cell edges belong to the higher coordinate and outer centres stay visible', () => {
+  for (const kind of ['court', 'rink'] as const) {
+    const { side, originY } = SHOT_GRID[kind];
+    const bins = shotBins([shot(-side/2, originY - side/2), shot(0, originY),
+      shot(side/2, originY + side/2), shot(-side/2 - 0.001, originY)], kind);
+    assert.deepEqual(bins.map(b => [b.cx, b.cy, b.n]), [[0,originY,2],[side,originY + side,1],[-side,originY,1]]);
+    const x = (kind === 'court' ? COURT : RINK).width / 2;
+    const ys = kind === 'court' ? [-COURT.hoop, COURT.half - COURT.hoop] : [-RINK.goalLine, RINK_GOAL_Y];
+    const corners = shotBins(ys.flatMap(y => [shot(-x,y),shot(x,y)]), kind);
+    assert.equal(corners.length, 4);
+    for (const {cx,cy} of corners) assert.ok(onSurface(shot(cx,cy),kind));
+  }
+});
+
+test('one shot is a small square, more shots scale from 30% to 100% of cell width', () => {
+  assert.equal(squareScale(1, 40), 0.18);
+  assert.equal(squareScale(1, 1), 0.18);
+  assert.ok(Math.abs(squareScale(2, 40) - (0.3 + 0.7 * Math.sqrt(1 / 39))) < 1e-12);
+  assert.ok(Math.abs(squareScale(2, 1e9) - 0.3) < 1e-4, 'the floor is 30% of the side');
+  assert.equal(squareScale(40, 40), 1);
+  assert.ok(Math.abs(squareScale(11, 41) - (0.3 + 0.7 * 0.5)) < 1e-12);
+  assert.equal(squareScale(2, 2), 1);
 });
 
 test('binSlot: FG% on the sequential ramp; goals − xG per shot on the diverging ramp; readout text', () => {
-  const hoops: HexBin = { cx: 0, cy: 0, n: 23, made: 11, sumDist: 23 * 12.4, sumXg: 0 };
+  const hoops: ShotBin = { cx: 0, cy: 0, n: 23, made: 11, sumDist: 23 * 12.4, sumXg: 0 };
   assert.equal(binSlot(hoops, 'FG'), 'seq-3');
   assert.equal(binSlot({ ...hoops, made: 23 }, 'FG'), 'seq-5');
   assert.equal(binSlot({ ...hoops, made: 0 }, 'FG'), 'seq-1');
   assert.equal(readoutText(hoops, 'FG'), '23 shots · 48% FG · 12 ft');
-  const rink: HexBin = { cx: 0, cy: 0, n: 23, made: 3, sumDist: 23 * 31, sumXg: 2.1 };
+  const rink: ShotBin = { cx: 0, cy: 0, n: 23, made: 3, sumDist: 23 * 31, sumXg: 2.1 };
   assert.equal(binSlot(rink, 'goals'), 'div-pos-1'); // +0.9 / 23 = 0.039
   assert.equal(binSlot({ ...rink, made: 0 }, 'goals'), 'div-neg-2'); // −2.1 / 23 = −0.091
   assert.equal(binSlot({ ...rink, sumXg: 3 }, 'goals'), 'div-mid');
@@ -86,11 +97,11 @@ test('onSurface: a point at (0, 60) is off the court; the baseline strip, the co
   assert.equal(onSurface(shot(42.6, 10), 'rink'), false);
   // and through the page's path: the heave never reaches a bin
   const kept = [shot(0, 0), shot(0.5, 0.2), shot(0, 60)].filter((s) => onSurface(s, 'court'));
-  assert.equal(hexbin(kept, HEX_RADIUS.court).length, 1);
+  assert.equal(shotBins(kept, "court").length, 1);
 });
 
 test('nearestBin walks to the closest bin inside a 90° cone in that direction; binKey is the lattice centre', () => {
-  const at = (cx: number, cy: number): HexBin => ({ cx, cy, n: 1, made: 0, sumDist: 0, sumXg: 0 });
+  const at = (cx: number, cy: number): ShotBin => ({ cx, cy, n: 1, made: 0, sumDist: 0, sumXg: 0 });
   const o = at(0, 0);
   const bins = [o, at(3, 0), at(6, 0), at(0, 3), at(-3, 0), at(2, 2.5), at(-1, -8)];
   assert.equal(nearestBin(bins, o, [1, 0]), bins[1], 'right');
@@ -120,7 +131,7 @@ test('leagueRateAt: the bucket holding the distance, x_lo inclusive and x_hi exc
 test('binSlot vs the league: FG% − leagueRateAt(mean distance) on the diverging ramp at ±3/6/9 pp; null curve → sequential — a distance with no curve rate gives a null slot (null stays null)', () => {
   const curve: CurveRow[] = [{ x_lo: 0, x_hi: 3, rate: 0.62 }, { x_lo: 3, x_hi: 10, rate: 0.41 }];
   // a bin at 0.50 made / 4.2 ft against the league's 0.41 there: +9 pp, the third step (the 0.09 cut is inclusive)
-  const at = (made: number, n: number, ft: number): HexBin => ({ cx: 0, cy: 0, n, made, sumDist: n * ft, sumXg: 0 });
+  const at = (made: number, n: number, ft: number): ShotBin => ({ cx: 0, cy: 0, n, made, sumDist: n * ft, sumXg: 0 });
   assert.equal(binSlot(at(50, 100, 4.2), 'FG', curve), 'div-pos-3');
   assert.equal(binSlot(at(49, 100, 4.2), 'FG', curve), 'div-pos-2', '+8 pp');
   assert.equal(binSlot(at(47, 100, 4.2), 'FG', curve), 'div-pos-2', '+6 pp');

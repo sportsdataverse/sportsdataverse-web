@@ -7,7 +7,7 @@ import { SHOTS_MIN_N, SHOTS_MODES, shotsViewParams, type ShotsView } from "@lib/
 import { API_MAX_ROWS } from "@lib/platform/wp";
 import { apiRows, seasonRange } from "@lib/platform/queryRun";
 import { normalizeShot, type Shot } from "@lib/platform/viz/surfaces";
-import { HEX_RADIUS, hexbin, onSurface, type CurveRow } from "@lib/platform/viz/hexbin";
+import { shotBins, onSurface, type CurveRow } from "@lib/platform/viz/shotBins";
 import { butterfly, byDistance, DIST_STEP, SMOOTH_SIGMA, smoothBins, zoneStats } from "@lib/platform/viz/shotStats";
 import ShotMap from "@components/platform/viz/ShotMap";
 import DistanceCurves from "@components/platform/viz/DistanceCurves";
@@ -17,25 +17,25 @@ import useUrlMirror from "@hooks/useUrlMirror";
 /**
  * Shot chart: one player-season's shots (content/shots.ts: one
  * `/api/platform/query/run` read, well under the API's 50,000-row cap) as
- * hexagons on a true-unit court or rink. Four reads per view, each cached
+ * squares on a true-unit court or rink. Four reads per view, each cached
  * by SWR on its key: the league's season range, the season's roster (the
  * player picker), the player's shots, and — for a hoops league with a
  * `curves` schema (content/shots.ts) — the season's F4 league FG% by
- * distance, one read per league-season, which colours each hexagon
+ * distance, one read per league-season, which colours each square
  * against the league at its distance. A shot off the drawn surface (a
  * backcourt heave, a sentinel coordinate) is dropped before binning and
  * counted in the note; a read that hits the API's row cap says so; a
  * season without a league curve (no producer, no rows, a failed read)
  * keeps the plain FG% ramp and says so.
  *
- * Modes (`mode=` in the URL): raw draws the hexagons as binned; smoothed
- * recolours the SAME hexagons by `smoothBins` (an attempt-weighted
+ * Modes (`mode=` in the URL): raw draws the squares as binned; smoothed
+ * recolours the SAME squares by `smoothBins` (an attempt-weighted
  * Gaussian over the lattice, σ SMOOTH_SIGMA feet — smoothed before the
  * min-n filter, so a hidden bin still informs its neighbours); zones draws
  * the surface's zone partition (`zoneStats`) instead, the min-n slider
  * idle. Under the map, the by-distance curves and the left/right butterfly
  * (`byDistance`, `butterfly` on the same drawn shots) share one hovered
- * distance with it: a hex hands its distance bin to both companions, a
+ * distance with it: a square hands its distance bin to both companions, a
  * companion's bin draws a band on the map at that distance.
  */
 
@@ -112,10 +112,10 @@ export default function ShotsClient({ initial }: { initial: ShotsView }) {
   const curve = curveRead ?? null;
   const noBaseline = lg.made === "FG" && !curveLoading && !curve;
 
-  // only shots on the drawn surface are binned: one off it would bin off the viewBox (unseen, counted, shrinking every hex)
+  // only shots on the drawn surface are binned: one off it would bin off the viewBox (unseen, counted, shrinking every square)
   const drawn = useMemo(() => (shots ? shots.filter((s) => onSurface(s, lg.surface.kind)) : []), [shots, lg]);
   const omitted = shots ? shots.length - drawn.length : 0;
-  const bins = useMemo(() => hexbin(drawn, HEX_RADIUS[lg.surface.kind]), [drawn, lg]);
+  const bins = useMemo(() => shotBins(drawn, lg.surface.kind), [drawn, lg]);
   // smoothed over EVERY bin, then the min-n filter: a hidden bin still informs its neighbours
   const coloured = useMemo(() => (mode === "smoothed" ? smoothBins(bins, SMOOTH_SIGMA[lg.surface.kind]) : bins), [bins, mode, lg]);
   const shown = useMemo(() => coloured.filter((b) => b.n >= minN), [coloured, minN]);
@@ -143,7 +143,7 @@ export default function ShotsClient({ initial }: { initial: ShotsView }) {
         shots
           ? drawn.length
             ? `${n(drawn.length)} shots · ${n(made)} ${lg.made === "FG" ? "made" : "goals"} (${Math.round((100 * made) / drawn.length)}%) · ${
-                mode === "zones" ? `${zones.length} zones` : `${n(bins.length)} hexagons, ${n(shown.length)} shown at ${minN}+ shots${mode === "smoothed" ? ` · smoothed, σ ${SMOOTH_SIGMA[lg.surface.kind]} ft` : ""}`
+                mode === "zones" ? `${zones.length} zones` : `${n(bins.length)} squares, ${n(shown.length)} shown at ${minN}+ shots${mode === "smoothed" ? ` · smoothed, σ ${SMOOTH_SIGMA[lg.surface.kind]} ft` : ""}`
               }`
             : `No shots for ${name} in ${activeSeason}.`
           : roster && !roster.length
@@ -163,8 +163,7 @@ export default function ShotsClient({ initial }: { initial: ShotsView }) {
         <h1 className="font-display text-2xl font-bold tracking-tight">Shots</h1>
       </div>
       <p className="mb-6 font-inter text-sm text-muted-foreground">
-        One player&apos;s shots for a season, binned into hexagons on a true-unit court or rink: size is volume, colour is
-        efficiency. Hover a hexagon for its numbers.
+        Each square shows where a player took shots this season. Size shows volume and colour shows efficiency. Hover or focus a square for details.
       </p>
 
       <div className="mb-3 flex flex-wrap items-end gap-3">
@@ -206,7 +205,7 @@ export default function ShotsClient({ initial }: { initial: ShotsView }) {
           ))}
         </div>
         <label className="flex items-center gap-2 font-inter text-sm">
-          Min shots per hex
+          Min shots per square
           <input
             type="range"
             min={SHOTS_MIN_N.min}

@@ -27,7 +27,7 @@ const RING_ALPHA = 0.5;
  *  2.08 / 2.14); 0.5 fell short in light (1.97:1). The table view carries the
  *  values.
  *  ponytail: opacity saturates about 4 marks deep, so a core of dozens reads
- *  as one flat block; a hexbin or density grid is the upgrade. */
+ *  as one flat block; a square density grid is the upgrade. */
 const DENSE = 0.5;
 const DENSE_ALPHA = 0.55;
 /** While a highlight is on, every other mark is context: muted, faint, no ring. */

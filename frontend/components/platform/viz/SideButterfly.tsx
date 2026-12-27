@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { chartVar } from "@lib/platform/chartTokens";
-import { binSlot, readoutText, type BinStats, type CurveRow, type MadeKind } from "@lib/platform/viz/hexbin";
+import { binSlot, readoutText, type BinStats, type CurveRow, type MadeKind } from "@lib/platform/viz/shotBins";
 import { sideTotals, type SideRow } from "@lib/platform/viz/shotStats";
 
 const W = 400;
