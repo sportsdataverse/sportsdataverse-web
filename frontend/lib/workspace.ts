@@ -1,6 +1,7 @@
 import type { OwnerCall } from "./accountApi.ts";
 
-export const leagues = ["cfb", "nfl", "nba", "wnba", "mbb", "wbb"] as const;
+import { leagueNames as leagues, querySchema, queryString } from "./workspaceQuery.ts";
+export { leagues };
 export type WorkspaceDeps = {
   enabled: boolean;
   owner: () => Promise<string | undefined>;
@@ -11,6 +12,10 @@ export function datasetPath(body: Record<string, unknown>): OwnerCall["path"] | 
   const league = body.league;
   if (typeof league !== "string" || !leagues.some((v) => v === league)) return null;
   if (body.action === "catalog") return `/v1/me/workspace/${league}/tables`;
+  if (body.action === "query") {
+    const q = querySchema.safeParse(body);
+    if (q.success) return `/v1/me/workspace/query/${queryString(q.data)}`;
+  }
   return null;
 }
 
@@ -30,10 +35,15 @@ export async function workspacePost(req: Request, deps: WorkspaceDeps) {
     const result = await deps.send({ method: "GET", path, owner });
     if (!result.ok) {
       const detail = (await result.json().catch(() => null))?.detail;
-      const fallback = result.status === 429 ? "Your usage limit was reached. Check your account." : "Unable to load this dataset.";
+      const fallback = result.status === 400 ? "Check the column names, indexed filters and row limit." : result.status === 429 ? "Your usage limit was reached. Check your account." : "Unable to load this dataset.";
       return problem(result.status < 500 && typeof detail?.message === "string" ? detail.message : fallback, result.status);
     }
     const payload = await result.json();
+    if (body.action === "query") {
+      if (!Array.isArray(payload?.data) || payload.data.length > body.limit ||
+          !payload.data.every((row: unknown) => row && typeof row === "object" && !Array.isArray(row))) return problem("Invalid result.", 502);
+      return Response.json({ data: payload.data }, { headers: privateHeaders });
+    }
     if (!Array.isArray(payload?.tables) || !payload.tables.every((t: unknown) => typeof t === "string")) {
       return problem("Dataset list unavailable.", 502);
     }

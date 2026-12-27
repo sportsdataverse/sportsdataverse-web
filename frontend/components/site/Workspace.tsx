@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import WorkspaceQuery from "./WorkspaceQuery";
+import { initialQuery, type Query } from "@lib/workspaceQuery";
 import { leagues } from "@lib/workspace";
 import { Button } from "@components/ui/button";
 
-export const field = "rounded-md border bg-background px-3 py-2 text-sm";
+const field = "rounded-md border bg-background px-3 py-2 text-sm";
 export default function Workspace() {
-  const [league, setLeague] = useState("nba");
+  const [league, setLeague] = useState<Query["league"]>("nba");
   const [tables, setTables] = useState<string[]>([]);
   const [table, setTable] = useState("");
   const [pending, setPending] = useState(false);
@@ -37,7 +39,7 @@ export default function Workspace() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">League
           <select value={league} disabled={pending} className={field} onChange={(e) => {
-            setLeague(e.target.value); setTable(""); setTables([]); setMessage("");
+            setLeague(e.target.value as Query["league"]); setTable(""); setTables([]); setMessage("");
           }}>
             {leagues.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
           </select>
@@ -51,6 +53,7 @@ export default function Workspace() {
           {tables.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
       </label>}
+      {table && <WorkspaceQuery key={league + "." + table} initial={initialQuery(league, table)} />}
     </section>
   );
 }
