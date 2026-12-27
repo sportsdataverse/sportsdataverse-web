@@ -1,3 +1,4 @@
+import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import ResultTable from "@components/site/ResultTable";
 import { qualityReports, reportLink, checked } from "@lib/publicQuality";
@@ -15,6 +16,7 @@ export default function QualityPage() {
       <p>ESPN via <a className={textLink} href={archive + "#update-schedule"}>SportsDataverse</a>
         {" "}· <a className={textLink} href={license}>CC BY 4.0</a>. The producer schedule covers current seasons.
         Historical files may change after corrections. This report covers the versions below.</p>
+      <p><Link className={textLink} href="/data/models#validation">Check the field goal model’s validation results</Link></p>
       <p className="text-sm text-muted-foreground">Issue links open a public GitHub draft for the selected file.
         Include the field and a public source. Omit keys, account details and private logs.</p>
     </section>

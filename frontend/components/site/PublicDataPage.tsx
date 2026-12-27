@@ -7,6 +7,7 @@ const destinations = {
   releases: "Open releases",
   tutorial: "API tutorial",
   quality: "Release quality",
+  models: "Model cards",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";
