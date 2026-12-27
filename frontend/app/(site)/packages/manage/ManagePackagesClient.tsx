@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn, signOut } from "next-auth/react";
-import { Github, Pencil, Trash2, Plus } from "lucide-react";
+import { Pencil, Trash2, Plus } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { Button } from "@components/ui/button";
 import PackageForm from "@components/PackageForm";
 import type { PackageInput, PackageDoc } from "@lib/packageSchema";
@@ -57,7 +58,7 @@ export default function ManagePackagesClient({
               </Button>
             ) : (
               <Button onClick={() => signIn("github", { callbackUrl: "/packages/manage" })}>
-                <Github className="mr-2 h-4 w-4" /> Sign in with GitHub
+                <LuGithub className="mr-2 h-4 w-4" /> Sign in with GitHub
               </Button>
             )}
           </div>

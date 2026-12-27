@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { Github, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 
@@ -145,7 +146,7 @@ export function SignInPanel({
             </Button>
           ) : null}
           <Button type="button" variant="outline" className="gap-2" disabled={busy} onClick={() => signIn("github", { callbackUrl: githubCallbackUrl })}>
-            <Github className="size-4" aria-hidden /> GitHub
+            <LuGithub className="size-4" aria-hidden /> GitHub
           </Button>
         </div>
       </Panel>

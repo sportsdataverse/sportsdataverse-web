@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSession, signIn, signOut } from "next-auth/react";
-import { ChevronDown, Github, Menu, Moon, Sun, Terminal, X } from "lucide-react";
+import { ChevronDown, Menu, Moon, Sun, Terminal, X } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { clsx } from "clsx";
 import { buttonVariants } from "@components/ui/buttonVariants";
 
@@ -89,7 +90,7 @@ function MemberAction() {
       className={memberButton}
       onClick={() => signIn("github", { callbackUrl: "/platform" })}
     >
-      <Github className="size-3.5" /> Member sign in
+      <LuGithub className="size-3.5" /> Member sign in
     </button>
   );
 }

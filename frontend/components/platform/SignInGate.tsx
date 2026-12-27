@@ -2,7 +2,7 @@
 
 import { signIn, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import { Github } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { Button } from "@components/ui/button";
 
 /** Members-only gate for the /platform area (App Router side). */
@@ -35,7 +35,7 @@ export default function SignInGate({ signedIn }: { signedIn: boolean }) {
           </Button>
         ) : (
           <Button onClick={() => signIn("github", { callbackUrl: pathname ?? "/platform" })}>
-            <Github className="mr-2 h-4 w-4" /> Sign in with GitHub
+            <LuGithub className="mr-2 h-4 w-4" /> Sign in with GitHub
           </Button>
         )}
       </div>
