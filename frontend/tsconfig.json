@@ -21,37 +21,36 @@
     "incremental": true,
     "forceConsistentCasingInFileNames": true,
     "noUnusedParameters": true,
-    "baseUrl": ".",
     "paths": {
       "@components/*": [
-        "components/*"
+        "./components/*"
       ],
       "@lib/*": [
-        "lib/*"
+        "./lib/*"
       ],
       "@utils/*": [
-        "utils/*"
+        "./utils/*"
       ],
       "@content/*": [
-        "content/*"
+        "./content/*"
       ],
       "@styles/*": [
-        "styles/*"
+        "./styles/*"
       ],
       "@context/*": [
-        "context/*"
+        "./context/*"
       ],
       "@layout/*": [
-        "layout/*"
+        "./layout/*"
       ],
       "@hooks/*": [
-        "hooks/*"
+        "./hooks/*"
       ],
       "@public/*": [
-        "public/*"
+        "./public/*"
       ],
       "@posts/*": [
-        "posts/*"
+        "./posts/*"
       ]
     },
     "plugins": [

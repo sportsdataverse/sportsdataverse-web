@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession, signIn } from "next-auth/react";
-import { Github } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { Button } from "@components/ui/button";
 import { PROSE_MEASURE } from "@lib/prose";
 
@@ -50,7 +50,7 @@ export default function JoinSignIn() {
         disabled={status === "loading"}
         onClick={() => signIn("github", { callbackUrl: "/join" })}
       >
-        <Github className="size-3.5" aria-hidden="true" /> Sign in with GitHub
+        <LuGithub className="size-3.5" aria-hidden="true" /> Sign in with GitHub
       </Button>
     </div>
   );

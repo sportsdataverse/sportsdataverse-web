@@ -8,7 +8,7 @@ per-package R pkgdown sites) — this repo is the org front door, NOT a docs sit
 ## Architecture
 
 - **Framework:** Next.js 16 **App Router** (`app/` route groups `(site)` + `(platform)`; `components.json` `rsc: true`),
-  React 19, TypeScript 5.7, **Tailwind 4** (CSS-first tokens in `frontend/styles/globals.css`) + shadcn/ui
+  React 19, TypeScript 6, **Tailwind 4** (CSS-first tokens in `frontend/styles/globals.css`) + shadcn/ui
   (style `new-york`, lucide icons). Auth.js v5. Design system: see root `DESIGN.md` / `PRODUCT.md`.
 - **The app lives in `frontend/`, NOT the repo root.** Run all node commands from `frontend/`.
   Repo root holds only the Python data-fetcher (code in `python/`, its `pyproject.toml` + `uv.lock` at the root) + workflows.

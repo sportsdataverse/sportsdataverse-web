@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
-import { Github, Pencil, Trash2, Plus } from "lucide-react";
+import { Pencil, Trash2, Plus } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { Button } from "@components/ui/button";
 import ProjectForm from "@components/ProjectForm";
 import type { ProjectInput, ProjectDoc } from "@lib/projectSchema";
@@ -61,7 +62,7 @@ export default function ManageProjectsClient({
               </Button>
             ) : (
               <Button onClick={() => signIn("github", { callbackUrl: "/projects/manage" })}>
-                <Github className="mr-2 h-4 w-4" /> Sign in with GitHub
+                <LuGithub className="mr-2 h-4 w-4" /> Sign in with GitHub
               </Button>
             )}
           </div>

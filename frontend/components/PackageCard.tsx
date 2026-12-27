@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Github, FileText, Database, FileDown, CircleCheck, CircleDot, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from "lucide-react";
+import { FileText, Database, FileDown, CircleCheck, CircleDot, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from "lucide-react";
+import { LuGithub } from "react-icons/lu";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import StatusChip, { STATE_TONE } from "@components/site/StatusChip";
 import { cheatsheetHref } from "@lib/cheatsheets";
@@ -118,7 +119,7 @@ export default function PackageCard({ pkg, pipelines = [] }: {
         ) : null}
         {pkg.sourceHref ? (
           <a href={pkg.sourceHref} aria-label={`${pkg.title} source code`} className={`${cardIcon} sm:order-first`}>
-            <Github />
+            <LuGithub />
           </a>
         ) : null}
         {worst && status ? (
