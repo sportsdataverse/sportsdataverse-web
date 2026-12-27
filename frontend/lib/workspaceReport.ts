@@ -23,14 +23,21 @@ export async function reportAccess(deps: WorkspaceDeps, feature: string) {
       !Array.isArray(account.features) || !account.features.includes(feature)) {
     return reportError("This report is unavailable on your current plan.", 403);
   }
+  async function catalog(league: string) {
+    const response = await send(`/v1/me/workspace/${league}/tables`);
+    if (!response.ok) return reportError("Unable to check available datasets.", response.status);
+    const { tables } = await response.json();
+    if (!Array.isArray(tables) || !tables.every(t => typeof t === "string")) return reportError("Unexpected catalog.", 502);
+    return tables as string[];
+  }
   return {
+    catalog,
     features: new Set<string>(account.features),
     developer: ["pro", "scale", "team", "commercial"].includes(account.tier),
     async read(league: string, table: string, params: URLSearchParams, limit: number) {
-      const catalog = await send(`/v1/me/workspace/${league}/tables`);
-      if (!catalog.ok) return reportError("Unable to check available datasets.", catalog.status);
-      const { tables } = await catalog.json();
-      if (!Array.isArray(tables) || !tables.includes(table)) return reportError("This source is not available yet.", 404);
+      const tables = await catalog(league);
+      if (tables instanceof Response) return tables;
+      if (!tables.includes(table)) return reportError("This source is not available yet.", 404);
       params.set("limit", String(limit));
       const response = await send(`/v1/me/workspace/query/${league}/${table}?${params}`);
       if (!response.ok) return reportError(response.status === 429 ? "Usage limit reached." : "Report unavailable.", response.status);
