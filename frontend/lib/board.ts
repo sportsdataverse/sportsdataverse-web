@@ -10,13 +10,19 @@ export type Entity = z.infer<typeof entity>;
 export type Panel = z.infer<typeof panel>;
 export const identity = (item:Entity) => [item.league,item.kind,item.id].join(":");
 const unique = (ids:string[]) => new Set(ids).size === ids.length;
-const list = z.strictObject({
+export const topics = ["Injury","Portal","Rating","Role","Depth","Workload","Season high"] as const;
+export const rule = z.strictObject({
+  topic:z.enum(topics), minimum:z.number().positive().max(10000),
+});
+export type Rule = z.infer<typeof rule>;
+export const watchlist = z.strictObject({
+  rules:z.array(rule).max(topics.length).refine(rows=>unique(rows.map(r=>r.topic))).optional(),
   id:z.uuid(), name:label, items:z.array(entity).max(50).refine(items=>unique(items.map(identity))),
 });
 export const boardSchema = z.strictObject({
   layout:z.enum(["columns","stack"]),
   panels:z.array(panel).max(12).refine(rows=>unique(rows.map(r=>r.id))),
-  lists:z.array(list).max(10).refine(rows=>unique(rows.map(r=>r.id)) && unique(rows.map(r=>r.name.toLowerCase()))),
+  lists:z.array(watchlist).max(10).refine(rows=>unique(rows.map(r=>r.id)) && unique(rows.map(r=>r.name.toLowerCase()))),
 });
 export type Board = z.infer<typeof boardSchema>;
 export const blank: Board = {layout:"columns",panels:[],lists:[]};
