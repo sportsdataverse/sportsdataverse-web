@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import ApiDocsClient from "@components/api-docs/ApiDocsClient";
 import PageHeader from "@components/site/PageHeader";
@@ -29,6 +30,7 @@ export default async function ApiDocsPage() {
         Every Data API endpoint you can call with a key: parameters, responses and a
         try-it-out console.
       </PageHeader>
+      <p className="my-5"><Link className="text-primary underline" href="/data/tutorial">Try the first query tutorial</Link></p>
       <ApiDocsClient />
     </div>
   );
