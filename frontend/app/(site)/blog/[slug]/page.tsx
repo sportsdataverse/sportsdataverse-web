@@ -4,6 +4,7 @@ import BlogLayout from "@layout/BlogLayout";
 import { MdxRenderer } from "@components/mdx/MdxRenderer";
 import RegisterView from "@components/RegisterView";
 import MDXContent from "@lib/MDXContent";
+import { tickerReads } from "@lib/tickerReads";
 import type { PostType } from "@lib/types";
 
 export const dynamicParams = false;
@@ -35,6 +36,10 @@ export default async function Post({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  // Compiling the longest post holds the thread for seconds on Vercel. Started alongside the ticker's
+  // reads, it ran out their 3-second deadlines and the page was stored without their figures.
+  // Visitors normally get the stored page, so only the build and the hourly re-render wait here.
+  await tickerReads();
   const content = new MDXContent("posts");
   const raw = content.getRawSource(slug);
   if (!raw) notFound();
