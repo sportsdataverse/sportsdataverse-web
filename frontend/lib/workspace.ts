@@ -1,5 +1,5 @@
 import type { OwnerCall } from "./accountApi.ts";
-
+import { answer, approvedRequest, evidenceAccess } from "./workspaceEvidence.ts";
 import { leagueNames as leagues, querySchema, queryString } from "./workspaceQuery.ts";
 export { leagues };
 export type WorkspaceDeps = {
@@ -38,21 +38,42 @@ export async function workspacePost(req: Request, deps: WorkspaceDeps) {
     deps.track(owner, "export");
     return new Response(null, { status: 204, headers: privateHeaders });
   }
-  const path = body && typeof body === "object" ? datasetPath(body) : null;
+  if (body?.action === "evidence" &&
+      ((req.headers.get("sec-fetch-site") ?? "same-origin") !== "same-origin" ||
+       req.headers.get("content-type")?.split(";")[0] !== "application/json")) {
+    return problem("Approve the query from your workspace.", 403);
+  }
+  const evidence = body?.action === "evidence" ? approvedRequest.safeParse(body) : null;
+  if (evidence && !evidence.success) return problem("Review an ordered query of 1–25 rows before running it.", 400);
+  const request = evidence ? { action: "query", ...evidence.data.query } : body;
+  const path = request && typeof request === "object" ? datasetPath(request) : null;
   if (!path) return problem("Choose a supported league and dataset.", 400);
   try {
+    if (evidence) {
+      const usage = await deps.send({ method: "GET", path: "/v1/me/usage", owner });
+      if (!usage.ok) return problem("Could not check your plan. Try again later.", usage.status);
+      const access = evidenceAccess(await usage.json(), owner);
+      if (access === "exhausted") return problem("Monthly query allowance used. Check your account.", 429);
+      if (access !== "available") return problem("Ask with evidence requires an active Developer plan or above.", 403);
+    }
     const result = await deps.send({ method: "GET", path, owner });
     if (!result.ok) {
+      if (evidence && (result.status === 400 || result.status === 422)) {
+        return problem("Check that your order and filter columns are supported by this dataset.", result.status);
+      }
       const detail = (await result.json().catch(() => null))?.detail;
       const fallback = result.status === 400 ? "Check the column names, indexed filters and row limit." : result.status === 429 ? "Your usage limit was reached. Check your account." : "Unable to load this dataset.";
       return problem(result.status < 500 && typeof detail?.message === "string" ? detail.message : fallback, result.status);
     }
     const payload = await result.json();
-    if (body.action === "query") {
-      if (!Array.isArray(payload?.data) || payload.data.length > body.limit ||
+    if (request.action === "query") {
+      if (!Array.isArray(payload?.data) || payload.data.length > request.limit ||
           !payload.data.every((row: unknown) => row && typeof row === "object" && !Array.isArray(row))) return problem("Invalid result.", 502);
       deps.track?.(owner, "query");
-      return Response.json({ data: payload.data, modified: result.headers.get("last-modified"), countCsv: Boolean(deps.track) }, { headers: privateHeaders });
+      return Response.json({
+        data: payload.data, modified: result.headers.get("last-modified"), countCsv: Boolean(deps.track),
+        ...(evidence ? { answer: answer(evidence.data.query, payload.data) } : {}),
+      }, { headers: privateHeaders });
     }
     if (!Array.isArray(payload?.tables) || !payload.tables.every((t: unknown) => typeof t === "string")) {
       return problem("Dataset list unavailable.", 502);

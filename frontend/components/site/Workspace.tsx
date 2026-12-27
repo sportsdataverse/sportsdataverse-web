@@ -4,11 +4,12 @@ import { useState } from "react";
 import SavedProjects from "./SavedProjects";
 import WorkspaceQuery from "./WorkspaceQuery";
 import { initialQuery, type Query } from "@lib/workspaceQuery";
+import type { EvidenceAccess } from "@lib/workspaceEvidence";
 import { leagues } from "@lib/workspace";
 import { Button } from "@components/ui/button";
 
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
-export default function Workspace({bulk, chartStudio}: {bulk:boolean; chartStudio:boolean}) {
+export default function Workspace({bulk, chartStudio, evidence}: {bulk:boolean; chartStudio:boolean; evidence:EvidenceAccess}) {
   const [league, setLeague] = useState<Query["league"]>("nba");
   const [tables, setTables] = useState<string[]>([]);
   const [table, setTable] = useState("");
@@ -64,7 +65,7 @@ export default function Workspace({bulk, chartStudio}: {bulk:boolean; chartStudi
           {tables.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
       </label>}
-      {table && <WorkspaceQuery bulk={bulk} chartStudio={chartStudio} key={league + "." + table + revision} onSave={() => refresh(n => n+1)} initial={restored ?? initialQuery(league, table)} />}
+      {table && <WorkspaceQuery bulk={bulk} chartStudio={chartStudio} evidence={evidence} key={league + "." + table + revision} onSave={() => refresh(n => n+1)} initial={restored ?? initialQuery(league, table)} />}
     </section>
   );
 }
