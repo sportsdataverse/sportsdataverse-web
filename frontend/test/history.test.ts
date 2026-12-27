@@ -134,3 +134,23 @@ test("roster movement counts each returning player once and keeps unknown depart
   assert.equal(movement.rows[2].Classification, "Unknown");
   assert.equal((await post("continuity", { ...p, classifications: JSON.stringify([...notes, notes[0]]) })).status, 422);
 });
+
+test("seeded playoff runs honor locks and ignore later results and revised ratings", async () => {
+  const { catalog } = await import("../lib/history/catalog.ts");
+  const defaults = catalog.simulation.fields;
+  const p = { dataset: defaults.dataset.initial!, locks: defaults.locks.initial!, bracket: "1-4,2-3",
+    seed: "123", cutoff: "2025-01-01T00:00:00Z" };
+  const { post, paths } = fixture({}, "pro");
+  const response = await post("simulation", p);
+  const first = await response.json();
+  assert.equal(first.panels[0].rows[1].Wins, 1);
+  assert.equal(first.panels[0].rows[0].Wins, 0);
+  assert.deepEqual((await (await post("simulation", p)).json()), first);
+  const data = JSON.parse(p.dataset);
+  data.games[1].result = { winner: "A", observed: "2025-01-03T00:00:00Z", available: "2025-01-04T00:00:00Z" };
+  data.ratings.push({ ...data.ratings[0], elo: 3000, available: "2025-01-05T00:00:00Z" });
+  assert.deepEqual(await (await post("simulation", { ...p, dataset: JSON.stringify(data) })).json(), first);
+  assert.equal((await post("simulation", { ...p, locks: '[{"game":"g0","winner":"A"}]' })).status, 422);
+  assert.equal((await fixture({}).post("simulation", p)).status, 403);
+  assert.ok(paths.every(path => path === "/v1/me/usage"));
+});

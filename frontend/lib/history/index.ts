@@ -4,14 +4,15 @@ import { reportError, reportReply } from "../workspaceReport.ts";
 import { run, type Report } from "./read.ts";
 import { catalog } from "./catalog.ts";
 import { games } from "./games.ts";
-
 import { portal } from "./portal.ts";
 import { probability } from "./probability.ts";
 import { ratings } from "./ratings.ts";
 import { skills } from "./skills.ts";
 import { coaches } from "./coaches.ts";
 import { continuity } from "./continuity.ts";
-const reports: Record<string, Report> = { continuity, coaches, skills, ratings, probability, portal, games };
+import { simulation } from "./simulation.ts";
+
+const reports: Record<string, Report> = { simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
 export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false) {
   const body = await req.json().catch(() => null);
