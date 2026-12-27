@@ -232,6 +232,7 @@ export type OwnerCall = {
   clientIp?: string;
   /** Give up after this long (default 15 s). */
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 /**
@@ -254,7 +255,7 @@ export async function ownerApi(call: OwnerCall, env: Env = process.env, fetchImp
     body: call.body === undefined ? undefined : JSON.stringify(call.body),
     cache: "no-store",
     redirect: "error", // Never forward the proxy secret or owner to a redirect target.
-    signal: AbortSignal.timeout(call.timeoutMs ?? 15000),
+    signal: call.signal ? AbortSignal.any([call.signal, AbortSignal.timeout(call.timeoutMs ?? 15000)]) : AbortSignal.timeout(call.timeoutMs ?? 15000),
   });
 }
 
