@@ -7,6 +7,7 @@ import { leagueNames, queryString, type Row } from "@lib/workspaceQuery";
 import type { Saved } from "@lib/projects";
 import { changeProjects } from "./SavedProjects";
 import ResultTable from "./ResultTable";
+import WatchDigest from "./WatchDigest";
 import ChartStudio from "./ChartStudio";
 
 const field = "min-w-0 rounded-md border bg-background px-3 py-2 text-sm";
@@ -151,6 +152,8 @@ export default function Dashboard({storage}: {storage:string}) {
           <ul className="flex flex-wrap gap-2">{list.items.map(item=><li key={identity(item)} className="break-all rounded-md border p-2 text-sm">
             {item.label} · {identity(item)} <button className="underline" onClick={()=>edit({...board,lists:board.lists.map(l=>l===list?
             {...l,items:l.items.filter(t=>t!==item)}:l)})}>Remove</button></li>)}</ul>
+          <WatchDigest key={JSON.stringify(list)} list={list} send={send}
+            change={rules=>edit({...board,lists:board.lists.map(l=>l===list?{...l,rules}:l)})}/>
           <button className="text-sm underline" onClick={()=>{edit({...board,lists:board.lists.filter(l=>l!==list)});select("");}}>Delete list</button>
         </>}
       </section>
