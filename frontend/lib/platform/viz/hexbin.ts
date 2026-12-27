@@ -12,6 +12,7 @@
  * that keep every cell a surface can hold under 300 (test/hexbin.test.ts
  * counts them over an exhaustive grid and 50,000 uniform points).
  */
+import { cellPoints } from "@sportsdataverse/sdvplot/bins";
 import { divergingSlot, sequentialSlot, type ChartSlot } from "../chartTokens.ts";
 import { COURT, RINK, RINK_GOAL_Y, type Shot } from "./surfaces.ts";
 
@@ -61,12 +62,11 @@ export function hexbin(shots: readonly Shot[], radius: number): HexBin[] {
 
 /** SVG `points` for a pointy-top hexagon of radius `rad` about (cx, cy). */
 export function hexPoints(cx: number, cy: number, rad: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i + Math.PI / 6;
-    pts.push(`${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`);
-  }
-  return pts.join(" ");
+  // Keep cube rounding above for historical bin membership. sdvplot's d3
+  // binning uses a different boundary rule, independent of the drawn shape.
+  return cellPoints("hex", rad)
+    .map(([x, y]) => `${(cx + x).toFixed(2)},${(cy + y).toFixed(2)}`)
+    .join(" ");
 }
 
 /** A bin's mark as a share of the hex radius: √((n − 1)/(max − 1)) between

@@ -17,6 +17,19 @@ graphics: navy ink, chalk lines, one amber scoreboard glow. Tokens live in
 | `score` / `score-ink` | `#ffb43c` / `#8a5300` | `#ffb43c` | THE accent — ticker, active markers, one underline per page |
 | `status-*` | emerald/amber/rose/sky/zinc | same | run/workflow/freshness states, everywhere identical |
 
+### Charts and tables
+
+Prefer [sdvplot-js](https://github.com/sportsdataverse/sdvplot-js) for new
+visuals and when revisiting existing ones. Use `@sportsdataverse/sdvtables`
+with `frontend/components/DataTable.tsx` for reports and result tables.
+For custom markup, the headless React hook keeps table sorting separate
+from the view, as in `ScatterTable`. Use the published `sdvplot` adapters
+for chart marks and `sporty` for playing surfaces when the coordinates match.
+
+Keep displayed units, source values, keyboard access, and exports consistent
+during migrations. Check both themes and narrow screens. Compare shot counts
+and boundary cases against existing fixtures before changing the binning rule.
+
 ### Chart colour
 
 Charts draw only from these slots (`lib/platform/chartTokens.ts` maps data onto

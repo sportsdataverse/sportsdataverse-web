@@ -1,5 +1,7 @@
 "use client";
 
+import DataTable from "@components/DataTable";
+import { pageviewSpec, referrerSpec, actionSpec } from "@lib/reportTables";
 import { useAdmin } from "../AdminOverviewClient";
 
 type Site = {
@@ -47,33 +49,7 @@ export default function SiteClient() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-lg border border-border bg-card p-4">
               <h3 className="mb-2 font-barlow text-lg font-semibold">Pageviews</h3>
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full text-left font-inter text-sm">
-                  <thead className="bg-muted text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2">Path</th>
-                      <th className="px-4 py-2">Views</th>
-                      <th className="px-4 py-2">Uniques</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.pageviews.map((p) => (
-                      <tr key={p.path} className="border-t border-border">
-                        <td className="px-4 py-2 font-mono text-xs">{p.path}</td>
-                        <td className="px-4 py-2">{p.n.toLocaleString()}</td>
-                        <td className="px-4 py-2">{p.uniques.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                    {data.pageviews.length === 0 ? (
-                      <tr>
-                        <td className="px-4 py-2 text-muted-foreground" colSpan={3}>
-                          No pageviews.
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable label="Pageviews" rows={data.pageviews} spec={pageviewSpec} empty="No pageviews." />
             </div>
 
             <div className="rounded-lg border border-border bg-card p-4">
@@ -81,61 +57,14 @@ export default function SiteClient() {
               <p className="mb-2 font-inter text-xs text-muted-foreground">
                 Sourced from API request referrers, not client pageview referrers.
               </p>
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full text-left font-inter text-sm">
-                  <thead className="bg-muted text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2">Referrer</th>
-                      <th className="px-4 py-2">Requests</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.referrers.map((r) => (
-                      <tr key={r.referrer} className="border-t border-border">
-                        <td className="px-4 py-2 font-mono text-xs">{r.referrer || "–"}</td>
-                        <td className="px-4 py-2">{r.n.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                    {data.referrers.length === 0 ? (
-                      <tr>
-                        <td className="px-4 py-2 text-muted-foreground" colSpan={2}>
-                          No referrers.
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable label="API Referrers" rows={data.referrers.map(r => ({ ...r, referrer: r.referrer || "–" }))}
+                spec={referrerSpec} empty="No referrers." />
             </div>
           </div>
 
           <div className="rounded-lg border border-border bg-card p-4">
             <h3 className="mb-2 font-barlow text-lg font-semibold">Actions</h3>
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-left font-inter text-sm">
-                <thead className="bg-muted text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-2">Action</th>
-                    <th className="px-4 py-2">Count</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.actions.map((a) => (
-                    <tr key={a.name} className="border-t border-border">
-                      <td className="px-4 py-2 font-mono text-xs">{a.name}</td>
-                      <td className="px-4 py-2">{a.n.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                  {data.actions.length === 0 ? (
-                    <tr>
-                      <td className="px-4 py-2 text-muted-foreground" colSpan={2}>
-                        No actions.
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
+            <DataTable label="Actions" rows={data.actions} spec={actionSpec} empty="No actions." />
           </div>
         </>
       )}

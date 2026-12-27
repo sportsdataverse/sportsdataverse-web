@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Check, X } from "lucide-react";
-import { Sparkline, StatusBadge, timeAgo } from "@components/platform/widgets";
+import DataTable from "@components/DataTable";
+import { metricSpec, metricRows } from "@lib/reportTables";
+import { StatusBadge, timeAgo } from "@components/platform/widgets";
 import type { ModelRunDoc } from "@lib/platform/schemas";
 
 type ModelDetailProps = {
@@ -16,7 +18,7 @@ const MAX_GATE_COLUMNS = 10;
 export default function ModelDetailClient({ modelId, runs }: ModelDetailProps) {
   // Chronological order for trends; newest-first everywhere else.
   const chrono = runs.slice().reverse();
-  const metricKeys = Array.from(new Set(chrono.flatMap((r) => Object.keys(r.metrics ?? {}))));
+  const metrics = metricRows(chrono);
   const gateNames = Array.from(
     new Set(chrono.flatMap((r) => (r.gates ?? []).map((g) => g.name)))
   );
@@ -41,32 +43,11 @@ export default function ModelDetailClient({ modelId, runs }: ModelDetailProps) {
         </p>
       ) : (
         <>
-          {metricKeys.length > 0 ? (
+          {metrics.length > 0 ? (
             <>
               <h3 className="mb-3 font-barlow text-lg font-semibold">Metric trends</h3>
-              <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {metricKeys.map((key) => {
-                  const series = chrono
-                    .map((r) => r.metrics?.[key])
-                    .filter((v): v is number => typeof v === "number");
-                  const latest = series[series.length - 1];
-                  return (
-                    <div
-                      key={key}
-                      className="rounded-lg border border-border bg-card/70 px-4 py-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-inter text-sm text-muted-foreground">
-                          {key}
-                        </span>
-                        <span className="font-barlow text-lg font-semibold">
-                          {latest !== undefined ? latest.toPrecision(4) : "–"}
-                        </span>
-                      </div>
-                      <Sparkline values={series} />
-                    </div>
-                  );
-                })}
+              <div className="mb-8">
+                <DataTable label="Metric trends" rows={metrics} spec={metricSpec} />
               </div>
             </>
           ) : null}

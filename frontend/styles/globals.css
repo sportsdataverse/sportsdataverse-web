@@ -439,3 +439,40 @@ input { color: var(--foreground); }
   padding: 10px;
   border-radius: 4px;
 }
+
+/* Keep sdvplot-js tables on the current platform theme without remounting
+   the grid and losing keyboard focus, the current search or sort order. */
+.sdv-report .sdvt {
+  display: block;
+  width: 100%;
+  --sdvt-font-body: var(--font-inter), system-ui, sans-serif;
+  --sdvt-font-label: var(--sdvt-font-body);
+  --sdvt-body-size: 0.875rem;
+  --sdvt-label-size: 0.8125rem;
+  --sdvt-bg: var(--card);
+  --sdvt-text: var(--foreground);
+  --sdvt-label-bg: var(--muted);
+  --sdvt-label-color: var(--foreground);
+  --sdvt-muted: var(--muted-foreground);
+  --sdvt-accent: var(--primary);
+  --sdvt-rule: var(--border);
+  --sdvt-horizon: var(--primary);
+  --sdvt-hline: 1px solid var(--border);
+}
+.sdv-report .sdvt table { width: 100%; }
+.sdv-report .sdvt-body { max-height: 24rem; overflow: auto; }
+.sdv-report .sdvt thead { position: sticky; top: 0; z-index: 1; }
+.sdv-report .sdvt .sdvt-label { white-space: nowrap; padding: 0.6rem 0.75rem; }
+.sdv-report .sdvt .sdvt-cell { max-width: 24rem; padding: 0.5rem 0.75rem; overflow-wrap: anywhere; }
+.sdv-report .sdvt td.sdvt-right { font-family: var(--font-mono), monospace; white-space: nowrap; }
+.sdv-report .sdvt .sdvt-kind-text { min-width: 4rem; }
+.sdv-report [role="grid"] .sdvt-kind-text:not(.sdvt-right) { min-width: 8rem; }
+@media (max-width: 640px) {
+  .sdv-report .sdvt .sdvt-label, .sdv-report .sdvt .sdvt-cell { padding: 0.5rem; }
+  .sdv-report .sdvt .sdvt-sparkline { width: 6rem; }
+  .sdv-report .sdvt .sdvt-label { white-space: normal; }
+}
+.sdv-report .sdvt .sdvt-databar { min-width: 5rem; }
+.sdv-report .sdvt .sdvt-toolbar, .sdv-report .sdvt .sdvt-pager { padding: 0.6rem 0.75rem; margin: 0; }
+.sdv-report .sdvt .sdvt-toolbar input { border: 1px solid var(--border); padding: 0.4rem 0.65rem; border-radius: 0.375rem; }
+.sdv-report .sdvt .sdvt-page { min-width: 2rem; min-height: 2rem; font-size: 1.25rem; }

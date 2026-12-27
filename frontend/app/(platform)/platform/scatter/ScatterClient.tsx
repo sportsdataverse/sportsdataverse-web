@@ -10,7 +10,7 @@ import { SCATTER_SOURCES, sourceKey, type ScatterSource } from "@content/scatter
 import { scatterViewParams, type ScatterView } from "@lib/platform/viewState";
 import { API_MAX_ROWS, loadSequencer } from "@lib/platform/wp";
 import { apiRows, seasonRange, teamNameRows } from "@lib/platform/queryRun";
-import { addTeam, formatValue, pickSlots, removeTeam, type TrendPicks } from "@lib/platform/trends";
+import { addTeam, pickSlots, removeTeam, type TrendPicks } from "@lib/platform/trends";
 import { ALL_PAIRS_CAP, chartVar } from "@lib/platform/chartTokens";
 import {
   exportFilename,
@@ -29,6 +29,7 @@ import {
 } from "@lib/platform/viz/scatterMath";
 import { buildAtlas } from "@lib/platform/spriteAtlas";
 import { atlasKey, CELL, FACE, FACE_CAP, espnIds, roundAtlas, spriteEntries, type Sprites, type Xwalk } from "@lib/platform/viz/sprites";
+import ScatterTable from "@components/platform/viz/ScatterTable";
 import ScatterCanvas, { type ScatterExport } from "@components/platform/viz/ScatterCanvas";
 import useUrlMirror from "@hooks/useUrlMirror";
 
@@ -181,10 +182,6 @@ export default function ScatterClient({ initial }: { initial: ScatterView }) {
   const plotted = useMemo(
     () => (shown && ax.x && ax.y ? scatterPoints(shown.rows, src, ax.x, ax.y, shown.nameOf) : null),
     [shown, src, ax.x, ax.y]
-  );
-  const tableRows = useMemo(
-    () => (showTable && plotted ? [...plotted.points].sort((a, b) => a.label.localeCompare(b.label)) : []),
-    [showTable, plotted]
   );
 
   const view = { schema: src.schema, table: src.table, season: activeSeason || season, x: ax.x, y: ax.y, hl, marks };
@@ -504,35 +501,8 @@ export default function ScatterClient({ initial }: { initial: ScatterView }) {
                 <Table2 className="h-4 w-4" /> Table
               </button>
               {showTable ? (
-                <div className="mt-3 max-h-96 overflow-auto rounded-md border border-border">
-                  <table data-testid="scatter-table" className="w-full font-inter text-sm">
-                    <caption className="sr-only">
-                      {ax.y} vs {ax.x}, {activeSeason}: every plotted {noun.replace(/s$/, "")}, A–Z
-                    </caption>
-                    <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
-                      <tr>
-                        <th scope="col" className="px-3 py-1.5 font-medium">Name</th>
-                        {src.teamCol ? <th scope="col" className="px-3 py-1.5 font-medium">Team</th> : null}
-                        <th scope="col" className="px-3 py-1.5 text-right font-medium">{ax.x}</th>
-                        <th scope="col" className="px-3 py-1.5 text-right font-medium">{ax.y}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableRows.map((p, i) => (
-                        <tr key={i} className="border-t border-border">
-                          <td className="px-3 py-1">{p.label}</td>
-                          {src.teamCol ? <td className="px-3 py-1 text-muted-foreground">{p.team}</td> : null}
-                          <td className="px-3 py-1 text-right font-mono text-xs tabular-nums" data-value={p.x}>
-                            {formatValue(p.x)}
-                          </td>
-                          <td className="px-3 py-1 text-right font-mono text-xs tabular-nums" data-value={p.y}>
-                            {formatValue(p.y)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ScatterTable points={points} x={ax.x} y={ax.y} team={Boolean(src.teamCol)}
+                  caption={ax.y + " vs " + ax.x + ", " + activeSeason + ", every plotted " + noun.replace(/s$/, "")} />
               ) : null}
             </div>
           ) : null}
