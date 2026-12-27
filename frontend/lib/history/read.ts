@@ -4,7 +4,9 @@ import { canRank } from "../statTables.ts";
 import { reportError } from "../workspaceReport.ts";
 import type { Definition } from "./catalog.ts";
 
+export type Plot = { x: string; y: string; label: string; points: { x: number; y: number | null; name: string }[]; probability?: boolean };
 export type Panel = {
+  plot?: Plot;
   title: string; rows: Row[]; note?: string; curl?: string;
 };
 export type Report = (params: unknown, read: Reader) => Promise<Panel[]>;

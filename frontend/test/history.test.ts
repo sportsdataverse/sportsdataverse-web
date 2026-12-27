@@ -58,3 +58,18 @@ test("transfer records stay source-specific and exclude unsupported event fields
   assert.deepEqual(events.rows.map((r: Row) => [r.Timeline, r.Current]), [[1, "withdrawn"], [1, "reentered"]]);
   assert.equal((await fixture({}, "plus", []).post("portal", p)).status, 403);
 });
+
+test("final NBA games replay overtime in order and preserve gaps", async () => {
+  const game = { game_id: 3, home_abbreviation: "AAA", away_abbreviation: "BBB", game_date: "2025-01-02", status_type_completed: true };
+  const pbp = [4, 2, 1, 3].map(n => ({
+    game_id: 3, period_number: n > 2 ? 5 : 4, game_play_number: n, home_score: 50, away_score: 50, text: "", clock_display_value: "0:30",
+  }));
+  const play_wp = pbp.map(p => ({ ...p, home_win_prob: [0, .4, null, .2, .6][p.game_play_number], wp_regime: "test" }));
+  const reply = await fixture({ schedule: [game], pbp, play_wp }).post("probability", { ids: "3" });
+  const [replay, swings] = (await reply.json()).panels;
+  assert.deepEqual(replay.plot.points.map((p: Row) => p.y), [40, null, 20, 60]);
+  assert.deepEqual(swings.rows.map((r: Row) => r["Swing (pp)"]), [40]);
+  const denied = fixture({ schedule: [{ ...game, status_type_completed: false }], pbp });
+  assert.equal((await denied.post("probability", { ids: "3" })).status, 422);
+  assert.equal(denied.paths.some(path => path.includes("/pbp?")), false);
+});
