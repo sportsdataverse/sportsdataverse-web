@@ -8,6 +8,7 @@ import { lifetime, nextRun, recordRun, recovery, sample, schedule, type ReportRu
 import { reportPreview } from "@lib/reportPreview";
 import { changeProjects } from "./SavedProjects";
 import ResultTable from "./ResultTable";
+import ChangeNotices from "./ChangeNotices";
 
 const field = "block w-full rounded-md border bg-background p-2";
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -112,6 +113,8 @@ function Report({ saved }: { saved?: Saved }) {
 export default function DeliveryPreview() {
   const [saved, list] = useState<Saved[]>([]);
   const [id, choose] = useState("");
+  const selected = saved.find(s => s.id === id);
+  const source = selected ? selected.query.league + "." + selected.query.table : "nba.team_season_stats";
   const [message, report] = useState("");
   return <section className="space-y-4 rounded-lg border p-4 text-sm">
     <h2 className="text-xl font-semibold">Scheduled reports</h2>
@@ -128,6 +131,8 @@ export default function DeliveryPreview() {
       }}>Load saved queries</Button>
     </div>
     <p role="status">{message}</p>
-    <Report key={id} saved={saved.find(s => s.id === id)} />
+    <p className="text-muted-foreground">Changing the report source starts a fresh preview for that dataset.</p>
+    <Report key={"report-" + id} saved={selected} />
+    <ChangeNotices key={"notices-" + source} source={source} />
   </section>;
 }
