@@ -28,7 +28,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <span className="tabular-nums">{usage.used.toLocaleString("en-US")} of {usage.quota.toLocaleString("en-US")} calls used this month</span>
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
-      <Workspace bulk={usage.features.includes("bulk_export")} />
+      <Workspace bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} />
       {canRank(usage.tier) ? <PlayerTable defaultSeason={new Date().getUTCFullYear() - 1} initial={view} key={view ? viewPath(view) : "default"}/> :
         <p id="player-table" className="text-sm">Basketball player stat tables start on Hobby.</p>}
     </div>

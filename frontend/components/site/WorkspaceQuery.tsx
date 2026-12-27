@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import ResultTable from "./ResultTable";
+import ChartStudio from "./ChartStudio";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
 import { ask, csv, curl, querySchema, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean; initial: Query; onSave: () => void }) {
+export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: { bulk:boolean; chartStudio:boolean; initial: Query; onSave: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
   const [message, report] = useState("");
@@ -63,6 +64,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk }: { bulk:boolean
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
       <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
       <ResultTable key={JSON.stringify(result.query)} rows={result.rows} />
+      <ChartStudio key={"chart" + JSON.stringify(result.query)} rows={result.rows} query={result.query} paid={chartStudio} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
       <div className="flex gap-2">
         <Button variant="outline" onClick={async () => {
