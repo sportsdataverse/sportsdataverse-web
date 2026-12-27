@@ -41,6 +41,7 @@ export async function seasonExport(req: Request, deps: WorkspaceDeps) {
     const modified = upstream.headers.get("last-modified");
     if (modified) responseHeaders.set("Last-Modified",modified);
     // Preserve stream backpressure and propagate cancellation to the API.
+    deps.track?.(owner, "export");
     return new Response(upstream.body, {headers:responseHeaders});
   } catch {
     return error(503, "The data service could not start your export.");

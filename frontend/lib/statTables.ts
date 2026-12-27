@@ -77,12 +77,17 @@ export async function statsPost(req: Request, deps: WorkspaceDeps) {
         new Set(rows.map(r => String(r.athlete_id))).size !== rows.length) {
       return reply({message:"The season is incomplete or contains duplicate players. Rankings are unavailable."},422);
     }
-    if (!rows.length) return reply({rows:[]});
+    if (!rows.length) {
+      deps.track?.(owner, "query", account.tier);
+      return reply({rows:[]});
+    }
     const players = await read("player_core","athlete_id,full_name");
     if (!players.ok) return reply({message:"Player names unavailable. Check your usage."},players.status);
     const names = (await players.json()).data;
     if (!Array.isArray(names) || names.length >= 5000) return reply({message:"Incomplete player directory."},422);
-    return reply({rows: leaderboard(view, rows, names)});
+    const ranked = leaderboard(view, rows, names);
+    deps.track?.(owner, "query", account.tier);
+    return reply({rows: ranked});
   } catch {
     return reply({message:"Unable to load this season. Try again later."},503);
   }

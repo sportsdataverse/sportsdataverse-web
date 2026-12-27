@@ -13,7 +13,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
   const [question, setQuestion] = useState("");
   const [message, report] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null} | null>(null);
+  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null; countCsv: boolean} | null>(null);
   function patch(change: Partial<Query>) { set({ ...draft, ...change }); }
   async function run() {
     const parsed = querySchema.safeParse(draft);
@@ -27,7 +27,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
       });
       const data = await response.json();
       if (!response.ok) return report(data.message);
-      show({ query: parsed.data, rows: data.data, modified: data.modified });
+      show({ query: parsed.data, rows: data.data, modified: data.modified, countCsv: data.countCsv === true });
     } catch {
       report("Could not load rows. Check your connection and try again.");
     } finally { setBusy(false); }
@@ -75,6 +75,10 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio }: {
           const link = document.createElement("a");
           link.href = URL.createObjectURL(new Blob([csv(result.rows)], {type: "text/csv;charset=utf-8"}));
           link.download = result.query.table + ".csv"; link.click();
+          if (result.countCsv) void fetch("/api/account/workspace", {
+            method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "csv_export" }),
+          }).catch(() => {});
           setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         }}>Download all query rows as CSV</Button>}
       </div>

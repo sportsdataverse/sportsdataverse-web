@@ -26,7 +26,9 @@ export async function projectsPost(req: Request, deps: WorkspaceDeps) {
     const response = await deps.send({method:"POST", path:"/v1/me/projects", owner, body:input.data});
     if (response.status === 409) return reply({message:"Storage full. Remove a query or upgrade your plan."}, 409);
     if (!response.ok) return reply({message:"Could not access saved queries."}, response.status);
-    return reply(library.parse(await response.json()), 200);
+    const data = library.parse(await response.json());
+    if (input.data.action === "save") deps.track?.(owner, "save");
+    return reply(data, 200);
   } catch {
     return reply({message:"Could not confirm the update. Refresh your saved queries."}, 503);
   }

@@ -113,7 +113,7 @@ export async function exportGet(deps: KeysDeps): Promise<Response> {
  * sdv-db cancels the subscription at once, revokes every key and anonymises the
  * account; the typed address must be the account's. The page signs out after.
  */
-export async function deletePost(req: Request, deps: KeysDeps): Promise<Response> {
+export async function deletePost(req: Request, deps: KeysDeps, clearActivity?: (owner: string) => void): Promise<Response> {
   const owner = await gate(deps);
   if (typeof owner !== "string") return owner;
   const b = await body(req);
@@ -131,12 +131,16 @@ export async function deletePost(req: Request, deps: KeysDeps): Promise<Response
     console.warn(`account delete failed: ${(e as Error).message}`);
     return json(503, { ok: false, lost: true, message: LOST_ANSWER });
   }
-  if (res.ok) return json(200, { ok: true });
+  if (res.ok) {
+    clearActivity?.(owner);
+    return json(200, { ok: true });
+  }
   return refused(res, (error) => {
     if (error === "confirm_mismatch") return json(422, { ok: false, message: "Type your account's email address exactly to confirm." });
     if (error === "no_self_serve_account") {
       // only a retry after an answer that never came back: the account is gone, which was asked.
       // Otherwise it never was one this page can delete (an internal account, say).
+      if (b?.after_no_answer === true) clearActivity?.(owner);
       return b?.after_no_answer === true
         ? json(200, { ok: true })
         : json(403, { ok: false, message: `This account can't be deleted here. Write to us instead.` });
