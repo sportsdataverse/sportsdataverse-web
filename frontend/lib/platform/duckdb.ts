@@ -13,7 +13,7 @@ import * as duckdb from "@duckdb/duckdb-wasm";
 
 let dbPromise: Promise<duckdb.AsyncDuckDB> | null = null;
 
-async function initDb(): Promise<duckdb.AsyncDuckDB> {
+export async function initDb(): Promise<duckdb.AsyncDuckDB> {
   const bundles = duckdb.getJsDelivrBundles();
   const bundle = await duckdb.selectBundle(bundles);
   // Same-origin worker shim around the CDN-hosted worker script.
@@ -22,9 +22,15 @@ async function initDb(): Promise<duckdb.AsyncDuckDB> {
   );
   const worker = new Worker(workerUrl);
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-  URL.revokeObjectURL(workerUrl);
-  return db;
+  try {
+    await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    return db;
+  } catch (error) {
+    worker.terminate();
+    throw error;
+  } finally {
+    URL.revokeObjectURL(workerUrl);
+  }
 }
 
 export function getDb(): Promise<duckdb.AsyncDuckDB> {
