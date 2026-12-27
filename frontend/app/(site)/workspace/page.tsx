@@ -34,6 +34,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
         <Link prefetch={false} href="/workspace/finders">Football finders</Link>
         <Link prefetch={false} href="/workspace/form">Player form and shot splits</Link>
+        {["team", "commercial"].includes(usage.tier) && <Link prefetch={false} href="/workspace/live">Live feed console</Link>}
         <Link prefetch={false} href="/workspace/lineups">Basketball lineups</Link>
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
