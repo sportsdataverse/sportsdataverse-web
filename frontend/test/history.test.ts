@@ -104,3 +104,16 @@ test("starter percentiles exclude reserves and missing values without losing zer
   assert.equal(defense.rows[0]["Attempts inside 4 ft"], null);
   assert.equal(defense.rows[0]["FG %"], 0);
 });
+
+test("coach tenures align and career pass rates change with both filtered totals", async () => {
+  const assignment = { season: 2020, games: 1, pos_team: "A", pos_team_id: 12, coach: "A", role: "Interim", plays: 10, passes: 4 };
+  const { post } = fixture({ coach_tendencies: [assignment, { ...assignment, coach: "B", pos_team_id: 13 },
+    { ...assignment, season: 2021, plays: 20, passes: 14 }], team_talent: [], player_seasons_wide: [], schedule: [] });
+  const run = async (years: string) => (await (await post("coaches", { first: "A", second: "B", season: "2020", years })).json()).panels;
+  const [seasons, career] = await run("2");
+  assert.equal(seasons.rows[0].Interim, "Yes");
+  assert.equal(seasons.rows[3].Team, "No assignment");
+  assert.equal(career.rows[0].Plays, 30);
+  assert.equal(career.rows[0]["Pass %"], 60);
+  assert.equal((await run("1"))[1].rows[0]["Pass %"], 40);
+});

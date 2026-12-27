@@ -5,6 +5,12 @@ export type Definition = {
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  coaches: {
+    title: "College football coaching comparisons",
+    description: "Compare exact coach names over up to three past seasons. Each team context adds recruiting, returning player production, pregame Elo and an opening-game timeout sample. Up to 34 dataset reads.",
+    fields: { first: { label: "First coach" }, second: { label: "Second coach" },
+      season: { ...season, label: "First season" }, years: { label: "Seasons", options: ["1", "2", "3"] } },
+  },
   skills: {
     title: "Basketball skill profiles",
     description: "Explore one NBA game against other starters or reserves who played. A positive expected-minus-actual gap means the player fell short of the model. These are single-game comparisons.",
