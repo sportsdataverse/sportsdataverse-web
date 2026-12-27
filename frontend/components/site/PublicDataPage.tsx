@@ -4,6 +4,7 @@ import PageHeader from "./PageHeader";
 const destinations = {
   catalog: "Dataset catalog",
   lookup: "Lookup",
+  releases: "Open releases",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";
