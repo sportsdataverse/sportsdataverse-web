@@ -60,7 +60,7 @@ export async function liveGet(req: Request, deps: Deps) {
           if (req.signal.aborted) return;
           push("retry: 1500\n" + event({ type: "connected", count: slot.count, cap }));
           const context = { owner, cursor, signal };
-          const frames = selected.mode === "demo" ? rehearsal(context, deps.fixtureDelay) : upstream(feed!, selected, context);
+          const frames = selected.mode === "demo" ? rehearsal(context, deps.fixtureDelay, selected.replay) : upstream(feed!, selected, context);
           for await (const item of frames) {
             // A slow client can resume from its last received cursor. Never
             // let an upstream producer fill an unbounded server-side queue.
