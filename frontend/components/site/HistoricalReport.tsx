@@ -51,7 +51,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
       void load(Object.fromEntries(new FormData(e.currentTarget)));
     }}>
       <fieldset disabled={pending} className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-5">
-        <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · Dataset reads count toward usage</legend>
+        <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · {name === "simulation" ? "Uses supplied records" : "Dataset reads count toward usage"}</legend>
         {Object.entries(definition.fields).map(([key, f]) => <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
           {f.label}
           {f.options ? <select className={style} name={key} defaultValue={f.initial}>

@@ -5,6 +5,26 @@ export type Definition = {
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  simulation: {
+    title: "Replay a season", developer: true,
+    description: "Run 1,000 paired simulations with dated records you supply. The example is fictional. One division of 4–16 teams advances its top four by wins, then team ID. Change the semifinal seed order or lock an undecided game. No data API reads beyond account verification.",
+    fields: {
+      cutoff: { label: "Information cutoff (UTC)", initial: "2025-01-01T00:00:00Z" },
+      seed: { label: "Seed", initial: "123", type: "number" },
+      bracket: { label: "Semifinal seed order", options: ["1-4,2-3", "1-3,2-4", "1-2,3-4"] },
+      locks: { label: "Locked regular season results (JSON)", initial: '[{"game":"g1","winner":"B"}]' },
+      dataset: { label: "Versioned Elo ratings and schedule with UTC observation and first-available times", type: "textarea",
+        initial: JSON.stringify({
+          version: "example-1",
+          ratings: ["A","B","C","D","E"].map((team, i) => ({ team, elo: 1600 - 50 * i,
+            observed: "2024-12-01T00:00:00Z", available: "2024-12-02T00:00:00Z" })),
+          games: [{ id: "g0", a: "A", b: "E", start: "2024-12-05T00:00:00Z", available: "2024-12-01T00:00:00Z",
+            result: { winner: "E", observed: "2024-12-05T04:00:00Z", available: "2024-12-06T00:00:00Z" } },
+            { id: "g1", a: "A", b: "B", start: "2025-01-02T00:00:00Z", available: "2024-12-01T00:00:00Z" },
+            { id: "g2", a: "C", b: "D", start: "2025-01-03T00:00:00Z", available: "2024-12-01T00:00:00Z" }],
+        }, null, 2) },
+    },
+  },
   continuity: {
     title: "Roster continuity and recruiting",
     description: "College basketball team histories use prior-season box minutes and observed starts. Add optional classifications by target season and athlete ID using your own cleared records. Leave the list empty for unclassified movement. Only past seasons are supported.",
