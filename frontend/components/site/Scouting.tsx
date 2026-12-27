@@ -6,6 +6,13 @@ import type { ScoutingReport } from "@lib/scoutingReport";
 import StaffPlan from "./StaffPlan";
 import ResultTable from "./ResultTable";
 
+const templates = {
+  "Opponent scout": ["Primary actions", "Defensive matchups", "Counter adjustments"],
+  "Self scout": ["Possession trends", "Lineup strengths", "Practice priorities"],
+  "Rotation plan": ["Approved units and minutes", "Substitution triggers", "Foul contingency"],
+  "Postgame": ["Plan versus final minutes", "Observed outcomes", "Next adjustments"],
+};
+
 export default function Scouting({id}: {id: string}) {
   const [report, setReport] = useState<ScoutingReport>();
   const [draft, edit] = useState("");
@@ -35,6 +42,24 @@ export default function Scouting({id}: {id: string}) {
     });
     return () => controller.abort();
   }, [read, show]);
+
+  async function preview(action: "plan" | "rotate", change: object) {
+    if (busy || !report?.planning || !report.editable) return;
+    setBusy(true);
+    announce("");
+    try {
+      const response = await send(action, undefined, {
+        revision: report.revision, input: { version: report.planning.version, ...change },
+      });
+      if (response.status === 422) return announce("Use 40 total minutes and respect each player’s approved capacity.");
+      if (!response.ok) throw Error();
+      return await response.json();
+    } catch {
+      setReport(undefined);
+      edit("");
+      announce("Unable to confirm access. Reload this report.");
+    } finally { setBusy(false); }
+  }
 
   async function act(action: "save" | "export") {
     if (!report || busy) return;
@@ -79,21 +104,19 @@ export default function Scouting({id}: {id: string}) {
       <ResultTable rows={report.impact.rows}/>
     </section>}
     {report.planning && <StaffPlan key={report.revision} plan={report.planning} editable={report.editable} disabled={busy}
-      calculate={async active => {
-        setBusy(true);
-        announce("");
-        try {
-          const response = await send("plan", undefined, { revision: report.revision, input: { version: report.planning?.version, active } });
-          if (!response.ok) throw Error();
-          return await response.json();
-        } catch {
-          setReport(undefined);
-          edit("");
-          announce("Unable to confirm access. Reload this report.");
-        } finally { setBusy(false); }
-      }} />}
+      calculate={active => preview("plan", { active })} rotate={minutes => preview("rotate", { minutes })} />}
     {report.note !== null && <section className="grid gap-3">
       <label htmlFor="notes" className="text-xl font-semibold">Shared scouting notes</label>
+      {report.editable && report.planning && <div className="space-y-2">
+        <p className="text-sm">Append a template to the draft. Only authorized report members can read your saved notes.</p>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(templates).map(([title, headings]) => {
+            const next = [draft, title + " · " + report.planning?.version + " · " + report.planning?.asOf, ...headings].filter(Boolean).join("\n\n");
+            return <Button key={title} disabled={busy || next.length > 4000} variant="outline"
+              onClick={() => edit(next)}>{title}</Button>;
+          })}
+        </div>
+      </div>}
       <textarea className="min-h-36 rounded-lg border bg-background p-3" id="notes" value={draft} maxLength={4000}
         readOnly={!report.editable} disabled={busy} onChange={e => edit(e.target.value)}/>
       {report.editable && <Button className="justify-self-start" disabled={busy || draft === report.note}
