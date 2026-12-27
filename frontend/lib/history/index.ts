@@ -1,0 +1,22 @@
+import { z } from "zod";
+import type { WorkspaceDeps } from "../workspace.ts";
+import { reportError, reportReply } from "../workspaceReport.ts";
+import { run, type Report } from "./read.ts";
+import { catalog } from "./catalog.ts";
+import { games } from "./games.ts";
+
+const reports: Record<string, Report> = { games };
+
+export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false) {
+  const body = await req.json().catch(() => null);
+  if (typeof body?.name !== "string" || !Object.hasOwn(reports, body.name)) return reportError("Unknown report.", 400);
+  if (body.name === "games" && !reportsApproved) return reportError("NBA.com reports require source clearance.", 403);
+  try {
+    const panels = await run(reports[body.name], catalog[body.name], body.params, deps);
+    return reportReply({ panels });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    if (error instanceof z.ZodError) return reportError("Check the selected values and try again.", 400);
+    return reportError("Unable to load this report.", 503);
+  }
+}

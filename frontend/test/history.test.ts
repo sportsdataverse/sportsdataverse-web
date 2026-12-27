@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { historyPost } from "../lib/history/index.ts";
+import type { Row } from "../lib/workspaceQuery.ts";
+
+export function fixture(tables: Record<string, Row[]>, tier = "plus", features = ["game_reports", "transfer_portal"]) {
+  const paths: string[] = [];
+  const post = (name: string, params: unknown, approved = false) => historyPost(
+    new Request("https://example.test", { method: "POST", body: JSON.stringify({ name, params }) }),
+    { enabled: true, owner: async () => "gh:123", send: async call => {
+      paths.push(call.path);
+      if (call.path === "/v1/me/usage") return Response.json({ owner: call.owner, tier, features, metered: true });
+      if (call.path.endsWith("/tables")) return Response.json({ tables: Object.keys(tables) });
+      const url = new URL(call.path, "https://example.test");
+      const rows = tables[url.pathname.split("/").pop()!] ?? [];
+      const filters = Array.from(url.searchParams.entries()).filter(([k]) => !["select","limit"].includes(k));
+      return Response.json({ data: rows.filter(r => filters.every(([k,v]) => String(r[k]) === v)) });
+    } }, approved);
+  return { post, paths };
+}
+
+test("NBA reports require independent source, plan, feature and catalog approval", async () => {
+  const tables = { schedule: [{ game_id: "002001", game_date: "2025-02-02", home_team_abbreviation: "BOS",
+    away_team_abbreviation: "NYK", home_wl: "W", away_wl: "L", season: 2025 }],
+    game_flow: [{ game_id: "002001", season: 2025, team_id: 12, pts: 120, opp_pts: 90, lead_sec: 500, tied_sec: 0,
+      trail_sec: 0, largest_lead: 31, lead_changes: 0, hidden: "private" }] };
+  const p = { date: "2025-02-02", team: "BOS", opponent: "NYK", table: "game_flow" };
+  const { paths, post } = fixture(tables);
+  assert.equal((await post("games", p)).status, 403);
+  assert.equal(paths.length, 0);
+  assert.equal((await fixture(tables, "free").post("games", p, true)).status, 403);
+  assert.equal((await fixture(tables, "plus", []).post("games", p, true)).status, 403);
+  assert.equal((await fixture({ schedule: tables.schedule }).post("games", p, true)).status, 403);
+  const [panel] = (await (await post("games", p, true)).json()).panels;
+  assert.match(panel.curl, /game_id=002001/);
+  assert.equal(panel.rows[0].lead_changes, 0);
+  assert.ok(!JSON.stringify(panel).includes("private"));
+  const empty = await fixture({ ...tables, game_flow: [] }).post("games", p, true);
+  assert.match((await empty.json()).panels[0].note, /unavailable/);
+});

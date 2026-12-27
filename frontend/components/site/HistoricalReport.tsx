@@ -1,0 +1,65 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@components/ui/button";
+import DataTable from "@components/DataTable";
+import { resultTable } from "@lib/resultTable";
+import type { Panel } from "@lib/history/read";
+import type { Definition } from "@lib/history/catalog";
+
+function Results({ panel }: { panel: Panel }) {
+  const [start, page] = useState(0);
+  const model = resultTable(panel.rows.slice(start, start + 25));
+  return <section className="min-w-0 space-y-3">
+    <h2 className="text-xl font-semibold">{panel.title}</h2>
+    {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
+    {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
+    {panel.rows.length > 25 && <div className="flex items-center gap-3 text-sm">
+      <Button variant="outline" disabled={!start} onClick={() => page(start - 25)}>Previous</Button>
+      {start + 1}–{Math.min(start + 25, panel.rows.length)} of {panel.rows.length}
+      <Button variant="outline" disabled={start + 25 >= panel.rows.length} onClick={() => page(start + 25)}>Next</Button>
+    </div>}
+    {panel.curl && <pre className="overflow-x-auto rounded-md border p-3 text-sm">{panel.curl}</pre>}
+  </section>;
+}
+
+const style = "min-w-0 rounded-md border bg-background p-2 text-sm";
+export default function HistoricalReport({ name, definition }: { name: string; definition: Definition }) {
+  const [pending, wait] = useState(false);
+  const [data, set] = useState<Panel[]>([]);
+  const [message, report] = useState("");
+  function reset() { set([]); report(""); }
+  async function load(params: Record<string, FormDataEntryValue>) {
+    reset(); wait(true);
+    try {
+      const response = await fetch("/api/account/history", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, params }),
+      });
+      const payload = await response.json();
+      if (!response.ok) return report(payload.message || "Report unavailable.");
+      set(payload.panels);
+    } catch { report("Unable to load this report."); }
+    finally { wait(false); }
+  }
+  return <div className="space-y-6">
+    <form onChange={reset} onSubmit={e => {
+      e.preventDefault();
+      void load(Object.fromEntries(new FormData(e.currentTarget)));
+    }}>
+      <fieldset disabled={pending} className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-5">
+        <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · Dataset reads count toward usage</legend>
+        {Object.entries(definition.fields).map(([key, f]) => <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
+          {f.label}
+          {f.options ? <select className={style} name={key} defaultValue={f.initial}>
+            {f.options.map(o => <option key={o}>{o}</option>)}
+          </select> : f.type === "textarea"
+            ? <textarea className={style + " font-mono"} rows={8} name={key} defaultValue={f.initial} required />
+            : <input className={style} name={key} defaultValue={f.initial} type={f.type ?? "text"} required />}
+        </label>)}
+        <Button type="submit">{pending ? "Loading…" : "Run report"}</Button>
+      </fieldset>
+    </form>
+    <p role="status">{message}</p>
+    {data.map((panel, index) => <Results key={index} panel={panel} />)}
+  </div>;
+}
