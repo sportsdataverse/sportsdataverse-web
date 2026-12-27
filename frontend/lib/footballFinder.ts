@@ -120,12 +120,12 @@ export async function finderPost(req: Request, deps: WorkspaceDeps) {
     if (!result.ok) return reply({
       message: result.status === 429 ? "Usage limit reached." : "Search unavailable. Check the season, filters and plan access.",
     }, result.status);
-    const { data, count, next_cursor } = await result.json();
+    const { data, count, next_cursor, next } = await result.json();
     if (!Array.isArray(data) || data.length > Number(params.get("limit")) ||
         data.some(r => !r || typeof r !== "object" || Array.isArray(r))) {
       return reply({ message: "Invalid football results." }, 502);
     }
-    if (next_cursor || data.length === Number(params.get("limit")) || (typeof count === "number" && count > data.length)) {
+    if (next || next_cursor || data.length === Number(params.get("limit")) || (typeof count === "number" && count > data.length)) {
       return reply({ message: "Too many results to rank. Narrow the search by team, coach or player." }, 422);
     }
     if (data.length && !data.some(r => Object.hasOwn(r, q.order))) {

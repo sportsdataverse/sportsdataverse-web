@@ -66,6 +66,14 @@ test("string yards are numeric, missing scores do not turn into zeros, partial s
   assert.equal(r.status, 422);
 });
 
+test("incomplete envelope with a next page never produces a ranking", async () => {
+  const { deps } = runner([]);
+  const send = deps.send;
+  deps.send = call => call.path.endsWith("usage") ? send(call) :
+    Promise.resolve(Response.json({ data: [{ pass_yds: 301 }], next: "continuation" }));
+  assert.equal((await finderPost(request(view), deps)).status, 422);
+});
+
 test("a suspended plan or mismatched owner never spends a finder call", async () => {
   for (const [tier, owner] of [["free", "customer"], ["pro", "other"], ["unknown", "customer"]]) {
     const { paths, deps } = runner([], tier, owner);
