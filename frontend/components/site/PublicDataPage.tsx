@@ -8,6 +8,9 @@ const destinations = {
   tutorial: "API tutorial",
   quality: "Release quality",
   models: "Model cards",
+  sql: "SQL explorer",
+  embeds: "Chart embeds",
+  guide: "Product guide",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";
