@@ -12,8 +12,9 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
-    # typescript-eslint (through eslint-config-next) supports TypeScript below 6.1, and the platform guard tests
-    # use the compiler's JavaScript API. Drop this once typescript-eslint supports 7.
+    # typescript-eslint (through eslint-config-next) supports TypeScript below 6.1, and test/platformPageGuard.test.ts
+    # and test/surfaces.test.ts import a compiler API that typescript 7 no longer exports. Drop this once
+    # typescript-eslint supports 7 and those two tests parse some other way.
     ignore:
       - dependency-name: typescript
         versions: [">=6.1.0"]
