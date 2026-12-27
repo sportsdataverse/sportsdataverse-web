@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
 import { ask, csv, curl, displayCell, querySchema, type Query, type Row } from "@lib/workspaceQuery";
 
@@ -18,7 +19,7 @@ export function ResultTable({ rows }: { rows: Row[] }) {
   </div>;
 }
 
-export default function WorkspaceQuery({ initial }: { initial: Query }) {
+export default function WorkspaceQuery({ initial, onSave }: { initial: Query; onSave: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
   const [message, report] = useState("");
@@ -68,6 +69,7 @@ export default function WorkspaceQuery({ initial }: { initial: Query }) {
       <label>Rows<input type="number" min="1" max="250" className={field} value={draft.limit || ""} onChange={e => patch({limit:Number(e.target.value)})}/></label>
     </div>
     <Button disabled={busy} onClick={run}>{busy ? "Running…" : "Run query · 1 call"}</Button>
+    <SaveQuery query={draft} onSave={onSave}/>
     <p role="status" className="text-sm">{message}</p>
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
