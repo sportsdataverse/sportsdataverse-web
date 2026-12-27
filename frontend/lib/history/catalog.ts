@@ -3,7 +3,21 @@ export type Definition = {
   title: string; description: string; fields: Record<string, Control>; developer?: boolean; feature?: string;
 };
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
+const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  ratings: {
+    title: "Ratings and custom metrics",
+    description: "Compare up to four IDs across three seasons. Select two compatible measures. Your metric is their weighted sum divided by the sum of absolute weights. The reference mean covers all qualifying records in each season.",
+    fields: {
+      source: { label: "Population", options: ["mbb teams", "wbb teams", "nba players", "wnba players"] },
+      ids: { label: "Team or athlete IDs (up to four)" }, season: { ...season, label: "First season" }, years: { label: "Seasons", options: ["1", "2", "3"] },
+      minimum: { label: "Minimum games", initial: "10", type: "number" },
+      a: { label: "Measure A", options: measures }, wa: { label: "Weight A", initial: "1" },
+      b: { label: "Measure B", options: measures, initial: "adj_d" }, wb: { label: "Weight B", initial: "-1" },
+      x: { label: "Horizontal axis", options: ["Season", "A", "B", "Custom"] },
+      y: { label: "Vertical axis", options: ["Custom", "A", "B"] },
+    },
+  },
   probability: {
     title: "Win probability replay",
     description: "Compare up to two finished NBA games. Dashed marks indicate missing model estimates. Only completed games can supply plays.",

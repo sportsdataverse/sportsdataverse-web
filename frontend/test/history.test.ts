@@ -73,3 +73,19 @@ test("final NBA games replay overtime in order and preserve gaps", async () => {
   assert.equal((await denied.post("probability", { ids: "3" })).status, 422);
   assert.equal(denied.paths.some(path => path.includes("/pbp?")), false);
 });
+
+test("four-team comparisons retain weights, axes, dates and full reference population", async () => {
+  const ratings = [1,2,3,4,5].flatMap(team => [2024,2025].map(season =>
+    ({ team_id: String(team), season, games: team, adj_o: 100 + team, adj_d: 99 })));
+  const p = { source: "mbb teams", ids: "1,2,3,4", season: "2024", years: "2", minimum: "1",
+    a: "adj_o", b: "adj_d", wa: "1", wb: "-1", x: "Season", y: "Custom" };
+  const { post } = fixture({ ratings });
+  const run = async (q: unknown) => (await post("ratings", q)).json();
+  const first = await run(p);
+  assert.deepEqual(first, await run(Object.fromEntries(new URLSearchParams(p))));
+  assert.equal(first.panels[0].plot.points.length, 8);
+  assert.equal(first.panels[0].rows[0].Custom, 1);
+  assert.equal(first.panels[0].rows[0]["Reference N"], 5);
+  assert.equal((await post("ratings", { ...p, b: "adj_tempo" })).status, 422);
+  assert.equal((await post("ratings", { ...p, wa: "0", wb: "0" })).status, 422);
+});
