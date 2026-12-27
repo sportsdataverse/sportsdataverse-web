@@ -117,3 +117,20 @@ test("coach tenures align and career pass rates change with both filtered totals
   assert.equal(career.rows[0]["Pass %"], 60);
   assert.equal((await run("1"))[1].rows[0]["Pass %"], 40);
 });
+
+test("roster movement counts each returning player once and keeps unknown departures", async () => {
+  const rosters = [[2023,1],[2023,2],[2023,3],[2024,1],[2024,4],[2024,5]].map(([season, athlete_id]) =>
+    ({ season, team_id: 8, athlete_id: String(athlete_id) }));
+  const player_box = rosters.map(r => ({ ...r, athlete_id: Number(r.athlete_id), game_id: r.season,
+    minutes: 10, starter: true, did_not_play: false }));
+  const { post } = fixture({ rosters, player_box, ratings: [] });
+  const notes = [{ season: 2024, id: "2", kind: "graduate" }, { season: 2024, id: "4", kind: "transfer in" },
+    { season: 2024, id: "5", kind: "recruit", stars: 4 }];
+  const p = { league: "mbb", season: "2024", team: "8", years: "1", classifications: JSON.stringify(notes) };
+  const [summary, movement] = (await (await post("continuity", p)).json()).panels;
+  assert.equal(summary.rows[0]["Returning %"], 33.333);
+  assert.equal(summary.rows[0]["Returning starters"], 1);
+  assert.equal(summary.rows[0]["Minutes per star"], 2.5);
+  assert.equal(movement.rows[2].Classification, "Unknown");
+  assert.equal((await post("continuity", { ...p, classifications: JSON.stringify([...notes, notes[0]]) })).status, 422);
+});

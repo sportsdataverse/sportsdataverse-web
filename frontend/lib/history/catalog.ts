@@ -5,6 +5,15 @@ export type Definition = {
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  continuity: {
+    title: "Roster continuity and recruiting",
+    description: "College basketball team histories use prior-season box minutes and observed starts. Add optional classifications by target season and athlete ID using your own cleared records. Leave the list empty for unclassified movement. Only past seasons are supported.",
+    fields: {
+      league: { label: "League", options: ["mbb", "wbb"] }, team: { label: "Team ID" },
+      season: { ...season, label: "First comparison season" }, years: { label: "Seasons", options: ["1", "2", "3"] },
+      classifications: { type: "textarea", initial: "[]", label: 'JSON array · {"season":2025,"id":"123","kind":"recruit","stars":4} · Other kinds are graduate, transfer in and transfer out (omit stars)' },
+    },
+  },
   coaches: {
     title: "College football coaching comparisons",
     description: "Compare exact coach names over up to three past seasons. Each team context adds recruiting, returning player production, pregame Elo and an opening-game timeout sample. Up to 34 dataset reads.",
