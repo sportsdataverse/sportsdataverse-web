@@ -80,4 +80,10 @@ test("owner, tier, filters and result limits guard both calls", async () => {
   data = Array(250).fill(boxes[0]);
   assert.equal((await formPost(request(), deps)).status, 422);
   assert.equal(calls.length, 3);
+  for (const partial of ["player_box", "shots"]) {
+    const truncated = { ...deps, send: async ({path}: Parameters<WorkspaceDeps["send"]>[0]) =>
+      Response.json(path.includes("/usage") ? {owner, tier, metered:true} :
+        {data:path.includes("player_box") ? boxes : [], next:path.includes(partial) ? "more" : null}) };
+    assert.equal((await formPost(request(), truncated)).status, 422);
+  }
 });

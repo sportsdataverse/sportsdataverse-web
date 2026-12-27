@@ -30,13 +30,13 @@ export async function formPost(req: Request, deps: WorkspaceDeps) {
     const boxLimit = 250, shotLimit = 5000;
     const box = await read("player_box", "athlete_id", Object.keys(boxSchema.shape), boxLimit);
     if (!box.ok) return reply({ message: "Could not read box scores. Check access and usage." }, box.status);
-    const boxes = (await box.json()).data;
-    if (!Array.isArray(boxes) || boxes.length >= boxLimit) return reply({ message: "Incomplete game log." }, 422);
+    const { data: boxes, next, next_cursor } = await box.json();
+    if (next || next_cursor || !Array.isArray(boxes) || boxes.length >= boxLimit) return reply({ message: "Incomplete game log." }, 422);
     if (!appearances(selection, boxes, []).length) return reply({ games: [] });
     const result = await read(shots.table, shots.playerCol, ["game_id", "season", shots.playerCol, ...shots.select], shotLimit);
     if (!result.ok) return reply({ message: "Could not read shots. Check access and usage." }, result.status);
-    const rows = (await result.json()).data;
-    if (!Array.isArray(rows) || rows.length >= shotLimit) return reply({ message: "Incomplete shot log." }, 422);
+    const { data: rows, next: moreShots, next_cursor: shotCursor } = await result.json();
+    if (moreShots || shotCursor || !Array.isArray(rows) || rows.length >= shotLimit) return reply({ message: "Incomplete shot log." }, 422);
     return reply({ games: appearances(selection, boxes, rows) });
   } catch {
     return reply({message: "Could not verify the player and game data. Try again later."}, 503);
