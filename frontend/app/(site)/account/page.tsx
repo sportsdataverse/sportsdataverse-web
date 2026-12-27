@@ -182,7 +182,7 @@ async function Loaded({
 
       <section className="rounded-lg border border-border bg-card p-5">
         <h2 className="font-display text-xl font-semibold uppercase tracking-wide">Billing</h2>
-        {(CHECKOUT_TIERS as readonly string[]).includes(u.tier) ? (
+        {(CHECKOUT_TIERS as readonly string[]).includes(u.tier) || tier?.name === "scale" ? (
           <>
             <p className="mt-2 text-sm text-muted-foreground">
               You&apos;re on {tier?.label ?? u.tier}. Change or cancel the plan, update your card or get invoices on Stripe.

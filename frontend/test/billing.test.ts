@@ -120,6 +120,19 @@ function fakeApi(status: number, body: unknown, headers: Record<string, string> 
 const ENV = { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'https://api.example' };
 const open = async () => null;
 
+test('Scale checkout is restricted to opted-in previews and still requires current terms', async () => {
+  const api = fakeApi(200, {url: 'https://checkout.stripe.com/c/test'});
+  const post = (deployment: string, flag: string, agreed = true) => billingPost('checkout',
+    {owner: 'gh:customer'}, {tier: 'scale', terms_version: agreed ? TERMS_VERSION : null},
+    {limited: open, fetchImpl: api.fetchImpl, env: {...ENV, VERCEL_ENV: deployment, SDV_SCALE_TEST: flag}});
+  assert.equal((await post('production','1')).status, 422);
+  assert.equal((await post('preview','0')).status, 422);
+  assert.equal((await post('preview','1',false)).status, 422);
+  assert.equal(api.calls.length, 0);
+  assert.equal((await post('preview','1')).status, 200);
+  assert.equal(api.calls[0].init.body, billingBody('scale'));
+});
+
 test('billingPost: signed out, a bad plan or the limiter stop it before the Data API', async () => {
   const api = fakeApi(200, { url: 'https://checkout.stripe.com/c/1' });
   const deps = { limited: open, env: ENV, fetchImpl: api.fetchImpl, log: () => {} };

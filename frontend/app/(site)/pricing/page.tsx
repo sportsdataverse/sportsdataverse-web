@@ -57,8 +57,7 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
       </Button>
     );
   }
-  if (t.name === "scale") return <span className="text-sm">Test preview</span>;
-  if (!CHECKOUT_TIERS.includes(t.name)) {
+  if (t.name !== "scale" && !CHECKOUT_TIERS.includes(t.name)) {
     return signup ? (
       <Button asChild variant="outline" className="w-full">
         <Link href="/signup">Create a free account</Link>
@@ -85,7 +84,7 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
   }
   return (
     <BillingButton tier={t.name} from="/pricing" className="w-full">
-      Choose {t.label}
+      {t.name === "scale" ? "Test checkout · " : "Choose "}{t.label}
     </BillingButton>
   );
 }

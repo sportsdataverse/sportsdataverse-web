@@ -20,7 +20,7 @@ export default function BillingButton({
   className,
   variant,
 }: {
-  tier?: TierName;
+  tier?: TierName | "scale";
   flow?: "plan";
   /** the page to come back to after signing in again */
   from: string;
@@ -81,7 +81,7 @@ export default function BillingButton({
       }}
     >
       <p className="text-xs text-muted-foreground">
-        <strong className="text-foreground">${TIERS[tier].priceUsd} a month, billed today and every month until you cancel.</strong>{" "}
+        <strong className="text-foreground">${tier === "scale" ? 30 : TIERS[tier].priceUsd} a month, billed today and every month until you cancel.</strong>{" "}
         Cancel any time from your{" "}
         <Link className="underline" href="/account">
           account

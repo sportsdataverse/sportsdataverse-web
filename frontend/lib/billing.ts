@@ -19,6 +19,7 @@
  */
 
 import { NOT_PROVED, SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
+import { scalePreview } from "./planCatalog.ts";
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
 
 /**
@@ -91,7 +92,7 @@ export async function billingApi(
 }
 
 /** What a billing button posts: `{tier}` and the terms version shown for checkout, `{flow}` for the plan picker, else nothing. */
-export function billingBody(tier?: TierName, flow?: "plan"): string | undefined {
+export function billingBody(tier?: TierName | "scale", flow?: "plan"): string | undefined {
   return tier ? JSON.stringify({ tier, terms_version: TERMS_VERSION }) : flow ? JSON.stringify({ flow }) : undefined;
 }
 
@@ -210,7 +211,7 @@ export async function billingPost(
   let send: Record<string, string> | undefined;
   if (kind === "checkout") {
     const tier = (body as { tier?: unknown } | null)?.tier;
-    if (!isPlan(tier)) {
+    if (!isPlan(tier) && !(tier === "scale" && scalePreview(deps.env ?? process.env))) {
       return Response.json(
         { success: false, error: "bad_tier", message: "Choose plus, pro or team." },
         { status: 422 }
