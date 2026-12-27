@@ -29,6 +29,7 @@ const LINKS = [
  * it, so the bar gains two destinations without two more slots.
  */
 const LEARN_LINKS = [
+  { href: "/data/catalog", label: "Dataset catalog", hint: "Public samples and field definitions" },
   {
     href: "/cheatsheets",
     label: "Cheat sheets",
