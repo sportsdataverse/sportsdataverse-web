@@ -133,4 +133,19 @@ export const sportsCatalog = {
       ]),
     },
   },
+  resume: {
+    lab: true, developer: true, feature: "bulk_export", title: "Tournament résumé simulator",
+    description: "Explore basketball results using the venue-v1 pilot rules. Group cutoffs by opponent rank are 30, 75, 160 at home, 50, 100, 200 at neutral sites and 75, 135, 240 away. Higher ranks fall in group four. These illustrative groups are not official selection predictions.",
+    fields: {
+      season: { label: "Season", initial: "2025", type: "number" },
+      dataset: records("Original games (JSON) · rank 1 is strongest", [
+        { game: "G1", opponent: "Hill", rank: 50, venue: "Home", result: "Loss" },
+        { game: "G2", opponent: "Lake", rank: 120, venue: "Away", result: "Win" },
+        { game: "G3", opponent: "Bay", rank: 241, venue: "Neutral", result: "Loss" },
+      ]),
+      changes: records("What-if changes (JSON) · specify a game and change its result, venue or both", [
+        { game: "G1", result: "Win", venue: "Neutral" },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;

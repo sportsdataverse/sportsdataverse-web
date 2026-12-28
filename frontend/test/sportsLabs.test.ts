@@ -193,3 +193,20 @@ test("postponements recalculate both itinerary legs and reject invalid zones", a
   data[0].zone = "Missing/Zone";
   assert.equal((await report("travel", { ...form, dataset: JSON.stringify(data) })).status, 422);
 });
+
+test("résumé edits update venue group boundaries and records without changing the original", async () => {
+  const form = sample("resume");
+  assert.equal((await report("resume", form)).status, 403);
+  const [summary, groups, games] = await results("resume", form, "pro");
+  const [original, revised] = summary.rows;
+  assert.equal(revised.Played, original.Played);
+  assert.equal(revised.Wins, original.Wins + 1);
+  assert.equal(revised.Losses, original.Losses - 1);
+  assert.equal(revised["Mean opponent rank in wins"], 85);
+  assert.equal(groups.rows[1].Wins, 1);
+  assert.equal(games.rows[0]["Original group"], 2);
+  assert.equal(games.rows[0].Group, 1);
+  const [reset] = await results("resume", { ...form, changes: "[]" }, "pro");
+  assert.deepEqual(reset.rows[1], { ...original, Record: "Scenario" });
+  assert.equal((await report("resume", { ...form, changes: '[{"game":"missing","venue":"Home"}]' }, "pro")).status, 422);
+});
