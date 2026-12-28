@@ -2,7 +2,7 @@
 
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { readSettings, settingsFile } from "@lib/history/settings";
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import FantasyRoster from "./FantasyRoster";
 import BroadcastCard from "./BroadcastCard";
 import HistoryPlot from "./HistoryPlot";
@@ -71,6 +71,8 @@ function Results({ panel }: { panel: Panel }) {
 
 const style = "min-w-0 rounded-md border bg-background p-2 text-sm";
 export default function HistoricalReport({ name, definition }: { name: string; definition: Definition }) {
+  const [notes, edit] = useState<Record<string, string>>({});
+  const [accent, brand] = useState("#0c8992");
   const [revision, restart] = useState(0);
   const [settings, remember] = useState("");
   const [permalink, save] = useState("");
@@ -140,6 +142,22 @@ export default function HistoricalReport({ name, definition }: { name: string; d
     {permalink && <a href={permalink} className="underline">Bookmark these comparison settings</a>}
     <p role="status">{message}</p>
     {name === "gameNotes" && data[0] && <BroadcastCard panel={data[0]} />}
-    {data.map((panel, index) => <Results key={index} panel={panel} />)}
+    {name === "mediaGuide" && data.length > 0 ? <>
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <label>Guide accent <input type="color" value={accent} onChange={e => brand(e.target.value)} /></label>
+        <Button variant="outline" onClick={() => edit({})}>Clear editorial notes</Button>
+        <span className="text-sm">Notes stay on this page when you rerun a team section. Closing this page clears them.</span>
+      </div>
+      {data.map((panel, i) => {
+        const id = panel.title.split(" · through ")[0];
+        return <article key={panel.title} style={{ "--chart-1": accent, borderColor: accent } as CSSProperties} className="min-w-0 space-y-3 border-l-4 pl-4">
+          <Results panel={panel}/>
+          {i < 5 && <label className="grid gap-2 text-sm">Editorial notes · {panel.title}
+            <textarea className={style} maxLength={4000} rows={3} value={notes[id] ?? ""}
+              onChange={e => edit({ ...notes, [id]: e.target.value })} />
+          </label>}
+        </article>;
+      })}
+    </> : data.map((panel, index) => <Results key={index} panel={panel} />)}
   </div>;
 }
