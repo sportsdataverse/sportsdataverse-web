@@ -1,5 +1,6 @@
 "use client";
 import ScheduleLuck from "./ScheduleLuck";
+import Dynasty from "./Dynasty";
 import Waivers from "./Waivers";
 import Trades from "./Trades";
 import Playoffs from "./Playoffs";
@@ -13,9 +14,11 @@ import { Button } from "@components/ui/button";
 export default function LeagueImport({
   scope,
   mapping,
+  developer = false,
 }: {
   scope: string;
   mapping: Parameters<typeof review>[1];
+  developer?: boolean;
 }) {
   const [preview, show] = useState<League | null>(null);
   const [message, report] = useState("");
@@ -138,6 +141,9 @@ export default function LeagueImport({
             )}
             {confirmed && preview.teams.length >= 2 && (
               <ScheduleLuck league={preview} />
+            )}
+            {confirmed && developer && preview.roster.length > 0 && (
+              <Dynasty league={preview} />
             )}
             {confirmed && preview.roster.length > 0 && (
               <Waivers league={preview} />

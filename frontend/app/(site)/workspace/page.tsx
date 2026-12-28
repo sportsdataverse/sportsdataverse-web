@@ -75,7 +75,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
               <a download key={ext} href={"/api/account/clients?language=" + ext}>{label}</a>)}
           </div>
         </section>}
-      {leagueSecret && <LeagueImport key={owner} scope={leagueKey(leagueSecret, owner)} mapping={mapping} />}
+      {leagueSecret && <LeagueImport key={owner} scope={leagueKey(leagueSecret, owner)} mapping={mapping} developer={usage.metered === true && ["pro", "scale", "team", "commercial"].includes(usage.tier)} />}
       <ThemeScope key={theme?.key} scope={theme}>
         <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
       </ThemeScope>
