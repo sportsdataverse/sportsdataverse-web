@@ -89,6 +89,10 @@ export default function HistoricalReport({ name, definition }: { name: string; d
             ? <textarea className={style + " font-mono"} rows={8} name={key} defaultValue={f.initial} required />
             : <input className={style} name={key} defaultValue={f.initial} type={f.type ?? "text"} required />}
         </label>)}
+        {name === "resume" && <Button type="button" variant="outline" onClick={e => {
+          const edits = e.currentTarget.form?.elements.namedItem("changes");
+          if (edits instanceof HTMLTextAreaElement) { edits.value = "[]"; reset(); }
+        }}>Clear changes</Button>}
         {definition.lab && <Button type="reset" variant="outline">Reset example</Button>}
         <Button type="submit">{pending ? "Loading…" : "Run report"}</Button>
       </fieldset>
