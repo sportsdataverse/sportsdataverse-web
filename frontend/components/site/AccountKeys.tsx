@@ -4,19 +4,19 @@ import { useRef, useState } from "react";
 import KeyRevealCard, { type MintedKey } from "@components/platform/KeyRevealCard";
 import { Toaster } from "@components/ui/sonner";
 import { Button } from "@components/ui/button";
-import { MAX_NOTE } from "@lib/accountKeys";
+import { KEY_ENVIRONMENTS, MAX_NOTE, type KeyEnvironment } from "@lib/accountKeys";
 import { fmtCalls } from "@lib/tiers";
 
 /** `managed`: false for a write/admin key, which only an admin can rotate or revoke */
-type Row = { key_id: string; note: string | null; created_at: string; last_used: string | null; calls: number; managed?: boolean };
+type Row = { key_id: string; note: string | null; created_at: string; last_used: string | null; calls: number; managed?: boolean; environment?: KeyEnvironment | null };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC" });
 
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
-async function post(path: string, body: unknown): Promise<{ ok: boolean; message?: string } & Record<string, unknown>> {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+async function mutate(path: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<{ ok: boolean; message?: string } & Record<string, unknown>> {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return ((await r?.json().catch(() => null)) as { ok: boolean }) ?? { ok: false };
 }
 
@@ -32,21 +32,39 @@ function overLimit(rows: Row[], allowed: number): string {
     : `${kept}. Some of them only SportsDataverse can revoke: write to us to make room for a new key.`;
 }
 
-export default function AccountKeys({ initial, allowed }: { initial: Row[]; allowed: number }) {
+export default function AccountKeys({ initial, allowed, environments = false }: { initial: Row[]; allowed: number; environments?: boolean }) {
   const [rows, setRows] = useState(initial);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"issue" | "revoke" | "rotate" | null>(null);
+  const [busy, setBusy] = useState<"issue" | "revoke" | "rotate" | "environment" | null>(null);
   const [minted, setMinted] = useState<MintedKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+
+  async function designate(e: React.FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault();
+    const choice = new FormData(e.currentTarget).get("environment");
+    const environment = KEY_ENVIRONMENTS.find((value) => value === choice);
+    if (!environment) return;
+    setBusy("environment");
+    setError(null);
+    setStatus("");
+    const out = await mutate("/api/account/keys", { key_id: id, environment }, "PATCH");
+    setBusy(null);
+    if (!out.ok || out.environment !== environment) {
+      setError(out.message ?? "Could not confirm the environment. Refresh your account.");
+      return;
+    }
+    setRows((r) => r.map((k) => k.key_id === id ? { ...k, environment } : k));
+    setStatus(`Environment for ${id} changed to ${environment}.`);
+  }
 
   async function issue(e: React.FormEvent) {
     e.preventDefault();
     setBusy("issue");
     setError(null);
     setStatus("");
-    const out = await post("/api/account/keys", { note });
+    const out = await mutate("/api/account/keys", { note });
     setBusy(null);
     if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
       setError(out.message ?? "Keys can't be changed right now. Try again later.");
@@ -64,7 +82,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     setBusy("rotate");
     setError(null);
     setStatus("");
-    const out = await post("/api/account/keys/rotate", { key_id: id });
+    const out = await mutate("/api/account/keys/rotate", { key_id: id });
     setBusy(null);
     if (!out.ok || typeof out.token !== "string" || typeof out.key_id !== "string") {
       if (out.gone === true) {
@@ -87,7 +105,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
     setBusy("revoke");
     setError(null);
     setStatus("");
-    const out = await post("/api/account/keys/revoke", { key_id: id });
+    const out = await mutate("/api/account/keys/revoke", { key_id: id });
     setBusy(null);
     // sdv-db answers 200 for an already-revoked key; a 404 is a key it won't revoke here
     if (!out.ok) {
@@ -113,6 +131,7 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
         <p className="mt-1 text-sm text-muted-foreground">
           Your plan allows {allowed} active key{allowed > 1 ? "s" : ""}. Every key draws on the same monthly calls.
           {overLimit(rows, allowed)}
+          {environments && " Set an environment on an existing key. Clients that send X-SDV-Environment must match it. Clients that omit the header are unaffected. Set the environment again after replacing a token."}
         </p>
       </div>
 
@@ -134,6 +153,19 @@ export default function AccountKeys({ initial, allowed }: { initial: Row[]; allo
                   {k.last_used ? ` · last used ${day(k.last_used)}` : ""}
                 </p>
               </div>
+              {environments && k.managed !== false && (
+                <form onSubmit={(e) => designate(e, k.key_id)} className="flex flex-wrap items-end gap-2">
+                  <label className="grid gap-1">
+                    <span>Environment · {k.environment ?? "Unassigned"}</span>
+                    <select name="environment" aria-label={`Environment for ${k.key_id}`} required
+                      className="rounded-md border bg-card p-1.5" defaultValue={k.environment ?? ""} disabled={busy !== null}>
+                      <option disabled value="">Choose environment</option>
+                      {KEY_ENVIRONMENTS.map((v) => <option key={v}>{v}</option>)}
+                    </select>
+                  </label>
+                  <Button type="submit" variant="outline" size="sm" disabled={busy !== null}>Save environment</Button>
+                </form>
+              )}
               {k.managed === false ? (
                 <p className="text-xs text-muted-foreground">Managed by SportsDataverse</p>
               ) : (
