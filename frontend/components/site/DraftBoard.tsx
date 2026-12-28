@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { board, draftKey, type Draft } from "@lib/draftBoard";
 import type { League } from "@lib/leagueImport";
 import { Button } from "@components/ui/button";
+import HistoryPlot from "./HistoryPlot";
 import ResultTable from "./ResultTable";
 
 export default function DraftBoard({
@@ -31,14 +32,37 @@ export default function DraftBoard({
   const [state, set] = useState<ReturnType<typeof board>>();
   const [team, select] = useState(league.teams[0].id);
   const [message, report] = useState("");
+  const [auction, enable] = useState(false);
+  const [budget, fund] = useState("200");
+  const [minimum, reserve] = useState("1");
+  const [price, bid] = useState("1");
+  const current = state?.auction;
+  const balance = current?.balances.find((b) => b.Team === team);
+  const amount = Number(price);
+  const warning =
+    !current || !balance
+      ? ""
+      : !balance.Open
+        ? "All slots are filled."
+        : !Number.isInteger(amount) || amount < current.minimum
+          ? "Enter a whole-dollar price of at least $" + current.minimum + "."
+          : amount > balance["Maximum bid"]
+            ? "Insufficient funds. Keep the minimum for every remaining slot."
+            : "";
   const [busy, wait] = useState(false);
   const key = draftKey(scope, league);
   function update(data: unknown) {
     try {
-      set(board(data, league));
+      const next = board(data, league);
+      set(next);
+      if (next.auction) bid(String(next.auction.minimum));
       report("Unsaved changes.");
-    } catch {
-      report("Check unique players, teams, positions and open slots.");
+    } catch (error) {
+      report(
+        error instanceof Error && error.message === "Reserve required"
+          ? "Insufficient funds to reserve the minimum for all unfilled slots."
+          : "Check the budget, minimum bids, unique players and open positions.",
+      );
     }
   }
   function change(history: Draft["history"]) {
@@ -64,6 +88,12 @@ export default function DraftBoard({
       } else {
         const next = board(data.draft, league);
         set(next);
+        enable(!!next.auction);
+        if (next.data.auction) {
+          fund(String(next.data.auction.budget));
+          reserve(String(next.data.auction.minimum));
+          bid(String(next.data.auction.minimum));
+        }
         edit(
           JSON.stringify(
             { slots: next.data.slots, players: next.data.players },
@@ -100,6 +130,41 @@ export default function DraftBoard({
             onChange={(e) => edit(e.target.value)}
           />
         </label>
+        <label className="block">
+          <input
+            type="checkbox"
+            checked={auction}
+            onChange={(e) => enable(e.target.checked)}
+          />{" "}
+          Start an auction draft
+        </label>
+        {auction && (
+          <div className="flex flex-wrap gap-3">
+            <label className="grid">
+              Starting budget per manager ($)
+              <input
+                type="number"
+                min={1}
+                max={1000000}
+                className="w-32 rounded border bg-background p-2"
+                value={budget}
+                onChange={(e) => fund(e.target.value)}
+              />
+            </label>
+            <label className="grid">
+              Minimum bid ($)
+              <input
+                type="number"
+                min={1}
+                max={1000000}
+                className="w-32 rounded border bg-background p-2"
+                value={minimum}
+                onChange={(e) => reserve(e.target.value)}
+              />
+            </label>
+            <p>Whole dollars. Settings apply when you start a new board.</p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => {
@@ -112,6 +177,14 @@ export default function DraftBoard({
                   slots,
                   players,
                   history: [],
+                  ...(auction
+                    ? {
+                        auction: {
+                          budget: Number(budget),
+                          minimum: Number(minimum),
+                        },
+                      }
+                    : {}),
                 });
               } catch {
                 report("Check the draft JSON.");
@@ -140,6 +213,53 @@ export default function DraftBoard({
         <p role="status">{message}</p>
         {state && (
           <>
+            {current && (
+              <>
+                <h4 className="font-semibold">
+                  Auction values · minimum ${current.minimum}
+                </h4>
+                <p>
+                  Each manager reserves the minimum for every unfilled slot.
+                  Remaining dollars go to projected starters in proportion to
+                  points above the next player at their position. If all gains
+                  are zero, starters split the remaining dollars evenly, rounded
+                  to whole dollars.
+                </p>
+                <ResultTable rows={current.balances} />
+                <p className="text-sm">
+                  Completed managers keep unspent dollars. All purchases and
+                  keepers cost at least the minimum.
+                </p>
+                {state.scarcity.some((s) => s.Open > 0 && s.Surplus <= 0) && (
+                  <p>
+                    No reserve player at some positions. The lowest available
+                    score sets the baseline. Missing slots keep their minimum
+                    bid.
+                  </p>
+                )}
+                {!!current.values.length && (
+                  <>
+                    <HistoryPlot
+                      plot={{
+                        x: "Points above replacement",
+                        y: "Value ($)",
+                        label: "Projected auction values",
+                        points: current.values.map((r) => ({
+                          x: r.Gain,
+                          y: r.Value,
+                          name: r.Player,
+                        })),
+                      }}
+                    />
+                    <p>
+                      Values are estimates. Your legal bid depends on your
+                      remaining cash and slots.
+                    </p>
+                    <ResultTable rows={current.values} />
+                  </>
+                )}
+              </>
+            )}
             <h4>Position scarcity</h4>
             <p>
               Surplus is available players minus open slots. Last starter is the
@@ -168,6 +288,27 @@ export default function DraftBoard({
             {!!state.available.length && (
               <>
                 <ResultTable rows={state.available.slice(0, 30)} />
+                {current && balance && (
+                  <div className="space-y-2">
+                    <p className="break-all font-medium">
+                      {team} · ${balance.Remaining} remaining · {balance.Open}{" "}
+                      open · Maximum bid ${balance["Maximum bid"]}
+                    </p>
+                    <label className="block">
+                      Keeper or pick price ($){" "}
+                      <input
+                        className="w-28 rounded border bg-background p-2"
+                        type="number"
+                        step={1}
+                        min={current.minimum}
+                        max={balance["Maximum bid"]}
+                        value={price}
+                        onChange={(e) => bid(e.target.value)}
+                      />
+                    </label>
+                    {warning && <p role="alert">{warning}</p>}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     ref={target}
@@ -184,9 +325,18 @@ export default function DraftBoard({
                   {(["Keeper", "Pick"] as const).map((kind) => (
                     <Button
                       key={kind}
+                      disabled={!!warning}
                       onClick={() => {
                         const player = target.current!.value;
-                        change([...state.data.history, { team, player, kind }]);
+                        change([
+                          ...state.data.history,
+                          {
+                            team,
+                            player,
+                            kind,
+                            ...(current ? { price: amount } : {}),
+                          },
+                        ]);
                       }}
                     >
                       {kind}
@@ -210,6 +360,7 @@ export default function DraftBoard({
               >
                 <span>
                   {i + 1}. {h.kind} · {h.player} · {h.team}
+                  {h.price !== undefined && " · $" + h.price}
                 </span>
                 <Button
                   variant="outline"
