@@ -263,4 +263,19 @@ export const sportsCatalog = {
       ]),
     },
   },
+  meetings: {
+    lab: true, title: "Matchup history",
+    description: "Read wins, ties, scoring margins and rest differences from the first team’s perspective. Use one fixture ID for a postponement and its replacement. Final dates through the cutoff are included.",
+    fields: {
+      team: { label: "First team", initial: "Bay" },
+      opponent: { label: "Second team", initial: "Lake" },
+      cutoff: { label: "Through", type: "date", initial: "2025-02-28" },
+      dataset: records("Meetings (JSON) · scores and rest hours in home, away order", [
+        { fixture: "F1", game: "G1", date: "2025-01-05", home: "Bay", away: "Lake", status: "Postponed" },
+        { fixture: "F1", game: "G2", date: "2025-01-10", home: "Bay", away: "Lake", status: "Final", score: [24, 20], rest: [72, 60] },
+        { fixture: "F2", game: "G3", date: "2025-02-28", home: "Lake", away: "Bay", status: "Final", score: [17, 17], rest: [90, 96] },
+        { fixture: "F3", game: "G4", date: "2025-03-15", home: "Lake", away: "Bay", status: "Final", score: [28, 10], rest: [48, 52] },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;

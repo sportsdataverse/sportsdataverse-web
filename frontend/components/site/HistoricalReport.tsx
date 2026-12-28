@@ -2,7 +2,7 @@
 
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { readSettings, settingsFile } from "@lib/history/settings";
-import { useState } from "react";
+import { useId, useState } from "react";
 import FantasyRoster from "./FantasyRoster";
 import HistoryPlot from "./HistoryPlot";
 import { Button } from "@components/ui/button";
@@ -13,6 +13,8 @@ import type { Definition } from "@lib/history/catalog";
 
 function Results({ panel }: { panel: Panel }) {
   const [start, page] = useState(0);
+  const [source, inspect] = useState<number | null>(null);
+  const recordId = useId();
   const model = resultTable(panel.rows.slice(start, start + 25));
   return <section className="min-w-0 space-y-3">
     <h2 className="text-xl font-semibold">{panel.title}</h2>
@@ -36,6 +38,18 @@ function Results({ panel }: { panel: Panel }) {
     </figure>}
     {panel.plot && <HistoryPlot plot={panel.plot} />}
     {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
+    {!!panel.gameRecords?.length && <>
+      <nav aria-label="Original game records" className="flex flex-wrap gap-3 text-sm">
+        <span>Game records</span>
+        {panel.gameRecords.slice(start, start + 25).map((game, i) =>
+          <a key={game.id} className="break-all underline" href={"#" + recordId}
+            onClick={() => inspect(start + i)}>{game.id}</a>)}
+      </nav>
+      <div id={recordId} tabIndex={-1} aria-live="polite">
+        {source !== null && source >= start && source < start + 25 &&
+          <pre className="overflow-x-auto rounded-md border p-3 text-sm">{panel.gameRecords[source]?.source}</pre>}
+      </div>
+    </>}
     {panel.sequences?.slice(start, start + 25).map(({ label, plays }, i) =>
       <details key={start + i} className="rounded-md border p-3 text-sm">
         <summary className="cursor-pointer font-medium">{label}</summary>
