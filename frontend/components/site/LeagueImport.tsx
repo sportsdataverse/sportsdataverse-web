@@ -1,4 +1,5 @@
 "use client";
+import GuidedDraft from "./GuidedDraft";
 import LeagueStudies from "./LeagueStudies";
 import ScheduleLuck from "./ScheduleLuck";
 import Dynasty from "./Dynasty";
@@ -63,6 +64,7 @@ export default function LeagueImport({
       <summary className="cursor-pointer font-semibold">
         Fantasy league import
       </summary>
+      <GuidedDraft developer={developer} />
       <p>
         Import an authorized NFL or NBA JSON export up to 100 KB. Use a unique
         slot per team. Saving the primary league replaces this tab’s primary
