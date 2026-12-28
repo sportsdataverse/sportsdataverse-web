@@ -8,7 +8,9 @@ import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
 import { LIVE_LEAGUES, fmtCalls } from "@lib/tiers";
-import { planCatalog, type DisplayPlan as Tier } from "@lib/planCatalog";
+import type { DisplayPlan as Tier } from "@lib/planCatalog";
+import { planReadiness } from "@lib/planReadiness";
+import { blocker, type Readiness } from "@lib/planFit";
 
 // The `pricing` flag (lib/flags.ts) gates this page: off, it is the site's 404 with no page title.
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,7 +29,7 @@ const yes = (b: boolean) => (b ? "Yes" : "No");
 // Enterprise's calls and rate a minute are a floor the contract sets (sdv-db overrides only those)
 const from = (t: Tier) => (t.priceFrom ? "from " : "");
 
-const ROWS: { label: string; cell: (t: Tier) => string }[] = [
+const rows = (ready: Readiness): { label: string; cell: (t: Tier) => string }[] => [
   { label: "Price a month", cell: (t) => `${from(t)}$${t.priceUsd}` },
   { label: "Calls a month", cell: (t) => `${from(t)}${fmtCalls(t.monthlyCalls)}` },
   { label: "Requests a minute", cell: (t) => `${from(t)}${fmtCalls(t.perMinute)}` },
@@ -35,16 +37,17 @@ const ROWS: { label: string; cell: (t: Tier) => string }[] = [
   { label: "API keys", cell: (t) => String(t.keys) },
   { label: "Game reports and transfer portal", cell: (t) => yes(t.paidTables) },
   { label: "Player projections", cell: (t) => yes(t.projections) },
-  { label: "Historical GraphQL", cell: (t) => yes(t.graphql) },
-  { label: "GraphQL subscriptions", cell: (t) => yes(t.graphql && t.live) },
-  { label: "Live play-by-play", cell: (t) => yes(t.live) },
-  { label: "Live feed", cell: (t) => t.streams ? `${t.streams} streams` : "No" },
-  { label: "Whole-season export", cell: (t) => yes(t.bulkExport) },
+  { label: "Historical GraphQL", cell: (t) => yes(!blocker(t,'graphql',ready)) },
+  { label: "GraphQL subscriptions", cell: (t) => yes(!blocker(t,'subscription',ready)) },
+  { label: "Live play-by-play", cell: (t) => yes(!blocker(t,'live',ready)) },
+  { label: "Live feed console", cell: (t) => !blocker(t,'feed',ready) ? `${t.streams} streams` : "No" },
+  { label: "Whole-season export", cell: (t) => yes(!blocker(t,'export',ready)) },
 ];
 
 export default async function ComparePage() {
   if (!(await isFlagOn("pricing"))) notFound();
-  const tiers = await planCatalog();
+  const {plans:tiers, ready} = await planReadiness();
+  const ROWS = rows(ready);
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Compare plans">Every Data API plan side by side. The packages and open data stay free.</PageHeader>
@@ -81,8 +84,7 @@ export default async function ComparePage() {
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
-        floor; the contract sets them. Live play-by-play leagues: {LIVE_LEAGUES.join(", ")}. The live feed pushes new
-        plays to you as they arrive. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
+        floor; the contract sets them. Live play-by-play leagues: {LIVE_LEAGUES.join(", ")}. Console access depends on an approved feed. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
         {signupEnabled() ? (
           <Link className="underline" href="/api-terms">
             API terms

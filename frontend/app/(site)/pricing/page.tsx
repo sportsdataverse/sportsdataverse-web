@@ -15,7 +15,10 @@ import { audience } from "@lib/flags";
 import { platformSession } from "@lib/platform/auth";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, TIERS, fmtCalls, labelList } from "@lib/tiers";
-import { planCatalog, type DisplayPlan as Tier } from "@lib/planCatalog";
+import type { DisplayPlan as Tier } from "@lib/planCatalog";
+import { planReadiness } from "@lib/planReadiness";
+import PlanFit from "@components/site/PlanFit";
+import { blocker, type Readiness } from "@lib/planFit";
 
 /** Everyone once SDV_FLAG_PRICING=on (paid launch); until then org members, as a preview. */
 const canSeePlans = async () => audience("pricing").everyone || (await platformSession())?.isOrgMember === true;
@@ -32,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // reads the signup switch and the session at request time, not at build
 export const dynamic = "force-dynamic";
 
-function features(t: Tier): string[] {
+function features(t: Tier, ready: Readiness): string[] {
   // Enterprise's limits are a floor; the contract sets the real ones
   const from = t.priceFrom ? "From " : "";
   return [
@@ -42,9 +45,11 @@ function features(t: Tier): string[] {
     "Historical play-by-play, box scores and models",
     ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
     ...(t.projections ? ["Player projections and preseason outlooks"] : []),
-    ...(t.graphql ? ["Historical GraphQL queries"] : []),
-    ...(t.bulkExport ? ["Whole-season Parquet and CSV export"] : []),
-    ...(t.live ? [`Live play-by-play: ${LIVE_LEAGUES.join(", ")}`, `Live feed and GraphQL subscriptions · ${t.streams} streams`] : []),
+    ...(!blocker(t,"graphql",ready) ? ["Historical GraphQL queries"] : []),
+    ...(!blocker(t,"export",ready) ? ["Whole-season Parquet and CSV export"] : []),
+    ...(!blocker(t,"live",ready) ? [`Live snapshots · ${LIVE_LEAGUES.join(", ")}`] : []),
+    ...(!blocker(t,"subscription",ready) ? [`GraphQL subscriptions · ${t.streams} streams`] : []),
+    ...(!blocker(t,"feed",ready) ? ["Live feed console"] : []),
     ...(t.name === "commercial" ? ENTERPRISE_TERMS : []),
   ];
 }
@@ -106,7 +111,7 @@ async function DocsLink() {
 
 export default async function PricingPage() {
   if (!(await canSeePlans())) notFound();
-  const plans = await planCatalog();
+  const {plans,ready} = await planReadiness();
   const signup = signupEnabled();
   const signedIn = signup && billingOwner(await platformSession()) !== null;
   // Members can preview plans before comparison and product tabs launch.
@@ -122,6 +127,7 @@ export default async function PricingPage() {
         </Suspense>
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
+      <PlanFit plans={plans} ready={ready}/>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {plans.filter(t => t.name !== "academic").map((t) => {
@@ -135,7 +141,7 @@ export default async function PricingPage() {
                 <span className="text-sm text-muted-foreground"> /month</span>
               </p>
               <ul className="mt-4 flex-1 space-y-2 text-sm">
-                {features(t).map((f) => (
+                {features(t,ready).map((f) => (
                   <li key={f} className="flex gap-2">
                     <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                     <span>{f}</span>
