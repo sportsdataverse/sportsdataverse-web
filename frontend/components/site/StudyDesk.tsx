@@ -15,6 +15,7 @@ import { Button } from "@components/ui/button";
 import ResultTable from "./ResultTable";
 
 import { fieldPosition, clock, punts } from "@lib/studies/football";
+import { runs, shotMap, fouls } from "@lib/studies/basketball";
 const choices = [
   reconcile,
   leakage,
@@ -26,6 +27,9 @@ const choices = [
   fieldPosition,
   clock,
   punts,
+  runs,
+  shotMap,
+  fouls,
 ];
 const control =
   "block min-h-11 w-full min-w-0 rounded-md border bg-card px-3 py-2 text-base";
@@ -111,6 +115,59 @@ function Output({ result }: { result: StudyOutput }) {
       <p className="font-medium" role="status">
         {result.note}
       </p>
+      {result.maps && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {result.maps.map((map) => (
+            <figure key={map.name}>
+              <figcaption>{map.name} · attempt counts</figcaption>
+              <svg
+                viewBox="0 0 190 100"
+                className="w-full border bg-card"
+                aria-hidden="true"
+              >
+                <path
+                  d="M95 0V100M0 34H38V66H0M190 34H152V66H190"
+                  fill="none"
+                  stroke="currentColor"
+                  opacity="0.35"
+                />
+                {map.cells.map((c) => (
+                  <g
+                    transform={
+                      "translate(" +
+                      (c.x * 10 + 5) +
+                      " " +
+                      (95 - c.y * 10) +
+                      ")"
+                    }
+                    key={c.x + "-" + c.y}
+                  >
+                    <path
+                      d={squarePath(9.6)}
+                      fill="currentColor"
+                      opacity={
+                        c.intensity > 0.45
+                          ? 0.7 + c.intensity * 0.3
+                          : 0.13 + c.intensity * 0.35
+                      }
+                    />
+                    <text
+                      textAnchor="middle"
+                      y={1.7}
+                      fontSize={c.count > 999 ? 3 : c.count > 99 ? 4 : 5.5}
+                      className={
+                        c.intensity > 0.45 ? "fill-card" : "fill-foreground"
+                      }
+                    >
+                      {c.count}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            </figure>
+          ))}
+        </div>
+      )}
       {!!result.marks?.length && (
         <svg
           aria-hidden="true"
