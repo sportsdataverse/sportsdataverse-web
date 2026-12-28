@@ -2,6 +2,7 @@
 
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { useState } from "react";
+import FantasyRoster from "./FantasyRoster";
 import HistoryPlot from "./HistoryPlot";
 import { Button } from "@components/ui/button";
 import DataTable from "@components/DataTable";
@@ -52,6 +53,7 @@ function Results({ panel }: { panel: Panel }) {
 
 const style = "min-w-0 rounded-md border bg-background p-2 text-sm";
 export default function HistoricalReport({ name, definition }: { name: string; definition: Definition }) {
+  const [revision, restart] = useState(0);
   const [permalink, save] = useState("");
   const [pending, wait] = useState(false);
   const [data, set] = useState<Panel[]>([]);
@@ -72,13 +74,14 @@ export default function HistoricalReport({ name, definition }: { name: string; d
   }
   return <div className="space-y-6">
     {definition.lab && <p className="text-sm text-muted-foreground">Start with the fictional example or replace it with your own historical records in the same format. Records are sent to SDV for this calculation. Use only data you can share.</p>}
-    <form onReset={reset} onChange={reset} onSubmit={e => {
+    <form onReset={() => { reset(); restart(n => n + 1); }} onChange={reset} onSubmit={e => {
       e.preventDefault();
       void load(Object.fromEntries(new FormData(e.currentTarget)));
     }}>
       <fieldset disabled={pending} className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-5">
         <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · {definition.lab || name === "simulation" ? "Uses supplied records" : "Dataset reads count toward usage"}</legend>
-        {Object.entries(definition.fields).map(([key, f]) => <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
+        {Object.entries(definition.fields).map(([key, f]) => name === "fantasy" && key === "dataset"
+          ? <FantasyRoster key={revision} initial={f.initial!} onEdit={reset} /> : <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
           {f.label}
           {f.options ? <select className={style} name={key} defaultValue={f.initial}>
             {f.options.map(o => <option key={o}>{o}</option>)}

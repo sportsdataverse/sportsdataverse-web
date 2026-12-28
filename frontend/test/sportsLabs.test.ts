@@ -138,3 +138,23 @@ test("game similarity excludes the reference and never ranks by eventual results
   games[0].league = "CFB";
   assert.equal((await report("similarGames", { ...form, dataset: JSON.stringify(games) })).status, 422);
 });
+
+test("fantasy presets change the best same-position lineup and preserve zero projections", async () => {
+  const form = sample("fantasy");
+  const [standard] = await results("fantasy", form);
+  assert.equal(standard.rows[0].Starters, 23.5);
+  assert.equal(standard.rows[0]["Best available"], 26.5);
+  const [ppr, players] = await results("fantasy", { ...form, preset: "PPR", passingTD: "6" });
+  assert.equal(ppr.rows[0]["Best available"], 33.5);
+  assert.equal(players.rows[1].Receptions, 6);
+  assert.equal(players.rows[1].Suggested, true);
+  const data = JSON.parse(form.dataset);
+  data[1].catches = null;
+  data[2].scrimmage = 0;
+  data[2].touchdowns = 0;
+  const [missing, detail] = await results("fantasy", { ...form, dataset: JSON.stringify(data) });
+  assert.equal(missing.rows[0].Starters, null);
+  assert.equal(detail.rows[1].Projection, "Missing");
+  assert.equal(detail.rows[2].Points, 0);
+  assert.equal(missing.rows[0]["Best available"], 16);
+});
