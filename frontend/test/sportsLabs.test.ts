@@ -271,3 +271,17 @@ test("benchmark settings preserve role, competition and age boundaries and tied 
   const [empty] = await results("benchmarks", { ...form, conference: "North" });
   assert.equal(empty.rows.length, 0);
 });
+
+test("verified coaching windows follow dates and expose actual counts and interim status", async () => {
+  const form = sample("handover");
+  form.dataset = JSON.stringify(JSON.parse(form.dataset).reverse());
+  const [summary, games] = await results("handover", form);
+  assert.match(summary.title, /Interim/);
+  assert.deepEqual(games.rows.map((g: { Game: string }) => g.Game), ["G3","G4","G5","G6","G7","G8"]);
+  assert.equal(games.rows[3].Window, "After");
+  const [short] = await results("handover", { ...form, window: "5" });
+  assert.equal(short.rows[1].Played, 3);
+  assert.match(short.note, /Short window/);
+  const [blocked] = await results("handover", { ...form, verified: "Unverified" });
+  assert.deepEqual(blocked.rows, []);
+});
