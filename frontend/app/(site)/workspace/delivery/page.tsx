@@ -4,10 +4,23 @@ import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { auth } from "@lib/auth";
 import { evidenceAccess } from "@lib/workspaceEvidence";
 import PageHeader from "@components/site/PageHeader";
+import MatchupPreview from "@components/site/MatchupPreview";
+import { example, approved } from "@lib/matchupReport";
 import DeliveryPreview from "@components/site/DeliveryPreview";
 
 export const metadata = { title: "Delivery previews", robots: { index: false } };
 export const dynamic = "force-dynamic";
+
+function approvedArchive() {
+  if (process.env.SDV_MATCHUP_PREVIEW !== "1") return null;
+  const raw = process.env.SDV_MATCHUP_SNAPSHOTS;
+  if (!raw) return [example];
+  try {
+    if (raw.length > 100000) return null;
+    const data = approved.parse(JSON.parse(raw)).filter(s => Date.parse(s.published) <= Date.now());
+    return data.length ? data : null;
+  } catch { return null; }
+}
 
 export default async function DeliveryPage() {
   if (!signupEnabled()) notFound();
@@ -16,6 +29,7 @@ export default async function DeliveryPage() {
   const usage = await ownerApi({ owner, method: "GET", path: "/v1/me/usage" })
     .then(r => r.ok ? r.json() : null).catch(() => null);
   const access = evidenceAccess(usage, owner);
+  const archive = access === "available" ? approvedArchive() : null;
   return <div className="mx-auto max-w-5xl space-y-6 px-4 pb-20">
     <PageHeader title="Delivery previews">Plan a recurring report and check its format.</PageHeader>
     <Link href="/workspace" className="text-sm underline">Back to workspace</Link>
@@ -25,6 +39,7 @@ export default async function DeliveryPage() {
       <>
         <p className="rounded-md border bg-muted p-4 text-sm"><strong>Preview only.</strong> No email is sent, no background job runs and no quota is spent.
           Settings and simulated history are cleared when you leave this page.</p>
+        {archive && <MatchupPreview key={owner} archive={archive} />}
         <DeliveryPreview />
       </>}
   </div>;
