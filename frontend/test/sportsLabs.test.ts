@@ -62,3 +62,32 @@ test("tendencies recompute the classified denominator after filters", async () =
   assert.equal(unknown.rows[0]["Pass %"], null);
   assert.equal(unknown.rows[0].Unclassified, 2);
 });
+
+test("championship paths enumerate, save and restore a versioned season", async () => {
+  const form = sample("championship");
+  assert.equal((await report("championship", form)).status, 403);
+  const [all] = await results("championship", form, "pro");
+  assert.equal(all.rows.length, 8);
+  assert.ok(all.rows.some((r: { Unresolved: string }) => r.Unresolved !== "None"));
+  const config = JSON.parse(all.scenario);
+  config.games[3].result = "Bay";
+  const [fixed] = await results("championship", { dataset: JSON.stringify(config) }, "pro");
+  assert.equal(fixed.rows.length, 4);
+  const [restored] = await results("championship", { dataset: fixed.scenario }, "pro");
+  assert.deepEqual(restored, fixed);
+  assert.match(restored.title, /2025 · round-robin-v1/);
+  config.rules = "unknown";
+  assert.equal((await report("championship", { dataset: JSON.stringify(config) }, "pro")).status, 400);
+});
+
+test("two tied teams play head to head for the last berth", async () => {
+  const config = JSON.parse(sample("championship").dataset);
+  // Bay wins four. Vale and Glen both win two. Vale beat Glen despite sorting last.
+  config.games = [
+    ["Bay", "Glen"], ["Bay", "Vale"], ["Bay", "Hill"], ["Bay", "Lake"],
+    ["Vale", "Glen"], ["Vale", "Hill"], ["Glen", "Hill"], ["Glen", "Lake"],
+    ["Hill", "Lake"], ["Lake", "Vale"],
+  ].map(([a,b]) => ({ a, b, result: a }));
+  const [complete] = await results("championship", { dataset: JSON.stringify(config) }, "pro");
+  assert.equal(complete.rows[0].Qualified, "Bay, Vale");
+});
