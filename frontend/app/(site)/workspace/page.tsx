@@ -64,6 +64,8 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
           <Link prefetch={false} href="/workspace/sql">Advanced SQL</Link>
           <Link prefetch={false} href="/workspace/delivery">Delivery preview</Link>
         </>}
+        {process.env.SDV_CLIENTS === "1" && evidenceAccess(usage,owner)==="available" &&
+          <Link prefetch={false} href="/workspace/toolkit">Developer toolkit</Link>}
         <Link prefetch={false} href="/workspace/dashboard">Dashboard and watchlists</Link>
         <Link prefetch={false} href="/workspace/finders">Football finders</Link>
         <Link prefetch={false} href="/workspace/form">Player form and shot splits</Link>
