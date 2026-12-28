@@ -59,4 +59,17 @@ export const sportsCatalog = {
       }),
     },
   },
+  quality: {
+    lab: true, title: "Shot quality",
+    description: "Compare outcomes and expected points using supplied make probabilities. Use a 94 × 50 ft court with x along the length and y across the width. Right-basket attempts rotate to the left.",
+    fields: {
+      model: { label: "Model version", initial: "example-v1" },
+      dataset: records("Attempts with game-unique IDs and location in feet or null (JSON)", [
+        { id: "s1", game: "G1", basket: "left", location: [28, 17], value: 3, made: true, probability: 0.4 },
+        { id: "s2", game: "G1", basket: "right", location: [66, 33], value: 3, made: false, probability: 0.3 },
+        { id: "s3", game: "G1", basket: "left", location: [19, 4], value: 3, made: true, probability: 0.5 },
+        { id: "s4", game: "G1", basket: "left", location: null, value: 3, made: false, probability: 0.4 },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;

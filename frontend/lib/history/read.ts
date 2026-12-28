@@ -6,6 +6,7 @@ import type { Definition } from "./catalog.ts";
 
 export type Plot = { x: string; y: string; label: string; points: { x: number; y: number | null; name: string }[]; probability?: boolean };
 export type Panel = {
+  court?: { X: number; Y: number; Attempts: number; Difference: number }[];
   scenario?: string;
   sequences?: { label: string; plays: string[] }[];
   plot?: Plot;
