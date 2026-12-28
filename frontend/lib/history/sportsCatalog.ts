@@ -4,6 +4,13 @@ const records = (label: string, value: unknown): Control => ({
   label, type: "textarea", initial: JSON.stringify(value, null, 2),
 });
 
+const contextGames = records("One team’s completed games (JSON) · team margin and 0–100 opponent strength",
+  Array.from({ length: 8 }, (_, i) => ({
+    game: "G" + (i + 1), opponent: i % 2 ? "Lake" : "Glen", date: "2025-01-0" + (i + 1),
+    venue: i === 7 ? "Neutral" : i % 2 ? "Home" : "Away", margin: i === 7 ? 18 : i % 2 ? 6 : 2,
+    strength: i % 2 ? 62 : 65, restHours: 21, travelKm: i % 2 ? 180 : 200,
+  })));
+
 export const sportsCatalog = {
   drives: {
     lab: true, title: "Drive builder",
@@ -215,6 +222,19 @@ export const sportsCatalog = {
         { id: "C", kind: "Player", season: 2025, age: 20, position: "Guard", role: "Bench", competition: "College", conference: "East", minutes: 125, value: 6 },
         { id: "D", kind: "Player", season: 2025, age: 20, position: "Center", role: "Bench", competition: "College", conference: "West", minutes: 250, value: 7 },
       ]),
+    },
+  },
+  handover: {
+    lab: true, title: "Coaching changes",
+    description: "Compare the same number of scheduled slots before and after a documented change. Games on the handover date belong to the new appointment. Only mark a handover verified after checking your source.",
+    fields: {
+      appointment: { label: "New coach", initial: "Example coach" },
+      handover: { label: "First day in charge", type: "date", initial: "2025-01-06" },
+      verified: { label: "Source status", options: ["Verified", "Unverified"] },
+      source: { label: "Evidence reference", initial: "Example team announcement" },
+      tenure: { label: "Appointment", options: ["Interim", "Permanent"] },
+      window: { label: "Games on each side (1–50)", type: "number", initial: "3" },
+      dataset: contextGames,
     },
   },
 } satisfies Record<string, Definition>;
