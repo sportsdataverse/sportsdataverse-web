@@ -41,10 +41,10 @@ export default function Workspace({bulk, chartStudio, evidence}: {bulk:boolean; 
   }
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5">
-      <SavedProjects key={library} open={query => {
+      <SavedProjects seasonal={chartStudio} key={library} open={query => {
         if (pending) return;
         setLeague(query.league); setTables([query.table]); setTable(query.table);
-        setMessage("Saved filters loaded. Run the query to recheck access.");
+        setMessage("Filters loaded. Run the query to recheck access.");
         restore(query); bump(n => n+1);
       }}/>
       <h2 className="font-display text-2xl font-semibold uppercase">Datasets</h2>
