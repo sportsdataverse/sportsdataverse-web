@@ -63,6 +63,16 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
       </nav>
       {process.env.SDV_PUBLISHING_TOOLS === "1" && canRank(usage.tier) && <SocialGraphic key={owner} />}
       {process.env.SDV_PUBLISHING_TOOLS === "1" && evidenceAccess(usage, owner) === "available" && <PublicationExport key={owner} />}
+      {process.env.SDV_CLIENTS === "1" && evidenceAccess(usage, owner) === "available" &&
+        <section className="space-y-2 rounded-xl border p-5">
+          <h2 className="text-xl font-semibold">Schedule clients · mbb-demo-1</h2>
+          <p>Download a typed client for the <Link className="underline" href="/data/tutorial">tutorial sandbox</Link>. Run schedule(send, 2025) with a trusted adapter that accepts the path, parameters and headers and returns a decoded sandbox page. TypeScript expects a promise.</p>
+          <p>Each request reads three games. Scores can be missing. Credentials are optional at runtime. Leave them out for the demo.</p>
+          <div className="flex flex-wrap gap-4 text-primary underline">
+            {Object.entries({py:"Python 3.10+", R:"R", ts:"TypeScript"}).map(([ext, label]) =>
+              <a download key={ext} href={"/api/account/clients?language=" + ext}>{label}</a>)}
+          </div>
+        </section>}
       {leagueSecret && <LeagueImport key={owner} scope={leagueKey(leagueSecret, owner)} mapping={mapping} />}
       <ThemeScope key={theme?.key} scope={theme}>
         <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
