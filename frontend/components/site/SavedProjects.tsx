@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonCopy } from './SeasonReview';
 import { useState } from "react";
 import { Button } from "@components/ui/button";
 import type { Saved } from "@lib/projects";
@@ -42,7 +43,7 @@ export function SaveQuery({query, onSave}: {query: Query; onSave: () => void}) {
   </details>;
 }
 
-export default function SavedProjects({open}: {open:(query:Query) => void}) {
+export default function SavedProjects({open,seasonal=false}: {open:(query:Query) => void;seasonal?:boolean}) {
   const [list, setList] = useState<{items:Saved[];limit:number} | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -72,6 +73,7 @@ export default function SavedProjects({open}: {open:(query:Query) => void}) {
                 if (confirm("Remove this saved query?")) change({action:"delete",id:item.id});
               }}>Remove</Button>
             </form>
+            {seasonal && <SeasonCopy key={JSON.stringify(item.query)} query={item.query} open={open}/>}
           </details>)}
       </section>)}
   </div>;

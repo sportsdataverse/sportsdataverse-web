@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import { EmptyReview } from './SeasonReview';
 import ProjectCheck from "./ProjectCheck";
 import RequestInspector from "./RequestInspector";
 import { diagnostic, type Diagnostic } from "@lib/requestInspector";
@@ -151,7 +152,7 @@ export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chart
           </details>}
         <SaveQuery query={result.query} onSave={onSave} />
       </div>}
-      <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />
+      {chartStudio && !result.rows.length ? <EmptyReview key={JSON.stringify(result.query)} query={result.query}/> : <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />}
       {chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
         <MetricLab key={JSON.stringify([result.query, result.rows])} rows={result.rows} />}
       {bulk && chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
