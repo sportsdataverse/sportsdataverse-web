@@ -47,6 +47,8 @@ export function catalog(raw: unknown, preview = false): DisplayPlan[] {
   return plans;
 }
 
+export const verifiedCatalog=(rows:DisplayPlan[])=>rows!==fallback;
+
 export async function planCatalog() {
   try {
     const url = new URL("/v1/plans", process.env.SDV_DATA_API_URL ?? "https://data.sportsdataverse.org");

@@ -8,6 +8,11 @@ import SocialGraphic from "@components/site/SocialGraphic";
 import LeagueImport from "@components/site/LeagueImport";
 import { aliases } from "@lib/leagueImport";
 import { leagueKey } from "@lib/leagueVault";
+import { planReadiness } from "@lib/planReadiness";
+import { blocker } from "@lib/planFit";
+import { graphAccess } from "@lib/graphqlWorkbench";
+import { liveCap } from "@lib/liveAccess";
+import { PlanPreview } from "@components/site/PlanFit";
 import Workspace from "@components/site/Workspace";
 import { themeScope } from "@lib/brandAccess";
 import { ThemeScope } from "@components/site/ChartBrandEditor";
@@ -35,6 +40,8 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
     try { return leagueSecret ? aliases.parse(JSON.parse(process.env.SDV_PERMITTED_FANTASY_IDS ?? "[]")) : []; }
     catch { return []; }
   })();
+  const {plans,ready}=await planReadiness();
+  const plan=plans.find(t=>t.name===usage.tier);
   const theme = process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1"
     ? themeScope(owner, usage, process.env.NEXTAUTH_SECRET, process.env.SDV_APPROVED_CHART_BRANDS) : null;
   return (
@@ -45,7 +52,10 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <span className="tabular-nums">{usage.used.toLocaleString("en-US")} of {usage.quota?.toLocaleString("en-US") ?? "unlimited"} calls used this month</span>
         <Link className="text-sm underline" href="/account">Manage account</Link>
       </div>
+      <PlanPreview key={owner} plans={plans} ready={ready} current={usage.tier}/>
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
+        {process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && usage.metered === true &&
+          <Link prefetch={false} href="/workspace/studies">Research and game studies</Link>}
         <Link prefetch={false} href="/workspace/history">Historical reports</Link>
         {process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && usage.metered === true && canRank(usage.tier) &&
           <Link prefetch={false} href="/workspace/team-identity">Team identity explorer</Link>}
@@ -57,8 +67,8 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/dashboard">Dashboard and watchlists</Link>
         <Link prefetch={false} href="/workspace/finders">Football finders</Link>
         <Link prefetch={false} href="/workspace/form">Player form and shot splits</Link>
-        {["team", "commercial"].includes(usage.tier) && <Link prefetch={false} href="/workspace/live">Live feed console</Link>}
-        {["scale", "team", "commercial"].includes(usage.tier) && usage.features.includes("graphql") && <Link prefetch={false} href="/workspace/graphql">GraphQL workbench</Link>}
+        {liveCap(usage, owner)>0 && <Link prefetch={false} href="/workspace/live">{plan && !blocker(plan,"feed",ready) ? "Live feed console" : "Replay console"}</Link>}
+        {graphAccess(usage,owner) && <Link prefetch={false} href="/workspace/graphql">{plan && !blocker(plan,"graphql",ready) ? "GraphQL workbench" : "GraphQL examples"}</Link>}
         <Link prefetch={false} href="/workspace/lineups">Basketball lineups</Link>
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
