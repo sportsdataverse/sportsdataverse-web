@@ -45,4 +45,18 @@ export const sportsCatalog = {
       }))),
     },
   },
+  championship: {
+    lab: true, developer: true, feature: "bulk_export", title: "Conference championship paths",
+    description: "Use a single round-robin season. The top two by wins qualify. Head-to-head decides a two-team cutoff tie. Larger cutoff ties stay unresolved. Paste a saved scenario into the box to reopen it.",
+    fields: {
+      dataset: records("Scenario (JSON) · result is a score pair, selected winner or null for undecided", {
+        conference: "Bay League", season: 2025, rules: "round-robin-v1",
+        games: [
+          { a: "Bay", b: "Glen", result: [21, 14] }, { a: "Glen", b: "Vale", result: [10, 3] },
+          { a: "Vale", b: "Bay", result: [17, 14] }, { a: "Hill", b: "Bay", result: null },
+          { a: "Hill", b: "Vale", result: null }, { a: "Hill", b: "Glen", result: null },
+        ],
+      }),
+    },
+  },
 } satisfies Record<string, Definition>;

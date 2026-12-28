@@ -14,6 +14,8 @@ function Results({ panel }: { panel: Panel }) {
   return <section className="min-w-0 space-y-3">
     <h2 className="text-xl font-semibold">{panel.title}</h2>
     {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
+    {panel.scenario && <a className="text-sm underline" download="conference-scenario.json"
+      href={"data:application/json;charset=utf-8," + encodeURIComponent(panel.scenario)}>Save scenario as JSON</a>}
     {panel.plot && <HistoryPlot plot={panel.plot} />}
     {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
     {panel.sequences?.slice(start, start + 25).map(({ label, plays }, i) =>
@@ -54,7 +56,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
   }
   return <div className="space-y-6">
     {definition.lab && <p className="text-sm text-muted-foreground">Start with the fictional example or replace it with your own historical records in the same format. Records are sent to SDV for this calculation. Use only data you can share.</p>}
-    <form onChange={reset} onSubmit={e => {
+    <form onReset={reset} onChange={reset} onSubmit={e => {
       e.preventDefault();
       void load(Object.fromEntries(new FormData(e.currentTarget)));
     }}>
@@ -68,6 +70,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
             ? <textarea className={style + " font-mono"} rows={8} name={key} defaultValue={f.initial} required />
             : <input className={style} name={key} defaultValue={f.initial} type={f.type ?? "text"} required />}
         </label>)}
+        {definition.lab && <Button type="reset" variant="outline">Reset example</Button>}
         <Button type="submit">{pending ? "Loading…" : "Run report"}</Button>
       </fieldset>
     </form>
