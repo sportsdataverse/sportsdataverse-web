@@ -148,4 +148,25 @@ export const sportsCatalog = {
       ]),
     },
   },
+  backtest: {
+    lab: true, developer: true, feature: "bulk_export", title: "Prediction backtesting",
+    description: "Evaluate archived model and baseline predictions for one held-out season. Use UTC times, pregame cutoffs and final outcomes. Supply the last training season for the named model. SDV cannot verify training provenance.",
+    fields: {
+      model: { label: "Model version", initial: "win-v1" },
+      trained: { label: "Last training season", initial: "2024", type: "number" },
+      season: { label: "Held-out season", initial: "2025", type: "number" },
+      target: { label: "Target", options: ["Probability", "Score", "Rank", "Custom"] },
+      conference: { label: "Conference (* for all)", initial: "*" },
+      opponent: { label: "Opponent (* for all)", initial: "*" },
+      dataset: records("Prediction archive (JSON) · omit interval if unavailable", [
+        { id: "g1", season: 2025, conference: "East", opponent: "Lake", actual: 1, start: "2025-03-01T18:00:00Z", cutoff: "2025-03-01T17:00:00Z",
+          revisions: [
+            { at: "2025-03-01T15:00:00Z", estimate: 0.8, baseline: 0.5, interval: [0,1] },
+            { at: "2025-03-01T17:20:00Z", estimate: 1, baseline: 1 },
+          ] },
+        { id: "g2", season: 2025, conference: "West", opponent: "Bay", actual: 0, start: "2025-03-08T19:00:00Z", cutoff: "2025-03-08T17:00:00Z",
+          revisions: [{ at: "2025-03-08T12:00:00Z", estimate: 0.4, baseline: 0.5, interval: [0.2,0.7] }] },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
