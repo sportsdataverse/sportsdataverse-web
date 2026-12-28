@@ -4,6 +4,7 @@ import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { auth } from "@lib/auth";
 import { evidenceAccess } from "@lib/workspaceEvidence";
 import PageHeader from "@components/site/PageHeader";
+import ResearchNotebook from "@components/site/ResearchNotebook";
 import PublicSql from "@components/site/PublicSql";
 import WarehouseBuilder from "@components/site/WarehouseBuilder";
 
@@ -22,6 +23,6 @@ export default async function SqlWorkspace() {
     <Link href="/data/sql" className="text-sm underline">Free browser SQL explorer</Link>
     {access === "unavailable" ? <p role="alert">Unable to verify access.</p> :
       access === "upgrade" ? <p>Advanced SQL starts on Developer. <Link href="/pricing" className="underline">Compare plans</Link></p> :
-      <><PublicSql advanced />{access === "available" ? <WarehouseBuilder /> : <p>API quota exhausted. Local SQL remains available.</p>}</>}
+      <>{access === "available" && process.env.SDV_NOTEBOOKS === "1" && <ResearchNotebook key={owner} owner={owner} />}<PublicSql advanced />{access === "available" ? <WarehouseBuilder /> : <p>API quota exhausted. Local SQL remains available.</p>}</>}
   </div>;
 }
