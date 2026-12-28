@@ -24,7 +24,7 @@ export default async function LivePage() {
       <Link prefetch={false} href="/workspace/live/slate">Multi-game monitor</Link>
     </div>
     {usage?.owner !== owner || usage.metered !== true ? <p role="alert">Unable to verify account access.</p> :
-      cap ? <LiveConsole cap={cap} leagues={configuredFeed()?.leagues ?? []} /> :
+      cap ? <LiveConsole key={owner} delayOwner={process.env.SDV_BROADCAST_DELAY === "1" ? owner : undefined} cap={cap} leagues={configuredFeed()?.leagues ?? []} /> :
       <p>The console requires live feed access on Live or Enterprise. <Link className="underline" href="/pricing">Compare plans</Link></p>}
   </div>;
 }
