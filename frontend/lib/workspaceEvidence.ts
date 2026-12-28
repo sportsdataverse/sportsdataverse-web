@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { initialQuery, querySchema, type Query, type Row } from "./workspaceQuery.ts";
+import { initialQuery, querySchema, resultColumns, type Query, type Row } from "./workspaceQuery.ts";
 
 export const questionLimit = 160;
 export const evidenceLimit = 25;
@@ -91,9 +91,7 @@ export function followUp(text: string, previous: Query): Proposal {
 // Include every cited column, even when the first returned row lacks one.
 // Source numbers survive sorting and match the square chart labels.
 export function citedRows(rows: Row[]): Row[] {
-  const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
-  let source = "Source row";
-  while (keys.includes(source)) source += " #";
+  const { keys, source } = resultColumns(rows);
   return rows.map((row, i) => Object.fromEntries([
     [source, i + 1], ...keys.map(k => [k, Object.hasOwn(row, k) ? row[k] : null]),
   ]));
