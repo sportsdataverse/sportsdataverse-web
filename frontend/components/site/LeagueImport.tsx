@@ -1,5 +1,6 @@
 "use client";
 import ScheduleLuck from "./ScheduleLuck";
+import Trades from "./Trades";
 import Playoffs from "./Playoffs";
 import { useState } from "react";
 import { league, review, sample, type League } from "@lib/leagueImport";
@@ -136,6 +137,9 @@ export default function LeagueImport({
             )}
             {confirmed && preview.teams.length >= 2 && (
               <ScheduleLuck league={preview} />
+            )}
+            {confirmed && preview.roster.length >= 2 && (
+              <Trades league={preview} />
             )}
             {confirmed && preview.teams.length >= 2 && (
               <Playoffs league={preview} />
