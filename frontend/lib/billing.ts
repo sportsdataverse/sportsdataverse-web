@@ -19,7 +19,7 @@
  */
 
 import { NOT_PROVED, SIGN_IN_AGAIN, notProved } from "./addressProof.ts";
-import { scalePreview } from "./planCatalog.ts";
+import { catalog, verifiedCatalog, scalePreview } from "./planCatalog.ts";
 import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
 
 /**
@@ -61,6 +61,41 @@ export function isStripeUrl(value: unknown): value is string {
 }
 
 const BASE = "https://data.sportsdataverse.org";
+type Env = Record<string, string | undefined>;
+
+function billingTarget(env: Env) {
+  const url = new URL(env.SDV_DATA_API_URL ?? BASE);
+  const host = url.hostname.replace(/\.+$/, "");
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
+  if (url.username || url.password || !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
+    throw new Error("SDV_DATA_API_URL is not https or contains credentials");
+  }
+  if (scalePreview(env) && host === new URL(BASE).hostname) {
+    throw new Error("Scale preview requires an isolated billing API");
+  }
+  return url;
+}
+
+/** A separate sales switch leaves existing customers able to manage billing. */
+export function checkoutEnabled(env: Env = process.env): boolean {
+  if (env.SDV_CHECKOUT_ENABLED !== "1" || env.SDV_SIGNUP_ENABLED === "0") return false;
+  try {
+    billingTarget(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Recheck the offer on submit, including requests from a stale page. Never send identity on this read. */
+async function offered(tier: string, env: Env, request: typeof fetch) {
+  const res = await request(new URL("/v1/plans", billingTarget(env)), {
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3500),
+  });
+  if (!res.ok) return false;
+  const plans = catalog(await res.json(), scalePreview(env));
+  return verifiedCatalog(plans) && plans.some(plan => plan.name === tier);
+}
 
 /**
  * Call a billing route as `owner`, through the proxy key (the same key
@@ -76,11 +111,7 @@ export async function billingApi(
 ): Promise<Response> {
   const proxyKey = env.SDV_API_AUTH_PROXY_KEY;
   if (!proxyKey) throw new Error("SDV_API_AUTH_PROXY_KEY is not set");
-  const url = new URL(path, env.SDV_DATA_API_URL ?? BASE);
-  // the proxy key goes in this request: never over plain http, but a local mock is fine
-  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-    throw new Error("SDV_DATA_API_URL is not https");
-  }
+  const url = new URL(path, billingTarget(env));
   return fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-SDV-Proxy-Key": proxyKey, "X-SDV-Owner": owner },
@@ -185,6 +216,7 @@ export function billingNext(
 export type BillingDeps = {
   /** the route limiter for `owner`: a ready 429, or null */
   limited: (owner: string) => Promise<Response | null>;
+  signupOpen?: () => boolean;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   log?: (line: string) => void;
@@ -243,9 +275,19 @@ export async function billingPost(
     kind === "checkout" ? "/v1/billing/checkout-session" : planFlow ? "/v1/billing/portal-session?flow=plan" : "/v1/billing/portal-session";
   let res: Response;
   try {
+    const env = deps.env ?? process.env;
+    if (send) {
+      if (!checkoutEnabled(env) || deps.signupOpen?.() === false) {
+        return Response.json({ success: false, error: "checkout_not_open", message: MESSAGES.checkout_not_open }, { status: 403 });
+      }
+      if (!(await offered(send.tier, env, deps.fetchImpl ?? fetch))) {
+        return Response.json({ success: false, error: "unavailable", message: UNAVAILABLE }, { status: 503 });
+      }
+    }
     res = await billingApi(path, owner, send, deps.env, deps.fetchImpl);
-  } catch (e) {
-    log(`billing ${kind}: ${(e as Error).message}`); // no proxy key, or the Data API unreachable
+  } catch {
+    const reason = (deps.env ?? process.env).SDV_API_AUTH_PROXY_KEY ? "request failed" : "SDV_API_AUTH_PROXY_KEY is not set";
+    log(`billing ${kind}: ${reason}`); // no proxy key, or the Data API unreachable
     return Response.json({ success: false, error: "unavailable", message: UNAVAILABLE }, { status: 503 });
   }
   const json = (await res.json().catch(() => null)) as { detail?: unknown } | null;

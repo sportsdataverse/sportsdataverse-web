@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@components/ui/button";
 import { billingBody, billingNext } from "@lib/billing";
@@ -28,29 +28,39 @@ export default function BillingButton({
   className?: string;
   variant?: "default" | "outline";
 }) {
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   // Back from Stripe restores this page from the back-forward cache, still busy
   useEffect(() => {
-    const reset = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    const reset = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        pending.current = false;
+        setBusy(false);
+      }
+    };
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
   }, []);
 
   async function go() {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
     setMessage(null);
     const res = await fetch(tier ? "/api/billing/checkout" : "/api/billing/portal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: billingBody(tier, flow),
+      signal: AbortSignal.timeout(25000),
     }).catch(() => null);
     const next = billingNext(res?.status ?? null, await res?.json().catch(() => null), from);
     if ("go" in next) {
       window.location.assign(next.go); // busy stays on while the browser leaves
       return;
     }
+    pending.current = false;
     setMessage(next.message);
     setBusy(false);
   }
