@@ -4,7 +4,7 @@ import { canRank } from "../statTables.ts";
 import { reportError } from "../workspaceReport.ts";
 import type { Definition } from "./catalog.ts";
 
-export type Plot = { x: string; y: string; label: string; points: { x: number; y: number | null; name: string }[]; connect?: boolean; probability?: boolean };
+export type Plot = { x: string; y: string; label: string; points: { x: number; y: number | null; name: string; event?: string | null }[]; connect?: boolean; probability?: boolean };
 export type Panel = {
   court?: { X: number; Y: number; Attempts: number; Difference: number }[];
   gameRecords?: { id: string; source: string }[];

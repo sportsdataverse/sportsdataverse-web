@@ -8,6 +8,22 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  eras: {
+    lab: true, title: "Era-adjusted statistics",
+    description: "Track one player or team against each season’s league distribution. Include the selected ID among the peers and keep rate units consistent. Supply rule changes by first affected season.",
+    fields: {
+      league: { label: "League", initial: "Bay" },
+      id: { label: "Player or team ID", initial: "Lake" },
+      metric: { label: "Rate", initial: "Points per game" },
+      from: { label: "First season", type: "number", initial: "2022" },
+      to: { label: "Last season", type: "number", initial: "2024" },
+      dataset: { label: "League rates and rule changes (JSON)", type: "textarea", initial: JSON.stringify({
+        rates: ["Lake", "Valley", "Ridge", "Port", "Hill"].flatMap((id, i) =>
+          [2022, 2023, 2024].map((season, j) => ({ id, league: "Bay", season, rate: [15, 18, 19][j] + (i ? [-5, -3, -2][j] + j * i : 0) }))),
+        rules: [{ league: "Bay", season: 2023, change: "Shorter shot clock" }],
+      }, null, 2) },
+    },
+  },
   development: {
     lab: true, title: "Player development curves",
     description: "Compare consecutive basketball seasons by age, year of experience or season. Enter one row per team stint with total points and games. Use null for unknown age or experience. Filters apply to both seasons after combining transfers.",
