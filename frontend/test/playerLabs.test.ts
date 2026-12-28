@@ -105,3 +105,37 @@ test("flat peers, missing IDs and seasons suppress scores while retaining availa
   data.rates.push(data.rates[0]);
   assert.equal((await request("eras", { ...q, dataset: JSON.stringify(data) })).status, 422);
 });
+
+test("Wilson bounds and sample planning respond to confidence and precision", async () => {
+  const [estimate, plan] = await panels("reliability");
+  const r = estimate.rows[0];
+  assert.equal(r.Attempts, 100);
+  assert.equal(r["Rate %"], 50);
+  assert.equal(Number(r["Lower %"]).toFixed(1), "40.4");
+  assert.equal(Number(r["Upper %"]).toFixed(1), "59.6");
+  assert.match(estimate.note!, /independent/);
+  const target = Number(plan.rows[0]["Required attempts"]);
+  assert.equal(plan.rows[0]["Additional attempts"], target - 100);
+  const [wider] = await panels("reliability", { confidence: "99" });
+  assert.ok(Number(wider.rows[0]["Upper %"]) > 59.6);
+  const [, precise] = await panels("reliability", { margin: "2.5" });
+  assert.ok(Number(precise.rows[0]["Required attempts"]) > target);
+  for (const n of [target - 1, target]) {
+    const [interval] = await panels("reliability", { attempts: String(n), successes: String(Math.floor(n / 2)) });
+    const width = Number(interval.rows[0]["Upper %"]) - Number(interval.rows[0]["Lower %"]);
+    assert.equal(width <= 10, n === target);
+  }
+});
+
+test("zero attempts withhold estimates, extreme rates stay bounded and invalid counts fail", async () => {
+  const [none] = await panels("reliability", { attempts: "0", successes: "0" });
+  for (const key of ["Rate %", "Lower %", "Upper %"]) assert.equal(none.rows[0][key], null);
+  assert.equal((await panels("reliability", { successes: "0" }))[0].rows[0]["Lower %"], 0);
+  assert.equal((await panels("reliability", { successes: "100" }))[0].rows[0]["Upper %"], 100);
+  const [rare] = await panels("reliability", { successes: "1", attempts: "999999999" });
+  assert.ok(Number(rare.rows[0]["Lower %"]) > 0);
+  const q = sample("reliability");
+  assert.equal((await request("reliability", { ...q, attempts: "49" })).status, 422);
+  assert.equal((await request("reliability", { ...q, successes: "1.5" })).status, 400);
+  assert.equal((await request("reliability", { ...q, margin: "0" })).status, 400);
+});

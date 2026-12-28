@@ -8,6 +8,17 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  reliability: {
+    lab: true, title: "Statistical reliability calculator",
+    description: "Estimate a binary success rate with a two-sided Wilson interval. Pick a confidence level and target margin to see how many attempts would support that precision.",
+    fields: {
+      outcome: { label: "Binary outcome", options: ["Shot made", "Pass completed", "Game won", "Other success"] },
+      successes: { label: "Successes", type: "number", initial: "50" },
+      attempts: { label: "Attempts", type: "number", initial: "100" },
+      confidence: { label: "Confidence (%)", options: ["95", "90", "99"] },
+      margin: { label: "Target margin (0.1–25 percentage points)", initial: "5" },
+    },
+  },
   eras: {
     lab: true, title: "Era-adjusted statistics",
     description: "Track one player or team against each season’s league distribution. Include the selected ID among the peers and keep rate units consistent. Supply rule changes by first affected season.",

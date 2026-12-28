@@ -5,6 +5,7 @@ import { run, type Report } from "./read.ts";
 import { catalog } from "./catalog.ts";
 import { development } from "./development.ts";
 import { eras } from "./eras.ts";
+import { reliability } from "./reliability.ts";
 import { roles } from "./roles.ts";
 import { games } from "./games.ts";
 import { portal } from "./portal.ts";
@@ -34,7 +35,7 @@ import { factCheck } from "./factCheck.ts";
 
 const reports: Record<string, Report> = { factCheck, meetings, competitive, homeCourt, handover, benchmarks, power, backtest, resume, travel, fantasy, similarGames, possessions, quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
-Object.assign(reports, { eras, development, roles });
+Object.assign(reports, { reliability, eras, development, roles });
 
 export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false, labs = false) {
   const body = await req.json().catch(() => null);
