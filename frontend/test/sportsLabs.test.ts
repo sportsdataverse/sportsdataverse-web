@@ -120,3 +120,21 @@ test("possession chains reconcile rebounds, a three-point play and final scores"
   data.final = false;
   assert.equal((await report("possessions", { dataset: JSON.stringify(data) })).status, 400);
 });
+
+test("game similarity excludes the reference and never ranks by eventual results", async () => {
+  const form = sample("similarGames");
+  const [first] = await results("similarGames", form);
+  const order = (rows: { Game: string }[]) => rows.map(r => r.Game);
+  assert.deepEqual(order(first.rows), ["G3", "G2", "G4"]);
+  assert.equal(first.rows[0].Distance, 0);
+  const games = JSON.parse(form.dataset).reverse();
+  games[0].outcome = "win";
+  games[1].outcome = "loss";
+  form.dataset = JSON.stringify(games);
+  const [reordered] = await results("similarGames", form);
+  assert.deepEqual(order(reordered.rows), order(first.rows));
+  const [marginOnly] = await results("similarGames", { ...form, clockWeight: "0", fieldWeight: "0" });
+  assert.deepEqual(order(marginOnly.rows), ["G2", "G3", "G4"]);
+  games[0].league = "CFB";
+  assert.equal((await report("similarGames", { ...form, dataset: JSON.stringify(games) })).status, 422);
+});
