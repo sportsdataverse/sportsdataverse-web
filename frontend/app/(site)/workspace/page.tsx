@@ -38,6 +38,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
         <Link prefetch={false} href="/workspace/history">Historical reports</Link>
         {["pro","scale","team","commercial"].includes(usage.tier) && <>
+          {process.env.SDV_REVISIONS === "1" && <Link prefetch={false} href="/workspace/revisions">Box score revisions</Link>}
           <Link prefetch={false} href="/workspace/sql">Advanced SQL</Link>
           <Link prefetch={false} href="/workspace/delivery">Delivery preview</Link>
         </>}
