@@ -1,0 +1,102 @@
+# Windows, desktop Excel with Power Query, Node 24, Python 3.10+.
+# pwsh -File scripts/rehearse-excel.ps1 -ScratchRoot C:\path\to\local\scratch
+# Keeps only synthetic artifacts in a new directory. No API key or network call.
+param([Parameter(Mandatory)][string] $ScratchRoot)
+$ErrorActionPreference = 'Stop'
+
+function Write-SampleScores([int] $Count) {
+    # Import the download as a library, never invoke its HTTP entry point.
+    @'
+from pathlib import Path
+from scores import refresh
+import sys
+
+rows = [dict(game_date=f"2025-03-0{i}", away_display_name="New, North",
+             away_score=40+i, home_display_name="Aces", home_score=50+i)
+        for i in range(1, 4)]
+refresh(rows[:int(sys.argv[1])], Path("sdv-scores.csv"))
+'@ | python - $Count
+    if ($LASTEXITCODE) { throw 'Could not replace the sample CSV.' }
+}
+
+$root = (Resolve-Path -LiteralPath $ScratchRoot).ProviderPath
+if ($root -notmatch '^[A-Za-z]:\\' -or $root.Contains('#(')) {
+    throw 'Choose a local scratch directory without Power Query escape sequences.'
+}
+$folder = New-Item -ItemType Directory -Path (Join-Path $root ("scores-" + [guid]::NewGuid().ToString('N')))
+Write-Output "Synthetic workbook and local sources in $folder"
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    @'
+import fs from "node:fs";
+import path from "node:path";
+import {excelSource, excelQuery} from "./lib/clientKit.ts";
+fs.writeFileSync(path.join(process.argv[2], "scores.py"), excelSource);
+fs.writeFileSync(path.join(process.argv[2], "Scores.pq"), excelQuery);
+'@ | node --experimental-strip-types --input-type=module - $folder.FullName
+    if ($LASTEXITCODE) { throw 'Could not generate the toolkit downloads.' }
+} finally {
+    Pop-Location
+}
+
+$app = $null
+$wb = $null
+Push-Location -LiteralPath $folder.FullName
+try {
+    Write-SampleScores 3
+    $csv = Join-Path $folder.FullName 'sdv-scores.csv'
+    $book = Join-Path $folder.FullName 'Scores.xlsx'
+    $app = New-Object -ComObject Excel.Application
+    Write-Output ("Excel {0} build {1}" -f $app.Version, $app.Build)
+    $wb = $app.Workbooks.Add(-4167)
+    $sheet = $wb.Worksheets.Item(1)
+    $sheet.Name = 'Results'
+    $summary = $wb.Worksheets.Add()
+    $summary.Name = 'Summary'
+    $parameter = '"' + $csv + '" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'
+    $null = $wb.Queries.Add('ScoresPath', $parameter)
+    $null = $wb.Queries.Add('Scores', (Get-Content -Raw -LiteralPath 'Scores.pq'))
+    $source = 'OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=Scores;Extended Properties=""'
+    $table = $sheet.ListObjects.Add(0, $source, [Type]::Missing, 1, $sheet.Range('A1'))
+    $table.Name = 'Scores'
+    $query = $table.QueryTable
+    $query.CommandType = 2
+    $query.CommandText = 'SELECT * FROM [Scores]'
+    $query.BackgroundQuery = $false
+    if (!$query.Refresh($false) -or $table.ListRows.Count -ne 3) { throw 'Initial load failed.' }
+    $summary.Range('A1').Formula = '=SUM(Scores[home_score])'
+    $summary.Range('A2').Formula = '=ROWS(Scores[game_date])'
+    $wb.SaveAs($book, 51)
+    $wb.Close($false)
+    $wb = $app.Workbooks.Open($book)
+    $summary = $wb.Worksheets.Item('Summary')
+    foreach ($count in 1, 2) {
+        Write-SampleScores $count
+        $wb.RefreshAll()
+        $app.CalculateUntilAsyncQueriesDone()
+        $app.Calculate()
+        $table = $wb.Worksheets.Item('Results').ListObjects.Item('Scores')
+        $total = $summary.Range('A1').Value2
+        $rows = $summary.Range('A2').Value2
+        if ($table.ListRows.Count -ne $count -or $rows -ne $count -or $total -ne (50*$count + $count*($count+1)/2)) {
+            throw 'The refreshed table or formula results were stale.'
+        }
+        if ($summary.Range('A1').Formula -ne '=SUM(Scores[home_score])' -or
+            $summary.Range('A2').Formula -ne '=ROWS(Scores[game_date])') { throw 'A formula was lost.' }
+        if ($table.ListColumns.Item('away_display_name').DataBodyRange.Cells.Item(1,1).Value2 -ne 'New, North') {
+            throw 'Quoted CSV field was lost.'
+        }
+        Write-Output "Refreshed $rows row(s), total $total, formulas intact."
+    }
+    $wb.Save()
+} finally {
+    try {
+        if ($wb) { $wb.Close($false) }
+    } finally {
+        if ($app) {
+            $app.Quit()
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($app)
+        }
+        Pop-Location
+    }
+}

@@ -62,6 +62,7 @@ test("keys must be non-null and declared, column names are bounded", () => {
 });
 test("Excel reads local CSV and credentials remain in a separate process", () => {
   assert.doesNotMatch(excelQuery, /Bearer|SDV_API_KEY|Web.Contents/);
+  assert.match(excelQuery, /Binary\.Buffer\(File\.Contents\(ScoresPath\)\)/);
   assert.match(excelSource, /os.environ\["SDV_API_KEY"\]/);
   assert.match(excelSource, /HTTPSConnection\("data.sportsdataverse.org"/);
 });
