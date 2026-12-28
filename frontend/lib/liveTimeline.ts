@@ -5,6 +5,7 @@ import { z } from "zod";
 export const resumeId = z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/);
 export const frame = z.object({
   cursor: resumeId,
+  presentationMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   reset: z.boolean().optional(),
   plays: z.array(z.object({
     id: z.string().min(1).max(100),
