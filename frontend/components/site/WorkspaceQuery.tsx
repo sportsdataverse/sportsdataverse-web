@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { EmptyReview } from './SeasonReview';
 import ProjectCheck from "./ProjectCheck";
@@ -13,22 +13,44 @@ import ChartStudio from "./ChartStudio";
 import SquareSeries from "./SquareSeries";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
-import { citedRows, evidenceLimit, evidenceQuery, followUp, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
-import { ask, csv, curl, querySchema, queryString, type Query, type Row } from "@lib/workspaceQuery";
+import { citedRows, evidenceLimit, followUp, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
+import QueryDraft from "./QueryDraft";
+import { isQueryPage, planQuery, recovery } from "@lib/queryPlan";
+import { ask, csv, curl, queryString, type Query, type Row } from "@lib/workspaceQuery";
 
-const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chartStudio, evidence }: { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave?: () => void }) {
+const field = "min-h-11 w-full min-w-0 rounded-md border bg-background px-3 py-2 text-base";
+type Props = { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave?: () => void };
+
+export default function WorkspaceQuery(props: Props) {
+  // The tutorial mounts this form directly, outside the saved-project session boundary.
+  const { status, data } = useSession();
+  if (status === "loading") return <p role="status">Checking your session…</p>;
+  if (status !== "authenticated") return <p role="alert">Sign in again to use the workspace.</p>;
+  return <QueryEditor key={data?.owner} {...props}/>;
+}
+
+function QueryEditor({ initial, onSave = () => {}, bulk, chartStudio, evidence }: Props) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
   const [requested, optIn] = useState(false);
   const [reviewed, review] = useState(false);
   const [blocked, block] = useState(false);
   const optedIn = requested && evidence === "available" && !blocked;
-  const preview = optedIn && reviewed ? evidenceQuery.safeParse(draft) : null;
+  const plan = planQuery(draft, optedIn);
+  const active = useRef<AbortController | null>(null);
+  const [previous, remember] = useState<Query>();
+  const [expired, expire] = useState("");
   const [message, report] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, show] = useState<{query: Query; rows: Row[]; modified: string | null; countCsv: boolean; answer?: string} | null>(null);
-  function patch(change: Partial<Query>) { set({ ...draft, ...change }); }
+  const [result, show] = useState<{query: Query; received: string; rows: Row[]; modified: string | null; countCsv: boolean; answer?: string} | null>(null);
+  function patch(change: Partial<Query>) { set({ ...draft, ...change }); report(""); }
+  function restore(source: "original" | "previous") {
+    set(source === "previous" && previous ? previous : initial);
+    setQuestion("");
+    optIn(false);
+    review(false);
+    report("Manual settings restored. Run the query to fetch new rows.");
+  }
   function propose() {
     if (!optedIn) {
       const suggested = ask(question, draft);
@@ -46,34 +68,56 @@ export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chart
     report("Review the filters and order before approving. Edits update the request below.");
   }
 
-  const { status: login } = useSession();
   const [history, inspect] = useState<Diagnostic[]>([]);
   const inspector = process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1";
+
+  function stop() {
+    active.current?.abort();
+    active.current = null;
+    setBusy(false);
+    report("Stopped waiting. A request already sent may still count toward usage.");
+  }
+
   useEffect(() => {
-    function clear() { inspect([]); }
-    if (login === "unauthenticated") clear();
+    function clear() {
+      if (active.current) stop();
+      inspect([]);
+      remember(undefined);
+      show(null);
+    }
     window.addEventListener("pagehide", clear);
-    return () => window.removeEventListener("pagehide", clear);
-  }, [login]);
+    return () => {
+      active.current?.abort();
+      window.removeEventListener("pagehide", clear);
+    };
+  }, []);
 
   async function run() {
-    if (optedIn && !preview?.success) return;
-    const parsed = querySchema.safeParse(draft);
-    if (!parsed.success) return report("Use 1–250 rows, valid column names and both parts of the filter.");
+    const query = plan.query;
+    if (active.current || !query || (optedIn && !reviewed)) return;
+    const controller = new AbortController();
+    active.current = controller;
     setBusy(true);
+    show(null); // Previous rows and exports cannot be mistaken for this attempt.
     report("");
     try {
       const started = performance.now();
       const response = await fetch("/api/account/workspace", {
         method: "POST", headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify(optedIn
-          ? { action: "evidence", approved: true, query: parsed.data }
-          : { action: "query", ...parsed.data }),
+          ? { action: "evidence", approved: true, query }
+          : { action: "query", ...query }),
       });
-      const data = await response.json();
-      if (inspector && login === "authenticated") {
-        const entry = diagnostic(parsed.data, response, data, performance.now() - started);
-        inspect(previous => response.status === 401 ? [] : [entry,...previous].slice(0,10));
+      const data: unknown = response.ok ? await response.json().catch(() => null) : null;
+      if (controller.signal.aborted) return;
+      if (response.status === 401 || response.status === 403) {
+        inspect([]);
+        remember(undefined);
+        if (response.status === 401) return expire(recovery(response));
+      } else if (inspector) {
+        const entry = diagnostic(query, response, data, performance.now() - started);
+        inspect(previous => [entry,...previous].slice(0,10));
       }
       if (!response.ok) {
         if (optedIn && (response.status === 403 || response.status === 429)) {
@@ -81,17 +125,29 @@ export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chart
           optIn(false);
           review(false);
         }
-        return report(data.message);
+        return report(recovery(response));
       }
-      show({ query: parsed.data, rows: data.data, modified: data.modified,
-        countCsv: data.countCsv === true, answer: data.answer });
+      if (!isQueryPage(data, query.limit, optedIn)) {
+        return report("Could not verify the returned rows. Check usage before trying again.");
+      }
+      remember(query);
+      show({ query, received: new Date().toISOString(), rows: data.data, modified: data.modified,
+        countCsv: data.countCsv, answer: data.answer });
     } catch {
-      report("Could not load rows. Check your connection and try again.");
-    } finally { setBusy(false); }
+      if (!controller.signal.aborted) report("Connection interrupted. Check your connection and usage before retrying.");
+    } finally {
+      // A canceled request can settle after its replacement.
+      if (active.current === controller) {
+        active.current = null;
+        setBusy(false);
+      }
+    }
   }
 
+  if (expired) return <p role="alert">{expired}</p>;
+
   return <div className="space-y-4 border-t pt-5">
-    {inspector && login === "authenticated" && <RequestInspector history={history} />}
+    {inspector && <RequestInspector history={history} />}
     <h3 className="font-semibold">Query {draft.league}.{draft.table}</h3>
     {evidence === "available" && !blocked ?
       <label className="flex items-center gap-2 text-sm">
@@ -109,36 +165,30 @@ export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chart
       {result?.answer && <> Follow up on your last approved query with “What about 2024?”, “where minutes &gt; 500” or “show 3 rows”. A new filter replaces the previous one.</>}
     </p>}
     <div className="flex flex-wrap items-end gap-2">
-      <label className="grid grow gap-1 text-sm">{optedIn ? "Question" : "Ask with a pattern"}
+      <label className="grid min-w-0 grow gap-1 text-sm">{optedIn ? "Question" : "Ask with a pattern"}
         <input className={field} value={question} disabled={busy}
           onChange={e => { setQuestion(e.target.value); review(false); report(""); }}
           placeholder={optedIn ? "What was the highest pts in 2025?" : "Show 25 for 2025 by game_id"} />
       </label>
-      <Button variant="outline" disabled={busy} onClick={propose}>{optedIn ? "Preview filters" : "Fill filters"}</Button>
+      <Button className="min-h-11" variant="outline" disabled={busy} onClick={propose}>{optedIn ? "Preview filters" : "Fill filters"}</Button>
     </div>
-    <div className="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
-      <label>Filter column<input className={field} placeholder="season" value={draft.column} onChange={e => patch({ column: e.target.value })}/></label>
-      <label>Condition<select className={field} value={draft.operator} onChange={e => patch({ operator: e.target.value as Query["operator"] })}>
-        {Object.entries({eq:"Equals",ne:"Excludes",gte:"At least",lte:"At most",gt:"Above",lt:"Below"}).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <label>Value<input className={field} placeholder="2025" value={draft.value} onChange={e => patch({value:e.target.value})}/></label>
-      <label>Order by<input className={field} placeholder="game_id" value={draft.order} onChange={e => patch({order:e.target.value})}/></label>
-      <label>Direction<select className={field} value={draft.descending ? "desc":"asc"} onChange={e => patch({ descending:e.target.value === "desc" })}>
-        <option value="asc">Ascending</option><option value="desc">Descending</option>
-      </select></label>
-      <label>Rows<input type="number" min="1" max={optedIn ? evidenceLimit : 250} className={field} value={draft.limit || ""} onChange={e => patch({limit:Number(e.target.value)})}/></label>
+    <QueryDraft draft={draft} plan={plan} previous={previous} busy={busy} evidence={optedIn}
+      needsPreview={optedIn && !reviewed} patch={patch} restore={restore}/>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button className="min-h-11" disabled={busy || !plan.query || (optedIn && !reviewed)} onClick={run}>
+        {busy ? "Running…" : optedIn ? "Approve and run · 1 call" : "Run query · 1 call"}
+      </Button>
+      {busy && <Button className="min-h-11" variant="outline" onClick={stop}>Stop waiting</Button>}
     </div>
-    {preview && <p className="break-all rounded-md bg-muted p-3 text-sm">
-      {preview.success ? <>Planned request · <code>{queryString(preview.data)}</code></>
-        : "Choose an order column, one complete filter or none, and 1–25 rows. Seasons must be 1850–2100."}
-    </p>}
-    <Button disabled={busy || (optedIn && !preview?.success)} onClick={run}>
-      {busy ? "Running…" : optedIn ? "Approve and run · 1 call" : "Run query · 1 call"}
-    </Button>
-    {!optedIn && <SaveQuery query={draft} onSave={onSave}/>}
-    <p role="status" className="text-sm">{message}</p>
+    {!optedIn && plan.query && <SaveQuery query={plan.query} onSave={onSave}/>}
+    <p role="status" className="text-sm">{busy ? "A request already sent may count even if you stop waiting." : message}</p>
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
+      <p className="text-sm">Received <time dateTime={result.received}>{result.received.slice(0, 19).replace("T", " ")} UTC</time>
+        {result.rows.length === result.query.limit && " · Row limit reached. More rows may match."}</p>
+      {!result.answer && <p className="break-all text-sm">Source · <code>{queryString(result.query)}</code></p>}
+      {plan.request !== queryString(result.query) &&
+        <p className="text-sm font-medium">These results and exports still use the last successful request. Run your edited filters to update them.</p>}
       <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
       <ProjectCheck query={result.query} rows={result.rows}/>
       {result.answer && <div className="space-y-1 rounded-md border p-3 text-sm">
