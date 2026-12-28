@@ -24,6 +24,12 @@ export const archive = z
   .array(
     z.strictObject({
       label: z.string().trim().min(1).max(64),
+      nba: z
+        .strictObject({
+          game: z.string().regex(/^[1-9][0-9]{0,11}$/),
+          player: z.string().regex(/^[1-9][0-9]{0,11}$/),
+        })
+        .optional(),
       versions: z
         .array(revision)
         .min(2)
@@ -46,7 +52,7 @@ export const archive = z
   .max(25);
 
 export function comparisons(raw: unknown, now: number) {
-  return archive.parse(raw).flatMap(({ label, versions }) => {
+  return archive.parse(raw).flatMap(({ label, versions, nba }) => {
     const dates = versions.filter((v) => Date.parse(v.published) <= now);
     // Keep every side of a multi-version comparison within the current grant.
     const permitted = metric.options.filter((k) =>
@@ -73,6 +79,7 @@ export function comparisons(raw: unknown, now: number) {
         label,
         day: after.day,
         source: after.source,
+        nba: after.source === "Approved box score" ? nba : undefined,
         reason: after.reason,
         from: before.version,
         to: after.version,

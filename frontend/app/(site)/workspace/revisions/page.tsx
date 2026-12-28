@@ -5,6 +5,7 @@ import { auth } from "@lib/auth";
 import { evidenceAccess } from "@lib/workspaceEvidence";
 import { comparisons, example } from "@lib/revisionView";
 import PageHeader from "@components/site/PageHeader";
+import CorrectionInbox from "@components/site/CorrectionInbox";
 import ResultTable from "@components/site/ResultTable";
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -45,6 +46,8 @@ export default async function RevisionPage() {
       <Link href="/workspace" className="underline">
         Back to workspace
       </Link>
+      {["scale","team","commercial"].includes(grant.tier) && list.some(v=>v.nba) &&
+        <CorrectionInbox key={owner} changes={list}/>}
       {!list.length && <p>No approved revision pair is available.</p>}
       {list.map((v, i) => (
         <details key={i} open={i === 0} className="rounded-lg border p-4">
