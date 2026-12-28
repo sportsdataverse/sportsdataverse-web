@@ -1,4 +1,5 @@
 "use client";
+import ScheduleLuck from "./ScheduleLuck";
 import { useState } from "react";
 import { league, review, sample, type League } from "@lib/leagueImport";
 import CustomScoring from "./CustomScoring";
@@ -129,6 +130,9 @@ export default function LeagueImport({
             </Button>
             {confirmed && preview.roster.length > 0 && (
               <CustomScoring league={preview} />
+            )}
+            {confirmed && preview.teams.length >= 2 && (
+              <ScheduleLuck league={preview} />
             )}
           </>
         )}
