@@ -118,4 +118,19 @@ export const sportsCatalog = {
       ]),
     },
   },
+  travel: {
+    lab: true, title: "Schedule, travel and rest",
+    description: "Explore a single team’s itinerary. Use UTC timestamps, IANA time zones and latitude/longitude or null. For a postponement, set replacement to the new tip time or leave it null until known. End times refer to actual finishes.",
+    fields: {
+      team: { label: "Team", initial: "Harbor" },
+      dataset: records("Games with opponent strength on a common 0–100 scale (JSON)", [
+        { game: "G1", opponent: "Lake", strength: 68, venue: "Home", zone: "America/New_York", location: [40.75, -73.99],
+          tip: "2025-03-09T00:00:00Z", end: "2025-03-09T02:00:00Z", postponed: false, replacement: null },
+        { game: "G2", opponent: "Bay", strength: 81, venue: "Neutral", zone: "America/New_York", location: [42.37, -71.06],
+          tip: "2025-03-09T23:00:00Z", end: "2025-03-10T01:00:00Z", postponed: false, replacement: null },
+        { game: "G3", opponent: "Hill", strength: null, venue: "Away", zone: "America/Chicago", location: [41.88, -87.67],
+          tip: "2025-03-09T22:00:00Z", end: null, postponed: true, replacement: "2025-03-12T01:00:00Z" },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
