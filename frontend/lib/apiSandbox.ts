@@ -1,5 +1,5 @@
 // No transport or credentials. Fail with fixed messages, never echo an input.
-const version = "mbb-demo-1";
+export const version = "mbb-demo-1";
 const rows = Array.from({ length: 6 }, (_, i) => ({
   game_id: 600 - i,
   season: 2025,
