@@ -72,4 +72,20 @@ export const sportsCatalog = {
       ]),
     },
   },
+  possessions: {
+    lab: true, title: "Possession chains",
+    description: "Reconcile a completed basketball game from the opening team. Each event identifies the acting team. Use two+1 or three+1 for continuation plays. Mark the last free throw as last-ft or miss-last-ft.",
+    fields: {
+      dataset: records("Final game (JSON) · event types include miss, rebound, foul, two, three, turnover, ft, miss-ft and end", {
+        game: "G1", final: true, opening: "Bay", other: "Hill", score: [3, 2],
+        events: [
+          { id: "a", team: "Bay", kind: "miss" }, { id: "b", team: "Bay", kind: "rebound" },
+          { id: "c", team: "Bay", kind: "two+1" }, { id: "d", team: "Hill", kind: "foul" },
+          { id: "e", team: "Bay", kind: "last-ft" }, { id: "f", team: "Hill", kind: "miss" },
+          { id: "g", team: "Bay", kind: "rebound" }, { id: "h", team: "Bay", kind: "turnover" },
+          { id: "i", team: "Hill", kind: "two" },
+        ],
+      }),
+    },
+  },
 } satisfies Record<string, Definition>;
