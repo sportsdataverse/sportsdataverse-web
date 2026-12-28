@@ -1,3 +1,4 @@
+import { quotaHeaders } from "./requestInspector.ts";
 import type { OwnerCall } from "./accountApi.ts";
 import { answer, approvedRequest, evidenceAccess } from "./workspaceEvidence.ts";
 import { leagueNames as leagues, querySchema, queryString } from "./workspaceQuery.ts";
@@ -21,8 +22,8 @@ export function datasetPath(body: Record<string, unknown>): OwnerCall["path"] | 
 }
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
-function problem(message: string, status: number) {
-  return Response.json({ message }, { status, headers: privateHeaders });
+function problem(message: string, status: number, extra = {}) {
+  return Response.json({ message }, { status, headers: {...privateHeaders,...extra} });
 }
 
 export async function workspacePost(req: Request, deps: WorkspaceDeps) {
@@ -57,13 +58,14 @@ export async function workspacePost(req: Request, deps: WorkspaceDeps) {
       if (access !== "available") return problem("Ask with evidence requires an active Developer plan or above.", 403);
     }
     const result = await deps.send({ method: "GET", path, owner });
+    const quota = quotaHeaders(result.headers);
     if (!result.ok) {
       if (evidence && (result.status === 400 || result.status === 422)) {
-        return problem("Check that your order and filter columns are supported by this dataset.", result.status);
+        return problem("Check that your order and filter columns are supported by this dataset.", result.status, quota);
       }
       const detail = (await result.json().catch(() => null))?.detail;
       const fallback = result.status === 400 ? "Check the column names, indexed filters and row limit." : result.status === 429 ? "Your usage limit was reached. Check your account." : "Unable to load this dataset.";
-      return problem(result.status < 500 && typeof detail?.message === "string" ? detail.message : fallback, result.status);
+      return problem(result.status < 500 && typeof detail?.message === "string" ? detail.message : fallback, result.status, quota);
     }
     const payload = await result.json();
     if (request.action === "query") {
@@ -73,7 +75,7 @@ export async function workspacePost(req: Request, deps: WorkspaceDeps) {
       return Response.json({
         data: payload.data, modified: result.headers.get("last-modified"), countCsv: Boolean(deps.track),
         ...(evidence ? { answer: answer(evidence.data.query, payload.data) } : {}),
-      }, { headers: privateHeaders });
+      }, { headers: {...privateHeaders,...quota} });
     }
     if (!Array.isArray(payload?.tables) || !payload.tables.every((t: unknown) => typeof t === "string")) {
       return problem("Dataset list unavailable.", 502);

@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
+import RequestInspector from "./RequestInspector";
+import { diagnostic, type Diagnostic } from "@lib/requestInspector";
 import PrivateJoin from "./PrivateJoin";
 import MetricLab from "./MetricLab";
 import ResultTable from "./ResultTable";
@@ -41,6 +44,16 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
     report("Review the filters and order before approving. Edits update the request below.");
   }
 
+  const { status: login } = useSession();
+  const [history, inspect] = useState<Diagnostic[]>([]);
+  const inspector = process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1";
+  useEffect(() => {
+    function clear() { inspect([]); }
+    if (login === "unauthenticated") clear();
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, [login]);
+
   async function run() {
     if (optedIn && !preview?.success) return;
     const parsed = querySchema.safeParse(draft);
@@ -48,6 +61,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
     setBusy(true);
     report("");
     try {
+      const started = performance.now();
       const response = await fetch("/api/account/workspace", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(optedIn
@@ -55,6 +69,10 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
           : { action: "query", ...parsed.data }),
       });
       const data = await response.json();
+      if (inspector && login === "authenticated") {
+        const entry = diagnostic(parsed.data, response, data, performance.now() - started);
+        inspect(previous => response.status === 401 ? [] : [entry,...previous].slice(0,10));
+      }
       if (!response.ok) {
         if (optedIn && (response.status === 403 || response.status === 429)) {
           block(true);
@@ -71,6 +89,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
   }
 
   return <div className="space-y-4 border-t pt-5">
+    {inspector && login === "authenticated" && <RequestInspector history={history} />}
     <h3 className="font-semibold">Query {draft.league}.{draft.table}</h3>
     {evidence === "available" && !blocked ?
       <label className="flex items-center gap-2 text-sm">
