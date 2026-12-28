@@ -55,7 +55,8 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
       <PlanPreview key={owner} plans={plans} ready={ready} current={usage.tier}/>
       <nav aria-label="Research tools" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-primary underline underline-offset-4">
         {process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && usage.metered === true &&
-          <Link prefetch={false} href="/workspace/studies">Research and game studies</Link>}
+          <><Link prefetch={false} href="/workspace/course">Basketball course pack</Link>
+          <Link prefetch={false} href="/workspace/studies">Research and game studies</Link></>}
         <Link prefetch={false} href="/workspace/history">Historical reports</Link>
         {process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && usage.metered === true && canRank(usage.tier) &&
           <Link prefetch={false} href="/workspace/team-identity">Team identity explorer</Link>}
