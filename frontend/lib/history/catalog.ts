@@ -8,6 +8,24 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  development: {
+    lab: true, title: "Player development curves",
+    description: "Compare consecutive basketball seasons by age, year of experience or season. Enter one row per team stint with total points and games. Use null for unknown age or experience. Filters apply to both seasons after combining transfers.",
+    fields: {
+      competition: { label: "Competition", initial: "Bay" },
+      group: { label: "Group by the later season’s", options: ["Season", "Age", "Experience"] },
+      minGames: { label: "Minimum games", type: "number", initial: "5" },
+      minMinutes: { label: "Minimum minutes", type: "number", initial: "100" },
+      dataset: { label: "Player stints (JSON) · use stable player IDs", type: "textarea", initial: JSON.stringify([
+        { player: "A", team: "Hill", competition: "Bay", season: 2022, age: 19, experience: 1, games: 20, minutes: 480, points: 240 },
+        { player: "A", team: "Hill", competition: "Bay", season: 2023, age: 20, experience: 2, games: 8, minutes: 170, points: 96 },
+        { player: "A", team: "Lake", competition: "Bay", season: 2023, age: 20, experience: 2, games: 12, minutes: 310, points: 204 },
+        { player: "A", team: "Lake", competition: "Bay", season: 2024, age: 21, experience: 3, games: 20, minutes: 550, points: 330 },
+        { player: "B", team: "Hill", competition: "Bay", season: 2023, age: null, experience: 2, games: 18, minutes: 410, points: 180 },
+        { player: "B", team: "Hill", competition: "Bay", season: 2024, age: null, experience: 3, games: 22, minutes: 480, points: 209 },
+      ], null, 2) },
+    },
+  },
   roles: {
     lab: true, title: "Basketball player roles",
     description: "See which players create shots, score or defend in a selected competition. Supply one row per player and season. Use percentages on a 0–100 scale and combined steals and blocks per 36 minutes.",

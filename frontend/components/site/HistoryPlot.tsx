@@ -23,6 +23,12 @@ export default function HistoryPlot({ plot }: { plot: Plot }) {
           <text x={68} y={y(v) + 4} textAnchor="end">{+v.toPrecision(4)}</text>
         </g>)}
       </g>
+      {plot.connect && plot.points.map((p, i) => {
+        const previous = plot.points[i - 1];
+        if (p.y === null || !previous || previous.y === null || p.x !== previous.x + 1) return null;
+        return <line key={i} x1={x(previous.x)} y1={y(previous.y)} x2={x(p.x)} y2={y(p.y)}
+          stroke="var(--chart-1, currentColor)" strokeWidth={2} />;
+      })}
       {plot.points.map((p, i) => p.y === null
         ? <path key={i} d={`M${x(p.x)},32V217`} stroke="currentColor" strokeDasharray="2 4" opacity={0.45}><title>{p.name} · missing</title></path>
         : <path key={i} fill="var(--chart-1, currentColor)" transform={`translate(${x(p.x)},${y(p.y)})`} d={squarePath(xs.length > 100 ? 4 : 9)}>

@@ -47,3 +47,30 @@ test("roles enforce paid access, minutes, indicator bounds and rule precedence",
   assert.equal((await request("roles", { ...q, dataset: JSON.stringify([row, row]) })).status, 422);
   assert.equal((await request("roles", { ...q, dataset: JSON.stringify([{ ...row, threePct: 101 }]) })).status, 400);
 });
+
+test("annual changes combine transfers before filtering and count one matched player season", async () => {
+  const [cohorts, players] = await panels("development", { minGames: "18" });
+  assert.equal(players.rows.length, 5);
+  assert.equal(players.rows[1].PPG, 15);
+  assert.equal(players.rows[1].Change, 3);
+  assert.equal(cohorts.rows[1]["Matched seasons"], 1);
+  assert.equal(cohorts.rows[2]["Matched seasons"], 2);
+  assert.equal(cohorts.plot!.points[2].y, 0.5);
+  const [ages, known] = await panels("development", { group: "Age" });
+  assert.equal(known.rows.length, 3);
+  assert.equal(ages.plot!.points[2].y, 1.5);
+  const [years] = await panels("development", { group: "Experience" });
+  assert.equal(years.plot!.points[2].x, 3);
+});
+
+test("missing seasons break the curve and inconsistent transfers fail", async () => {
+  const q = sample("development");
+  const records = JSON.parse(q.dataset);
+  const [gaps, players] = await panels("development", { dataset: JSON.stringify([records[0], records[3]]) });
+  assert.deepEqual(gaps.plot!.points.map(p => p.y), [null, null, null]);
+  assert.equal(players.rows[1].Change, null);
+  records[2].age++;
+  assert.equal((await request("development", { ...q, dataset: JSON.stringify(records) })).status, 422);
+  const [limited] = await panels("development", { minMinutes: "500" });
+  assert.equal(limited.rows[0]["Matched seasons"], 0);
+});
