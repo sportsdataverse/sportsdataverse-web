@@ -159,12 +159,12 @@ export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chart
         <PrivateJoin key={"private-" + JSON.stringify([result.query, result.rows])} rows={result.rows} />}
       <ChartStudio key={"chart" + JSON.stringify(result.query)} rows={result.rows} query={result.query} paid={chartStudio} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={async () => {
           try { await navigator.clipboard.writeText(curl(result.query)); report("Copied. Set SDV_API_KEY in your shell."); }
           catch { report("Select and copy the example above."); }
         }}>Copy curl</Button>
-        {result.rows.length > 0 && <Button variant="outline" onClick={() => {
+        {result.rows.length > 0 && <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={() => {
           const link = document.createElement("a");
           const exported = result.answer ? citedRows(result.rows) : result.rows;
           link.href = URL.createObjectURL(new Blob([csv(exported)], {type: "text/csv;charset=utf-8"}));
