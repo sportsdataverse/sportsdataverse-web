@@ -4,6 +4,7 @@ import Playoffs from "./Playoffs";
 import { useState } from "react";
 import { league, review, sample, type League } from "@lib/leagueImport";
 import CustomScoring from "./CustomScoring";
+import DraftBoard from "./DraftBoard";
 import ResultTable from "./ResultTable";
 import { Button } from "@components/ui/button";
 
@@ -129,6 +130,7 @@ export default function LeagueImport({
             <Button disabled={!confirmed} onClick={() => access("save")}>
               Save to this workspace
             </Button>
+            {confirmed && <DraftBoard league={preview} scope={scope} />}
             {confirmed && preview.roster.length > 0 && (
               <CustomScoring league={preview} />
             )}
