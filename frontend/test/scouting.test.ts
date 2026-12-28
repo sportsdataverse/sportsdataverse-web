@@ -42,3 +42,27 @@ test("replacement candidates must be available, unique and behind Developer acce
   assert.equal((await request("replacements", {}, "pro", false)).status, 404);
   assert.equal((await request("replacements", { minutes: "0" })).status, 400);
 });
+
+test("compatibility is symmetric and weights joint scoring by possessions", async () => {
+  const pair = await panels("compatibility");
+  assert.deepEqual(await panels("compatibility", { first: "B", second: "A" }), pair);
+  assert.equal(pair[0].rows[0].Compatibility, 38.5);
+  assert.equal(pair[1].rows[0].Possessions, 40);
+  assert.equal(pair[1].rows[0]["Points per 100"], 115);
+  const separate = await panels("compatibility", { second: "C" });
+  assert.equal(separate[1].rows[0].Possessions, 0);
+  assert.equal(separate[1].rows[0]["Points per 100"], null);
+  assert.equal(separate[2].plot?.points.length, 2);
+});
+test("compatibility rejects duplicate stints, impossible profiles and invalid pairs", async () => {
+  const q = JSON.parse(sample("compatibility").dataset);
+  const run = () => request("compatibility", { dataset: JSON.stringify(q) });
+  q.stints.push(q.stints[0]);
+  assert.equal((await run()).status, 422);
+  q.stints.pop();
+  q.profiles[0].rim = 51;
+  assert.equal((await run()).status, 400);
+  assert.equal((await request("compatibility", { first: "B" })).status, 422);
+  assert.equal((await request("compatibility", { second: "Missing" })).status, 422);
+  assert.equal((await request("compatibility", {}, "plus")).status, 403);
+});
