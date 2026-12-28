@@ -39,6 +39,10 @@ export function unlocked(tier: string, level: Level) {
 export type StudyOutput = {
   note: string;
   tables: { title: string; rows: Record<string, unknown>[] }[];
+  maps?: {
+    name: string;
+    cells: { x: number; y: number; count: number; intensity: number }[];
+  }[];
   marks?: { label: string; x: number; y: number; side?: number }[];
   download?: unknown;
 };
