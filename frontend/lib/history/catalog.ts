@@ -8,6 +8,23 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  replacements: {
+    lab: true, developer: true, settings: true, title: "Replacement player finder",
+    description: "Compare basketball candidates over the same minutes. Supply one competition and season, eligibility for each destination and a points-per-minute estimate. Use 0–100 for role percentages.",
+    fields: {
+      team: { label: "Destination team", initial: "Bay" },
+      position: { label: "Required position", initial: "G" },
+      minutes: { label: "Minutes to replace", type: "number", initial: "20" },
+      dataset: { label: "Departing player and candidate pool (JSON)", type: "textarea", initial: JSON.stringify({
+        departing: { id: "A", usage: 22, assists: 26, threes: 40, ppm: 0.5 },
+        candidates: [
+          { id: "B", usage: 21, assists: 27, threes: 42, ppm: 0.4, positions: ["G"], available: true, eligible: true, destinations: ["Bay", "Hill"] },
+          { id: "C", usage: 22, assists: 26, threes: 40, ppm: 0.5, positions: ["G"], available: true, eligible: false, destinations: ["Bay"] },
+          { id: "D", usage: 32, assists: 15, threes: 20, ppm: 0.55, positions: ["G", "F"], available: true, eligible: true, destinations: ["Bay"] },
+        ],
+      }, null, 2) },
+    },
+  },
   reliability: {
     lab: true, title: "Statistical reliability calculator",
     description: "Estimate a binary success rate with a two-sided Wilson interval. Pick a confidence level and target margin to see how many attempts would support that precision.",
