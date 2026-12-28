@@ -16,7 +16,7 @@ import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { loadProfile } from "@lib/accountData";
 import { canChangePlan } from "@lib/billing";
 import { audience, flagOn } from "@lib/flags";
-import { URGENT, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
+import { URGENT, canDesignate, loadAccount, siteManaged, subscriptionLine, type KeyMeta, type Subscription, type Usage } from "@lib/accountKeys";
 import { CHECKOUT_TIERS, fmtCalls, labelList } from "@lib/tiers";
 import { planCatalog } from "@lib/planCatalog";
 
@@ -135,6 +135,7 @@ async function Loaded({
 }) {
   const tier = (await planCatalog()).find(t => t.name === u.tier);
   const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
+  const environments = process.env.SDV_KEY_ENVIRONMENTS === "1" && canDesignate(u, owner);
   const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
   const line = subscriptionLine(subscription, fmtDate);
   return (
@@ -173,10 +174,10 @@ async function Loaded({
         )}
       </section>
 
-      <AccountKeys
+      <AccountKeys key={owner} environments={environments}
         initial={keys
           .filter((k) => !k.disabled)
-          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes) }))}
+          .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes), environment: environments ? k.environment : null }))}
         allowed={u.max_keys ?? tier?.keys ?? 1}
       />
 

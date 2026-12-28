@@ -13,14 +13,22 @@ export const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** sdv-db `SelfMintRequest.note` */
 export const MAX_NOTE = 500;
 
+export const KEY_ENVIRONMENTS = ["development", "testing", "production"] as const;
+export type KeyEnvironment = (typeof KEY_ENVIRONMENTS)[number];
+
+export function canDesignate(usage: { owner?: string; tier?: string } | null, owner: string) {
+  return usage?.owner === owner && ["pro", "scale", "team", "commercial"].includes(usage.tier ?? "");
+}
+
 /** `last_used`: the key's latest counted call (UTC ISO); null when none this deploy has seen. */
-export type KeyMeta = { key_id: string; disabled: boolean; created_at: string; note: string | null; scopes?: string[]; last_used?: string | null };
+export type KeyMeta = { environment?: KeyEnvironment | null; key_id: string; disabled: boolean; created_at: string; note: string | null; scopes?: string[]; last_used?: string | null };
 
 /** What the site may mint, rotate and revoke; a write/admin key is managed by an admin only (sdv-db answers 404). */
 export function siteManaged(scopes: string[] | undefined): boolean {
   return (scopes ?? ["read"]).every((s) => s === "read" || s === "trigger");
 }
 export type Usage = {
+  owner?: string;
   max_keys?: number;
   tier: string;
   metered: boolean;
@@ -135,7 +143,7 @@ export type KeysDeps = {
   /** A 429 to return, or null. */
   limited: (owner: string) => Promise<Response | null>;
   /** never creates an account: issue and revoke need one already */
-  send: (owner: string, method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
+  send: (owner: string, method: "GET" | "POST" | "PATCH", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 };
 
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
