@@ -1,6 +1,7 @@
 "use client";
 import ScheduleLuck from "./ScheduleLuck";
 import Dynasty from "./Dynasty";
+import BestBall from "./BestBall";
 import Waivers from "./Waivers";
 import Trades from "./Trades";
 import Playoffs from "./Playoffs";
@@ -145,7 +146,10 @@ export default function LeagueImport({
               <ScheduleLuck league={preview} />
             )}
             {confirmed && developer && preview.roster.length > 0 && (
-              <Dynasty league={preview} />
+              <>
+                <Dynasty league={preview} />
+                <BestBall league={preview} />
+              </>
             )}
             {confirmed && preview.roster.length > 0 && (
               <Waivers league={preview} />
