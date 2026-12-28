@@ -195,4 +195,26 @@ export const sportsCatalog = {
       ]),
     },
   },
+  benchmarks: {
+    lab: true, settings: true, title: "Player and team benchmarks",
+    description: "Compare one reported metric across a season cohort. Use * for any category. For teams with null age, position and role, use the full age range and * for both position and role. Higher values earn higher percentiles.",
+    fields: {
+      metric: { label: "Metric", initial: "Points per game" },
+      kind: { label: "Group", options: ["Player", "Team"] },
+      season: { label: "Season", initial: "2025", type: "number" },
+      position: { label: "Position", initial: "Guard" },
+      role: { label: "Role", initial: "*" },
+      competition: { label: "Competition", initial: "*" },
+      conference: { label: "Conference", initial: "*" },
+      minAge: { label: "Age from", initial: "0", type: "number" },
+      maxAge: { label: "Age to", initial: "100", type: "number" },
+      minMinutes: { label: "Minimum minutes", initial: "100", type: "number" },
+      dataset: records("One row per entity and season (JSON)", [
+        { id: "A", kind: "Player", season: 2025, age: 21, position: "Guard", role: "Starter", competition: "College", conference: "East", minutes: 650, value: 12 },
+        { id: "B", kind: "Player", season: 2025, age: 22, position: "Guard", role: "Starter", competition: "College", conference: "West", minutes: 610, value: 12 },
+        { id: "C", kind: "Player", season: 2025, age: 20, position: "Guard", role: "Bench", competition: "College", conference: "East", minutes: 125, value: 6 },
+        { id: "D", kind: "Player", season: 2025, age: 20, position: "Center", role: "Bench", competition: "College", conference: "West", minutes: 250, value: 7 },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;

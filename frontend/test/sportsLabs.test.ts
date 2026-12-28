@@ -250,3 +250,24 @@ test("power settings round-trip privately and expose each weighted component", a
   assert.equal(tied.rows[0].Team, "Bay");
   assert.equal(tied.rows[0].Rating, tied.rows[1].Rating);
 });
+
+test("benchmark settings preserve role, competition and age boundaries and tied midranks", async () => {
+  const form = sample("benchmarks");
+  const [guards] = await results("benchmarks", form);
+  assert.match(guards.note, /Small sample/);
+  assert.equal(guards.rows[0].Sample, 3);
+  assert.equal(guards.rows[1].Percentile, 66.667);
+  assert.equal(guards.rows[2].Percentile, guards.rows[1].Percentile);
+  assert.equal(guards.rows[1]["Standard score"], 0.707);
+  const file = settingsFile("benchmarks", catalog.benchmarks, { ...form, role: "Starter", minAge: "21", competition: "College" });
+  const saved = readSettings("benchmarks", catalog.benchmarks, file)!;
+  const [flat] = await results("benchmarks", { ...saved, dataset: form.dataset });
+  assert.equal(flat.rows.length, 2);
+  assert.equal(flat.rows[0].Percentile, null);
+  assert.equal(flat.rows[0]["Standard score"], null);
+  const team = { ...JSON.parse(form.dataset)[0], kind: "Team", position: null, role: null, age: null };
+  const [teams] = await results("benchmarks", { ...form, kind: "Team", position: "*", dataset: JSON.stringify([team]) });
+  assert.equal(teams.rows[0].Sample, 1);
+  const [empty] = await results("benchmarks", { ...form, conference: "North" });
+  assert.equal(empty.rows.length, 0);
+});
