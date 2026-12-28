@@ -279,6 +279,18 @@ export const sportsCatalog = {
         { ...exampleGames[4], revision: 2, available: "2025-02-08", score: [79, 80] }]),
     },
   },
+  mediaGuide: {
+    lab: true, developer: true, title: "Media guide",
+    description: "Compile two checked rosters and season results into an editable guide. Inspect the original records through the dated source index. Only include information cleared for your audience.",
+    fields: {
+      team: { label: "First team", initial: "Bay" }, opponent: { label: "Second team", initial: "Lake" },
+      start: { label: "Season start", type: "date", initial: "2025-01-01" },
+      cutoff: { label: "Through", type: "date", initial: "2025-02-05" },
+      dataset: records("Checked rosters and game archive (JSON)", {games: exampleGames, rosters: ["Bay","Lake"].map((team,i)=>({
+        team, checked:"2025-02-04",source:team+" directory",players:[{id:"P"+(i+1),name:i?"Jamie Finch":"Sam Green",position:"G"}],
+      }))}),
+    },
+  },
   gameNotes: {
     title: "Game notes", lab: true, developer: true,
     description: "Prepare a dated briefing from versioned results. Include an optional model projection for the next meeting. Scores use home then away order.",
