@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { historyPost } from "../lib/history/index.ts";
+import { catalog } from "../lib/history/catalog.ts";
+import type { Panel } from "../lib/history/read.ts";
+
+function sample(name: string) {
+  return Object.fromEntries(Object.entries(catalog[name].fields).map(([k, v]) => [k, v.initial ?? v.options?.[0] ?? ""]));
+}
+function request(name: string, changes: Record<string,string> = {}, tier = "pro", labs = true) {
+  const params = { ...sample(name), ...changes };
+  return historyPost(new Request("https://example.org", { method: "POST", body: JSON.stringify({ name, params }) }),
+    { enabled: true, owner: async () => "gh:7", send: async call => {
+      assert.equal(call.path, "/v1/me/usage");
+      return Response.json({ owner: call.owner, metered: true, tier });
+    } }, false, labs);
+}
+async function panels(name: string, changes: Record<string,string> = {}): Promise<Panel[]> {
+  const res = await request(name, changes);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("cache-control")!, /no-store/);
+  return (await res.json()).panels;
+}
+
+test("the closest ineligible player is excluded before ranking and gaps use equal minutes", async () => {
+  const [p] = await panels("replacements");
+  assert.deepEqual(p.rows.map(r => r.Player), ["B","D"]);
+  assert.equal(p.rows[0].Shortfall, 2);
+  assert.equal(p.rows[0]["Projected points"], 8);
+  assert.equal(p.rows[1]["Point change"], 1);
+  assert.equal((await panels("replacements", { minutes: "30" }))[0].rows[0].Shortfall, 3);
+  assert.deepEqual((await panels("replacements", { team: "Hill", position: "F" }))[0].rows, []);
+  assert.equal((await panels("replacements", { position: "F" }))[0].rows[0].Player, "D");
+});
+test("replacement candidates must be available, unique and behind Developer access", async () => {
+  const pool = JSON.parse(sample("replacements").dataset);
+  pool.candidates[0].available = false;
+  assert.equal((await panels("replacements", { dataset: JSON.stringify(pool) }))[0].rows.length, 1);
+  pool.candidates.push(pool.candidates[0]);
+  assert.equal((await request("replacements", { dataset: JSON.stringify(pool) })).status, 422);
+  assert.equal((await request("replacements", {}, "plus")).status, 403);
+  assert.equal((await request("replacements", {}, "pro", false)).status, 404);
+  assert.equal((await request("replacements", { minutes: "0" })).status, 400);
+});
