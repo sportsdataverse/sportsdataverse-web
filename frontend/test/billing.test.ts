@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { TIERS } from '../lib/tiers.ts';
 import { billingApi, billingBody, billingNext, billingOwner, billingPost, billingReply, canChangePlan, isPlan, isStripeUrl, TERMS_VERSION } from '../lib/billing.ts';
 
 test('billingOwner takes the session owner, else gh:<login>, never anything else', () => {
@@ -108,17 +109,55 @@ test('billingApi names the owner through the proxy key, never a bearer key', asy
   assert.equal(calls.length, 2);
 });
 
-function fakeApi(status: number, body: unknown, headers: Record<string, string> = {}) {
+const rows = Object.values(TIERS).map((t) => ({
+  tier: t.name, label: t.label, quota: t.monthlyCalls, rate_per_min: t.perMinute, max_rows: t.maxRows,
+  max_keys: 1, price_usd_month: t.priceFrom ? null : t.priceUsd, price_from_usd_month: t.priceFrom ? t.priceUsd : null,
+  max_streams: t.live ? 4 : 0, features: ["historical", ...(t.paidTables ? ["game_reports","transfer_portal","player_projections"] : []),
+    ...(t.bulkExport ? ["bulk_export"] : []), ...(t.live ? ["graphql","live","live_feed"] : [])],
+}));
+const scale = { ...rows[3], label: "Scale", tier: "scale", price_usd_month: 30, quota: 300000, max_rows: 15000, rate_per_min: 450, features: [...rows[3].features,"graphql"] };
+
+function fakeApi(status: number, body: unknown, headers: Record<string, string> = {}, plans: unknown = [...rows, scale]) {
   const calls: { url: string; init: RequestInit }[] = [];
   const fetchImpl = (async (url: URL, init: RequestInit) => {
+    if (url.pathname === '/v1/plans') {
+      assert.equal(init.headers, undefined);
+      assert.equal(init.redirect, 'error');
+      assert.equal(init.cache, 'no-store');
+      return Response.json(plans);
+    }
     calls.push({ url: String(url), init });
     return new Response(JSON.stringify(body), { status, headers });
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
 }
 
-const ENV = { SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'https://api.example' };
+const ENV = { SDV_CHECKOUT_ENABLED: '1', SDV_API_AUTH_PROXY_KEY: 'pk', SDV_DATA_API_URL: 'https://api.example' };
 const open = async () => null;
+
+test('closed checkout, a disabled signup or a stale offer cannot reach Stripe. Portal home remains accessible', async () => {
+  const body = { tier: 'pro', terms_version: TERMS_VERSION };
+  const api = fakeApi(200, {url: 'https://billing.stripe.com/p/test'});
+  const deps = { limited: open, fetchImpl: api.fetchImpl, env: ENV };
+  const session = { login: 'octo' };
+  for (const env of [{...ENV, SDV_CHECKOUT_ENABLED: undefined}, {...ENV, SDV_SIGNUP_ENABLED: '0'}]) {
+    assert.equal((await billingPost('checkout', session, body, {...deps, env})).status, 403);
+  }
+  assert.equal((await billingPost('checkout', session, body, {...deps, signupOpen: () => false})).status, 403);
+  const env = {...ENV, VERCEL_ENV: 'preview', SDV_SCALE_TEST: '1'};
+  for (const plans of [null, rows, [...rows, {...scale, price_usd_month: 15}], [...rows, {...scale, features: [...scale.features, 'live']} ]]) {
+    const stale = fakeApi(200, {}, {}, plans);
+    assert.equal((await billingPost('checkout', session, {...body, tier: 'scale'}, {...deps, env, fetchImpl: stale.fetchImpl})).status, 503);
+    assert.equal(stale.calls.length, 0);
+  }
+  for (const target of [undefined, 'https://DATA.sportsdataverse.org.:443/', 'http://api.example', 'https://user@api.example']) {
+    const unsafe = {...deps, env: {...env, SDV_DATA_API_URL: target}, log: () => {}};
+    assert.equal((await billingPost('checkout', session, body, unsafe)).status, 403);
+    assert.equal((await billingPost('portal', session, {}, unsafe)).status, 503);
+  }
+  assert.equal(api.calls.length, 0);
+  assert.equal((await billingPost('portal', session, {}, {...deps, env: {...ENV, SDV_CHECKOUT_ENABLED: '0'}})).status, 200);
+});
 
 test('Scale checkout is restricted to opted-in previews and still requires current terms', async () => {
   const api = fakeApi(200, {url: 'https://checkout.stripe.com/c/test'});

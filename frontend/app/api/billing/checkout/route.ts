@@ -1,3 +1,4 @@
+import { signupEnabled } from "@lib/accountApi";
 import { auth } from "@lib/auth";
 import { billingPost } from "@lib/billing";
 import { LIMITS, rateLimited } from "@lib/routeLimit";
@@ -10,6 +11,7 @@ import { LIMITS, rateLimited } from "@lib/routeLimit";
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   return billingPost("checkout", await auth(), body, {
+    signupOpen: signupEnabled,
     limited: (owner) => rateLimited(`billing:${owner}`, LIMITS.billing),
   });
 }
