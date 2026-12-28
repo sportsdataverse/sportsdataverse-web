@@ -237,4 +237,14 @@ export const sportsCatalog = {
       dataset: contextGames,
     },
   },
+  homeCourt: {
+    lab: true, title: "Home advantage",
+    description: "Compare home and away results for one team in matching opponent, travel and rest bands. Pair games oldest first within each band without reusing a game. Neutral sites stay separate.",
+    fields: {
+      strength: { label: "Strength band width (points)", initial: "10", type: "number" },
+      travel: { label: "Travel band width (km)", initial: "250", type: "number" },
+      rest: { label: "Rest band width (hours)", initial: "24", type: "number" },
+      dataset: contextGames,
+    },
+  },
 } satisfies Record<string, Definition>;
