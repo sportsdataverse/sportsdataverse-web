@@ -14,8 +14,9 @@ import { simulation } from "./simulation.ts";
 import { drives } from "./drives.ts";
 import { tendencies } from "./tendencies.ts";
 import { championship } from "./championship.ts";
+import { quality } from "./quality.ts";
 
-const reports: Record<string, Report> = { championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
+const reports: Record<string, Report> = { quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
 export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false, labs = false) {
   const body = await req.json().catch(() => null);

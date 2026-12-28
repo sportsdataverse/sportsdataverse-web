@@ -1,5 +1,6 @@
 "use client";
 
+import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { useState } from "react";
 import HistoryPlot from "./HistoryPlot";
 import { Button } from "@components/ui/button";
@@ -16,6 +17,21 @@ function Results({ panel }: { panel: Panel }) {
     {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
     {panel.scenario && <a className="text-sm underline" download="conference-scenario.json"
       href={"data:application/json;charset=utf-8," + encodeURIComponent(panel.scenario)}>Save scenario as JSON</a>}
+    {!!panel.court?.length && <figure className="space-y-2">
+      <svg viewBox="-1 -1 96 52" role="img" aria-label="Points per attempt compared with the model by square"
+        className="w-full max-w-3xl rounded-lg border bg-card">
+        <g stroke="currentColor" strokeWidth="0.15" fill="none" opacity="0.55">
+          <path d="M0 0H94V50H0ZM47 0V50M0 17H19V33H0M94 17H75V33H94" />
+          <circle cx="47" cy="25" r="6" /><circle cx="5.25" cy="25" r="0.75" />
+        </g>
+        {panel.court.map(b => <path key={b.X + "-" + b.Y} d={squarePath(1.85)}
+          transform={"translate(" + b.X + " " + b.Y + ")"}
+          fill={b.Difference > 0 ? "#087f8c" : b.Difference < 0 ? "#d75f16" : "#8493a6"}>
+          <title>{b.X}, {b.Y} ft · {b.Attempts} attempts · Difference from expected {b.Difference}</title>
+        </path>)}
+      </svg>
+      <figcaption className="text-sm">Teal above expectation · Orange below · Gray equal. X and Y measure the square center from the top left, in feet.</figcaption>
+    </figure>}
     {panel.plot && <HistoryPlot plot={panel.plot} />}
     {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
     {panel.sequences?.slice(start, start + 25).map(({ label, plays }, i) =>

@@ -91,3 +91,17 @@ test("two tied teams play head to head for the last berth", async () => {
   const [complete] = await results("championship", { dataset: JSON.stringify(config) }, "pro");
   assert.equal(complete.rows[0].Qualified, "Bay, Vale");
 });
+
+test("shot quality uses identical samples and normalizes opposite baskets", async () => {
+  const form = sample("quality");
+  const [totals, court] = await results("quality", form);
+  assert.match(totals.title, /example-v1/);
+  assert.deepEqual(totals.rows[0], { Attempts: 4, Observed: 1.5, Expected: 1.2, Difference: 0.3,
+    Located: 3, Missing: 1, "Coverage %": 75 });
+  assert.equal(court.rows.length, 2);
+  assert.equal(court.court[0].Attempts, 2);
+  assert.equal(court.rows[0].Expected, 1.05);
+  const data = JSON.parse(form.dataset);
+  data[0].probability = 1.1;
+  assert.equal((await report("quality", { ...form, dataset: JSON.stringify(data) })).status, 400);
+});
