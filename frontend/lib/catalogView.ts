@@ -19,6 +19,13 @@ export function catalogSelection({ dataset, season }: Request): Selection | null
 
 export const emptyFilters = { term: "", league: "", season: "", field: "" };
 
+// A deliberate season change supersedes only standalone year tokens in the search.
+export function changeSeason(filters: typeof emptyFilters, year: string, source: "filter" | "panel") {
+  const term = year ? filters.term.replace(/(^|\s)\d{4}(?=\s|$)/g, (_, space) => space + year) : filters.term;
+  const season = source === "panel" && !filters.season ? "" : year;
+  return { ...filters, term, season };
+}
+
 export function catalogView({ term, league, season, field }: typeof emptyFilters, selected: Selection) {
   const tokens = term.toLowerCase().split(/\s+/).filter(Boolean);
   const results = searchCatalog(term, league).filter(d =>

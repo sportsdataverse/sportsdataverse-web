@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { datasets, license } from "../lib/publicData.ts";
-import { catalogSelection, catalogView, emptyFilters, matchingFields, releaseText, rowChange } from "../lib/catalogView.ts";
+import { catalogSelection, catalogView, changeSeason, emptyFilters, matchingFields, releaseText, rowChange } from "../lib/catalogView.ts";
 
 test("every release link reopens its exact public sample, CSV and checksum", () => {
   for (const dataset of datasets) for (const release of dataset.releases) {
@@ -53,6 +53,19 @@ test("combine exact season, exact sample field and league with token search", ()
   assert.equal(browse({ league: "MBB", season: "2026" }).dataset, undefined);
   assert.equal(browse({ term: "2024", season: "2025" }).results.length, 0);
   assert.equal(browse(emptyFilters).results.length, datasets.length);
+});
+
+test("switching releases keeps the exact filter and search year in sync", () => {
+  const filters = { ...emptyFilters, term: "NBA  2025 full_name", season: "2025", field: "full_name" };
+  const next = changeSeason(filters, "2026", "panel");
+  assert.equal(next.term, "NBA  2026 full_name");
+  assert.equal(next.season, "2026");
+  const { dataset, release } = catalogView(next, { slug: "nba-rosters", year: "2026" });
+  assert.equal(dataset?.slug, "nba-rosters");
+  assert.equal(release?.year, 2026);
+  assert.equal(changeSeason(filters, "", "filter").term, filters.term);
+  assert.equal(changeSeason({ ...filters, season: "" }, "2026", "panel").season, "");
+  assert.equal(changeSeason({ ...filters, term: "team2025 2025\t2025" }, "2026", "filter").term, "team2025 2026\t2026");
 });
 
 test("name and definition matches explain the search without treating a year as a field", () => {

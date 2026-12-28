@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@components/ui/button";
-import { catalogView, emptyFilters, fields, matchingFields, seasons, type Selection } from "@lib/catalogView";
+import { catalogView, changeSeason, emptyFilters, fields, matchingFields, seasons, type Selection } from "@lib/catalogView";
 import CatalogRelease from "./CatalogRelease";
 import { control, panel } from "./PublicDataPage";
 
@@ -31,7 +31,7 @@ export default function DatasetCatalog({ initial }: { initial: Selection }) {
   }, [initial.slug, slug, year]);
 
   function filter(patch: Partial<typeof emptyFilters>) {
-    setFilters({ ...filters, ...patch });
+    setFilters(patch.season === undefined ? { ...filters, ...patch } : changeSeason(filters, patch.season, "filter"));
     // Keep the release from a shared link when narrowing the list by field or league.
     if (patch.season !== undefined || patch.term?.split(/\s+/).some(token => /^\d{4}$/.test(token))) {
       select({ slug: selected.slug, year: "" });
@@ -93,7 +93,7 @@ export default function DatasetCatalog({ initial }: { initial: Selection }) {
             <label className="flex items-center gap-3 text-sm">Season
               <select className={input} value={release.year} onChange={e => {
                 select({ slug: dataset.slug, year: e.target.value });
-                if (season) setFilters({ ...filters, season: e.target.value });
+                setFilters(changeSeason(filters, e.target.value, "panel"));
               }}>
                 {dataset.releases.map(r => <option key={r.year}>{r.year}</option>)}
               </select>
