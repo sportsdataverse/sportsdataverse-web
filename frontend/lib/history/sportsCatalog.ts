@@ -1,5 +1,10 @@
 import type { Control, Definition } from "./catalog.ts";
 
+const exampleGames = [
+ ["Bay","Lake",64,60],["Glen","Lake",64,68],["Bay","Glen",75,72],["Lake","Bay",81,67],["Bay","Lake",82,80],
+].map(([home,away,a,b],i)=>({game:"G"+(i+1),source:"Demo box scores",revision:1,status:"Final",home,away,
+ date:"2025-02-0"+(i+1),available:"2025-02-0"+(i+1),score:[a,b]}));
+
 const records = (label: string, value: unknown): Control => ({
   label, type: "textarea", initial: JSON.stringify(value, null, 2),
 });
@@ -261,6 +266,17 @@ export const sportsCatalog = {
         { game: "G1", id: "p3", margin: 11, seconds: 280, winPct: 85, points: 2 },
         { game: "G1", id: "p4", margin: 8, seconds: 45, winPct: null, points: 1 },
       ]),
+    },
+  },
+  gameNotes: {
+    title: "Game notes", lab: true, developer: true,
+    description: "Prepare a dated briefing from versioned results. Include an optional model projection for the next meeting. Scores use home then away order.",
+    fields: {
+      team: { label: "First team", initial: "Bay" },
+      opponent: { label: "Second team", initial: "Lake" },
+      cutoff: { label: "As of", type: "date", initial: "2025-02-05" },
+      dataset: records("Game archive and forecast (JSON)", { games: exampleGames,
+        projection: { team: "Bay", opponent: "Lake", model: "Demo v1", published: "2025-02-05", event: "2025-02-08", winPct: 57 } }),
     },
   },
   meetings: {

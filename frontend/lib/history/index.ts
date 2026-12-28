@@ -30,10 +30,11 @@ import { benchmarks } from "./benchmarks.ts";
 import { handover } from "./handover.ts";
 import { homeCourt } from "./homeCourt.ts";
 import { competitive } from "./competitive.ts";
+import { gameNotes } from "./gameNotes.ts";
 import { meetings } from "./meetings.ts";
 import { factCheck } from "./factCheck.ts";
 
-const reports: Record<string, Report> = { factCheck, meetings, competitive, homeCourt, handover, benchmarks, power, backtest, resume, travel, fantasy, similarGames, possessions, quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
+const reports: Record<string, Report> = { factCheck, gameNotes, meetings, competitive, homeCourt, handover, benchmarks, power, backtest, resume, travel, fantasy, similarGames, possessions, quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
 Object.assign(reports, { reliability, eras, development, roles });
 
