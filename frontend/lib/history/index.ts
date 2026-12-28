@@ -11,12 +11,14 @@ import { skills } from "./skills.ts";
 import { coaches } from "./coaches.ts";
 import { continuity } from "./continuity.ts";
 import { simulation } from "./simulation.ts";
+import { drives } from "./drives.ts";
 
-const reports: Record<string, Report> = { simulation, continuity, coaches, skills, ratings, probability, portal, games };
+const reports: Record<string, Report> = { drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
-export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false) {
+export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false, labs = false) {
   const body = await req.json().catch(() => null);
   if (typeof body?.name !== "string" || !Object.hasOwn(reports, body.name)) return reportError("Unknown report.", 400);
+  if (catalog[body.name].lab && !labs) return reportError("Unknown report.", 404);
   if (body.name === "games" && !reportsApproved) return reportError("NBA.com reports require source clearance.", 403);
   try {
     const panels = await run(reports[body.name], catalog[body.name], body.params, deps);

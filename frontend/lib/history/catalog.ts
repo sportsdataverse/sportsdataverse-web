@@ -1,10 +1,13 @@
+import { sportsCatalog } from "./sportsCatalog.ts";
+
 export type Control = { label: string; initial?: string; options?: string[]; type?: "date" | "number" | "textarea" };
 export type Definition = {
-  title: string; description: string; fields: Record<string, Control>; developer?: boolean; feature?: string;
+  title: string; description: string; fields: Record<string, Control>; lab?: boolean; developer?: boolean; feature?: string;
 };
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
+  ...sportsCatalog,
   simulation: {
     title: "Replay a season", developer: true,
     description: "Run 1,000 paired simulations with dated records you supply. The example is fictional. One division of 4–16 teams advances its top four by wins, then team ID. Change the semifinal seed order or lock an undecided game. No data API reads beyond account verification.",
