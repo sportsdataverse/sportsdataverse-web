@@ -88,4 +88,20 @@ export const sportsCatalog = {
       }),
     },
   },
+  similarGames: {
+    lab: true, title: "Game similarity",
+    description: "Compare regulation football game states using offense-relative margin, game clock and field position. Supply one snapshot per game within a single competition. Lower distances are closer.",
+    fields: {
+      reference: { label: "Reference game", initial: "G1" },
+      marginWeight: { label: "Margin weight (0–100)", initial: "3", type: "number" },
+      clockWeight: { label: "Clock weight (0–100)", initial: "2", type: "number" },
+      fieldWeight: { label: "Field weight (0–100)", initial: "1", type: "number" },
+      dataset: records("Completed games, seconds remaining in regulation and offense outcomes (JSON)", [
+        { game: "G1", league: "NFL", secondsLeft: 220, margin: -7, yardsToGoal: 35, outcome: "loss" },
+        { game: "G2", league: "NFL", secondsLeft: 115, margin: -7, yardsToGoal: 38, outcome: "win" },
+        { game: "G3", league: "NFL", secondsLeft: 220, margin: -7, yardsToGoal: 35, outcome: "win" },
+        { game: "G4", league: "NFL", secondsLeft: 115, margin: -7, yardsToGoal: 38, outcome: "loss" },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
