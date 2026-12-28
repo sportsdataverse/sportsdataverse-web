@@ -66,3 +66,32 @@ test("compatibility rejects duplicate stints, impossible profiles and invalid pa
   assert.equal((await request("compatibility", { second: "Missing" })).status, 422);
   assert.equal((await request("compatibility", {}, "plus")).status, 403);
 });
+
+test("anomalies rank unusual rates, expose filters and use midranks for ties", async () => {
+  const [p] = await panels("anomalies");
+  assert.equal(p.rows[0].ID, "G8");
+  assert.equal(p.rows[0].Flag, "High");
+  assert.match(String(p.rows[0].Cohort), /Points per possession.*Bay.*Position G.*2025-01-01.*2025-01-31.*30 attempts.*8 observations/);
+  assert.equal(p.rows.find(r => r.ID === "G2")!.Percentile, 37.5);
+  assert.equal(p.rows.find(r => r.ID === "G3")!.Percentile, 37.5);
+  assert.equal(p.plot!.points.length, 8);
+  assert.match(p.note!, /1 missing and 1 below/);
+  const source = JSON.parse(sample("anomalies").dataset);
+  assert.deepEqual((await panels("anomalies", { dataset: JSON.stringify(source.reverse()) }))[0], p);
+});
+test("small cohorts suppress observations and low-sample outliers stay out of the distribution", async () => {
+  const filters: Record<string, string>[] = [
+    { floor: "9" }, { minimum: "46" }, { to: "2025-01-16" }, { position: "F" }, { competition: "Hill" },
+  ];
+  for (const filter of filters) {
+    const [p] = await panels("anomalies", filter);
+    assert.equal(p.rows.length, 0);
+    assert.equal(p.plot, undefined);
+  }
+  assert.equal((await request("anomalies", {}, "plus")).status, 403);
+  assert.equal((await request("anomalies", { floor: "1" })).status, 400);
+  const source = JSON.parse(sample("anomalies").dataset);
+  for (const row of source) row.value = 1.1;
+  const [constant] = await panels("anomalies", { dataset: JSON.stringify(source) });
+  assert.ok(constant.rows.every(r => r.Flag === null && r["Standard score"] === null));
+});

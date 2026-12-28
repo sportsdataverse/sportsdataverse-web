@@ -8,6 +8,23 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  anomalies: {
+    lab: true, developer: true, settings: true, title: "Statistical anomaly discovery",
+    description: "Rank unusual performances by distance from the cohort mean. Supply one rate per observation, its number of attempts and a unique ID. Use null for an unknown rate and * for all positions.",
+    fields: {
+      metric: { label: "Rate", initial: "Points per possession" },
+      competition: { label: "Competition", initial: "Bay" },
+      position: { label: "Position", initial: "G" },
+      from: { label: "Start date", type: "date", initial: "2025-01-01" },
+      to: { label: "End date", type: "date", initial: "2025-01-31" },
+      minimum: { label: "Minimum attempts", type: "number", initial: "30" },
+      floor: { label: "Minimum observations (5 or more)", type: "number", initial: "8" },
+      dataset: { label: "Historical observations (JSON)", type: "textarea", initial: JSON.stringify(
+        [1, 1.1, 1.1, 1.2, 1.05, 1.15, 1.25, 2.9, null, 3.5].map((value, i) => ({
+          id: "G" + (i + 1), competition: "Bay", position: "G", date: "2025-01-" + (10 + i), value, attempts: i === 9 ? 8 : 45,
+        })), null, 2) },
+    },
+  },
   compatibility: {
     lab: true, developer: true, settings: true, title: "Teammate compatibility",
     description: "Separate inferred fit from observed scoring. Supply percentages from one basketball season and nonoverlapping five-player offensive stints with unique IDs. Rim and three-point shares use all attempts.",
