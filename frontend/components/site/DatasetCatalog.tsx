@@ -1,44 +1,89 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { archive, license, searchCatalog } from "@lib/publicData";
-import ResultTable from "./ResultTable";
-import { control, panel, textLink } from "./PublicDataPage";
+import { useEffect, useState } from "react";
+import { Button } from "@components/ui/button";
+import { catalogView, emptyFilters, fields, matchingFields, seasons, type Selection } from "@lib/catalogView";
+import CatalogRelease from "./CatalogRelease";
+import { control, panel } from "./PublicDataPage";
 
-export default function DatasetCatalog() {
-  const [term, setTerm] = useState("");
-  const [league, setLeague] = useState("");
-  const [selected, select] = useState("");
-  const [year, setYear] = useState("");
-  const results = searchCatalog(term, league);
-  const dataset = results.find(d => d.slug === selected) ?? results[0];
-  const release = dataset?.releases.find(r => String(r.year) === year)
-    ?? dataset?.releases.find(r => term.includes(String(r.year))) ?? dataset?.releases[0];
+const input = control + " min-h-11 min-w-0";
+const label = "grid min-w-0 gap-1.5 text-sm font-medium";
+
+export default function DatasetCatalog({ initial }: { initial: Selection }) {
+  const [filters, setFilters] = useState(emptyFilters);
+  const [selected, select] = useState(initial);
+  const { term, league, season, field } = filters;
+  const { results, dataset, release } = catalogView(filters, selected);
+
+  // Keep a shared link in sync while browsing without leaking search terms to the URL.
+  const slug = dataset?.slug, year = release?.year;
+  useEffect(() => {
+    if (!initial.slug) return;
+    const url = new URL(window.location.href);
+    if (slug && year) {
+      url.searchParams.set("dataset", slug);
+      url.searchParams.set("season", String(year));
+    } else {
+      url.searchParams.delete("dataset");
+      url.searchParams.delete("season");
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [initial.slug, slug, year]);
+
+  function filter(patch: Partial<typeof emptyFilters>) {
+    setFilters({ ...filters, ...patch });
+    // Keep the release from a shared link when narrowing the list by field or league.
+    if (patch.season !== undefined || patch.term?.split(/\s+/).some(token => /^\d{4}$/.test(token))) {
+      select({ slug: selected.slug, year: "" });
+    }
+  }
+
   return <>
-    <div className="grid gap-3 sm:grid-cols-[1fr_14rem]">
-      <label className="grid gap-1.5 text-sm font-medium">Find a dataset
-        <input type="search" value={term} className={control} placeholder="Try rebounds, full_name or 2025"
-          onChange={e => {setTerm(e.target.value); setYear("");}} />
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label className={label}>Find a dataset
+        <input type="search" value={term} className={input} placeholder="Try rebounds or full_name"
+          onChange={e => filter({ term: e.target.value })} />
       </label>
-      <label className="grid gap-1.5 text-sm font-medium">League
-        <select className={control} value={league} onChange={e => setLeague(e.target.value)}>
+      <label className={label}>League
+        <select className={input} value={league} onChange={e => filter({ league: e.target.value })}>
           <option value="">All leagues</option><option>NBA</option><option value="MBB">Men’s college basketball</option>
+        </select>
+      </label>
+      <label className={label}>Release season
+        <select className={input} value={season} onChange={e => filter({ season: e.target.value })}>
+          <option value="">All seasons</option>
+          {seasons.map(y => <option key={y}>{y}</option>)}
+        </select>
+      </label>
+      <label className={label}>Sample field
+        <select className={input} value={field} onChange={e => filter({ field: e.target.value })}>
+          <option value="">All sample fields</option>
+          {fields.map(f => <option key={f}>{f}</option>)}
         </select>
       </label>
     </div>
     <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <div className="space-y-2">
-        <p className="text-sm text-muted-foreground" role="status">{results.length} matching {results.length === 1 ? "dataset" : "datasets"}</p>
-        {results.map(d => <button key={d.slug} type="button" aria-pressed={d === dataset}
-          className="block w-full rounded-lg border bg-card p-3 text-left hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5"
-          onClick={() => { select(d.slug); setYear(""); }}>
-          <span className="text-xs font-semibold text-primary">{d.league} · Free</span>
-          <strong className="block">{d.title}</strong>
-          <span className="text-sm text-muted-foreground">{d.releases.map(r => r.year).join(" · ")}</span>
-        </button>)}
+      <div className="min-w-0 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <p className="text-sm text-muted-foreground" role="status">{results.length} matching {results.length === 1 ? "dataset" : "datasets"}</p>
+          <Button variant="ghost" className="min-h-11 px-2" onClick={() => {
+            setFilters(emptyFilters);
+            select({ slug: "", year: "" });
+          }}>Clear filters</Button>
+        </div>
+        {results.map(d => {
+          const matches = matchingFields(d, term);
+          return <button key={d.slug} type="button" aria-pressed={d === dataset}
+            className="block w-full cursor-pointer rounded-lg border bg-card p-3 text-left hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5"
+            onClick={() => select({ slug: d.slug, year: d === dataset ? String(year) : "" })}>
+            <span className="text-xs font-semibold text-primary">{d.league} · Free</span>
+            <strong className="block">{d.title}</strong>
+            <span className="text-sm text-muted-foreground">{d.releases.map(r => r.year).join(" · ")}</span>
+            {matches.length > 0 && <span className="block break-words text-sm">Matching fields · {matches.join(", ")}</span>}
+          </button>;
+        })}
       </div>
-      {!dataset ? <p>Try another field or clear the league filter.</p> :
+      {!dataset || !release ? <p>No matching releases. Change a filter or choose Clear filters to start again.</p> :
         <article key={dataset.slug} className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -46,32 +91,15 @@ export default function DatasetCatalog() {
               <p className="text-sm text-muted-foreground">{dataset.grain}</p>
             </div>
             <label className="flex items-center gap-3 text-sm">Season
-              <select className={control} value={release.year} onChange={e => setYear(e.target.value)}>
+              <select className={input} value={release.year} onChange={e => {
+                select({ slug: dataset.slug, year: e.target.value });
+                if (season) setFilters({ ...filters, season: e.target.value });
+              }}>
                 {dataset.releases.map(r => <option key={r.year}>{r.year}</option>)}
               </select>
             </label>
           </div>
-          <p className="break-words text-sm">Key fields · <code>{dataset.keys.join(", ")}</code></p>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">Sample · Free</h3>
-            <a className={textLink} href={release.url}>Download {release.year} CSV</a>
-          </div>
-          <ResultTable key={release.year} rows={release.sample} />
-          <div className="flex flex-wrap gap-4 text-sm">
-            <Link className={textLink} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
-            <Link className={textLink} href={"/data/availability?dataset=" + dataset.slug}>Field coverage by season</Link>
-            <Link className={textLink} href={"/data/quality#" + dataset.slug}>Release quality and corrections</Link>
-          </div>
-          <details className="border-y py-3">
-            <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>
-            <p className="my-3 text-sm">This guide covers the sample columns. The archive file includes additional fields.</p>
-            <ResultTable rows={dataset.definitions} />
-            <Link className={textLink} href="/data/tutorial">Try a historical API query</Link>
-          </details>
-          <p className="text-sm text-muted-foreground">Selected rows from ESPN via{" "}
-            <a className={textLink} href={archive + "/releases/tag/" + dataset.tag}>SportsDataverse</a>
-            {" "}· <a className={textLink} href={license}>CC BY 4.0</a>
-          </p>
+          <CatalogRelease key={release.year} dataset={dataset} release={release} />
         </article>}
     </div>
   </>;
