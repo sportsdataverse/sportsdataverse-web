@@ -4,6 +4,8 @@ import PageHeader from "@components/site/PageHeader";
 import { canRank, parseView, viewPath } from "@lib/statTables";
 import PlayerTable from "@components/site/PlayerTable";
 import Workspace from "@components/site/Workspace";
+import { themeScope } from "@lib/brandAccess";
+import { ThemeScope } from "@components/site/ChartBrandEditor";
 import { evidenceAccess } from "@lib/workspaceEvidence";
 import { ownerApi, signupEnabled } from "@lib/accountApi";
 import { trackActivity } from "@lib/activationServer";
@@ -23,6 +25,8 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
     return <p role="alert" className="mx-auto max-w-3xl px-4 py-16">This workspace is unavailable. <Link className="underline" href="/account">Check your account</Link></p>;
   }
   trackActivity(owner, "visit", usage.tier);
+  const theme = process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1"
+    ? themeScope(owner, usage, process.env.NEXTAUTH_SECRET, process.env.SDV_APPROVED_CHART_BRANDS) : null;
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pb-20">
       <PageHeader title="Data workspace">Browse available datasets and run queries against your monthly allowance.</PageHeader>
@@ -46,7 +50,9 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
       </nav>
-      <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
+      <ThemeScope key={theme?.key} scope={theme}>
+        <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
+      </ThemeScope>
       {canRank(usage.tier) ? <PlayerTable defaultSeason={new Date().getUTCFullYear() - 1} initial={view} key={view ? viewPath(view) : "default"}/> :
         <p id="player-table" className="text-sm">Basketball player stat tables start on Hobby.</p>}
     </div>

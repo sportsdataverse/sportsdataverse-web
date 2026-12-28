@@ -29,14 +29,14 @@ async function readLocal(file: File) {
 }
 
 export default function PrivateJoin({ rows }: { rows: Row[] }) {
-  const version = useRef(0);
+  const version = useRef({ currentRead: 0 });
   const [upload, show] = useState<Row[]>([]);
   const [column, setColumn] = useState("");
   const [foreign, setForeign] = useState("");
   const [alias, setAlias] = useState("");
   const [status, report] = useState("");
   function clear() {
-    version.current++;
+    version.current.currentRead++;
     show([]);
     setColumn("");
     setAlias("");
@@ -44,24 +44,25 @@ export default function PrivateJoin({ rows }: { rows: Row[] }) {
     report("");
   }
   useEffect(() => {
+    const lifetime = version.current;
     window.addEventListener("pagehide", clear);
     return () => {
       window.removeEventListener("pagehide", clear);
-      version.current++;
+      lifetime.currentRead++;
     };
   }, []);
   async function load(file: File) {
     clear();
-    const attempt = version.current;
+    const attempt = version.current.currentRead;
     report("Reading in this browser…");
     try {
       const data = await readLocal(file);
-      if (version.current === attempt) {
+      if (version.current.currentRead === attempt) {
         show(data);
         report("");
       }
     } catch {
-      if (version.current === attempt)
+      if (version.current.currentRead === attempt)
         report(
           "Unable to import. Check the format, field types and size limits.",
         );
