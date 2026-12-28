@@ -105,3 +105,18 @@ test("shot quality uses identical samples and normalizes opposite baskets", asyn
   data[0].probability = 1.1;
   assert.equal((await report("quality", { ...form, dataset: JSON.stringify(data) })).status, 400);
 });
+
+test("possession chains reconcile rebounds, a three-point play and final scores", async () => {
+  const form = sample("possessions");
+  const [timeline] = await results("possessions", form);
+  assert.deepEqual(timeline.rows.map((r: { Offense: string; Points: number }) => [r.Offense, r.Points]),
+    [["Bay", 3], ["Hill", 0], ["Bay", 0], ["Hill", 2]]);
+  assert.match(timeline.sequences[0].plays[1], /b · Bay · Offensive rebound/);
+  assert.match(timeline.sequences[1].plays[1], /g · Bay · Defensive rebound/);
+  assert.equal(timeline.rows[3].Score, "3–2");
+  const data = JSON.parse(form.dataset);
+  data.score[0] = 4;
+  assert.equal((await report("possessions", { dataset: JSON.stringify(data) })).status, 422);
+  data.final = false;
+  assert.equal((await report("possessions", { dataset: JSON.stringify(data) })).status, 400);
+});
