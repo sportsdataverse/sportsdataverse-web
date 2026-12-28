@@ -169,4 +169,30 @@ export const sportsCatalog = {
       ]),
     },
   },
+  power: {
+    lab: true, settings: true, title: "Power rankings",
+    description: "Supply season games from oldest to newest. Use point-scale opponent, preseason, returning production and conference adjustments. Weights are percentages. Home advantage is subtracted at home and added away.",
+    fields: {
+      season: { label: "Season", initial: "2025", type: "number" },
+      offense: { label: "Offense %", initial: "100", type: "number" },
+      defense: { label: "Defense %", initial: "100", type: "number" },
+      schedule: { label: "Schedule %", initial: "50", type: "number" },
+      recency: { label: "Latest half adjustment %", initial: "25", type: "number" },
+      home: { label: "Home advantage (points)", initial: "3", type: "number" },
+      cap: { label: "Margin cap", initial: "24", type: "number" },
+      preseason: { label: "Preseason %", initial: "10", type: "number" },
+      returning: { label: "Returning production %", initial: "10", type: "number" },
+      conference: { label: "Conference strength %", initial: "25", type: "number" },
+      garbage: { label: "Garbage-time points", options: ["Remove", "Keep"] },
+      dataset: records("Season team records (JSON) · include late points for both sides", [
+        { season: 2025, team: "Bay", prior: 1, returning: 0, conference: 2, games: [
+          { id: "g1", scored: 35, allowed: 10, lateFor: 7, lateAgainst: 0, opponentStrength: -3, venue: "Home" },
+          { id: "g2", scored: 21, allowed: 28, lateFor: 0, lateAgainst: 0, opponentStrength: 7, venue: "Away" },
+        ] },
+        { season: 2025, team: "Lake", prior: -2, returning: 3, conference: 0, games: [
+          { id: "g3", scored: 27, allowed: 21, lateFor: 0, lateAgainst: 0, opponentStrength: 4, venue: "Neutral" },
+        ] },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
