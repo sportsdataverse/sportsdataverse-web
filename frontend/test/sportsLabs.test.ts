@@ -158,3 +158,38 @@ test("fantasy presets change the best same-position lineup and preserve zero pro
   assert.equal(detail.rows[2].Points, 0);
   assert.equal(missing.rows[0]["Best available"], 16);
 });
+
+test("travel uses elapsed time across daylight saving and keeps neutral venues", async () => {
+  const form = sample("travel");
+  const [result] = await results("travel", form);
+  const second = result.rows[1];
+  assert.equal(second.Game, "G2");
+  assert.equal(second["Hours between tips"], 23);
+  assert.equal(second["Rest hours"], 21);
+  assert.equal(second["Local tip"], "2025-03-09 19:00");
+  assert.equal(second["Back-to-back"], true);
+  assert.equal(second.Venue, "Neutral");
+  assert.ok(second["Travel km"] > 295 && second["Travel km"] < 320);
+  const data = JSON.parse(form.dataset);
+  data[1].location = null;
+  const [missing] = await results("travel", { ...form, dataset: JSON.stringify(data) });
+  assert.equal(missing.rows[1]["Travel km"], null);
+  assert.equal(missing.rows[2]["Travel km"], null);
+});
+
+test("postponements recalculate both itinerary legs and reject invalid zones", async () => {
+  const form = sample("travel");
+  const data = JSON.parse(form.dataset);
+  data[2].replacement = "2025-03-09T14:00:00Z";
+  const [moved] = await results("travel", { ...form, dataset: JSON.stringify(data) });
+  assert.equal(moved.rows[1].Game, "G3");
+  assert.equal(moved.rows[2]["Hours between tips"], 9);
+  assert.equal(moved.rows[2]["Rest hours"], null);
+  assert.ok(moved.rows[2]["Travel km"] > 1000);
+  data[2].replacement = null;
+  const [pending] = await results("travel", { ...form, dataset: JSON.stringify(data) });
+  assert.equal(pending.rows.length, 2);
+  assert.equal(pending.rows[1]["Rest hours"], 21);
+  data[0].zone = "Missing/Zone";
+  assert.equal((await report("travel", { ...form, dataset: JSON.stringify(data) })).status, 422);
+});
