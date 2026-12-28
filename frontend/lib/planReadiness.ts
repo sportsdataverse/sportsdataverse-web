@@ -9,6 +9,7 @@ export async function planReadiness() {
     workspace: signupEnabled(),
     ...graphFlags(),
     feed: Boolean(configuredFeed()?.leagues.length),
+    schedules: process.env.SDV_REPORTS_ENABLED === "1",
   };
   return { plans, ready };
 }
