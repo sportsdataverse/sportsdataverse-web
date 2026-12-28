@@ -1,3 +1,4 @@
+import ApiSandbox from "@components/site/ApiSandbox";
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import ResultTable from "@components/site/ResultTable";
@@ -19,6 +20,7 @@ export default function TutorialPage() {
         {audience("api_docs").everyone && <> or open the <Link className={textLink} href="/api-docs">API reference</Link></>}.</p>
     </section>
     <section className={panel}>
+      <ApiSandbox />
       <h2 className="text-xl font-bold">2. Request three games</h2>
       <p>Set <code>SDV_API_KEY</code> privately in your terminal environment. Choose one example.
         Run JavaScript in a Node.js module. Keep your key out of browser code and shared notebooks.</p>
