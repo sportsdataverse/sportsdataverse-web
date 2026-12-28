@@ -210,3 +210,24 @@ test("résumé edits update venue group boundaries and records without changing 
   assert.deepEqual(reset.rows[1], { ...original, Record: "Scenario" });
   assert.equal((await report("resume", { ...form, changes: '[{"game":"missing","venue":"Home"}]' }, "pro")).status, 422);
 });
+
+test("holdout backtests retain only as-of estimates and align baseline metrics", async () => {
+  const form = sample("backtest");
+  assert.equal((await report("backtest", form)).status, 403);
+  assert.equal((await report("backtest", { ...form, trained: "2025" }, "pro")).status, 422);
+  const [metrics, bins] = await results("backtest", form, "pro");
+  const [model, baseline] = metrics.rows;
+  assert.equal(model.MAE, 0.3);
+  assert.equal(model.RMSE, 0.316);
+  assert.equal(model.Brier, 0.1);
+  assert.equal(model["Log loss"], 0.367);
+  assert.equal(model["Covered %"], 50);
+  assert.equal(baseline.Brier, 0.25);
+  assert.equal(bins.rows[8]["Observed %"], 100);
+  const [empty] = await results("backtest", { ...form, season: "2026" }, "pro");
+  assert.equal(empty.rows[0].MAE, null);
+  assert.match(empty.note, /No eligible/);
+  const [scores] = await results("backtest", { ...form, target: "Score", opponent: "Bay" }, "pro");
+  assert.equal(scores.rows[0].Sample, 1);
+  assert.equal(scores.rows[0].Brier, null);
+});
