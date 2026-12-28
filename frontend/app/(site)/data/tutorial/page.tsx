@@ -1,3 +1,5 @@
+import FirstProject from "@components/site/FirstProject";
+import { signupEnabled } from "@lib/accountApi";
 import ApiSandbox from "@components/site/ApiSandbox";
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
@@ -7,6 +9,7 @@ import { TIERS, fmtCalls } from "@lib/tiers";
 import { audience } from "@lib/flags";
 import { license } from "@lib/publicData";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "First historical API query" };
 
 export default function TutorialPage() {
@@ -43,5 +46,6 @@ export default function TutorialPage() {
       <p className="text-sm">Sample adapted from <a className={textLink} href={sampleSource}>SportsDataverse’s ESPN schedule</a>
         {" "}· <a className={textLink} href={license}>CC BY 4.0</a></p>
     </section>
+    <div className={panel}><FirstProject enabled={signupEnabled()}/></div>
   </PublicDataPage>;
 }
