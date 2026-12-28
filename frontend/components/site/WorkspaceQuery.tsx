@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import PrivateJoin from "./PrivateJoin";
 import MetricLab from "./MetricLab";
 import ResultTable from "./ResultTable";
 import ChartStudio from "./ChartStudio";
@@ -132,6 +133,8 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
       <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />
       {chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
         <MetricLab key={JSON.stringify([result.query, result.rows])} rows={result.rows} />}
+      {bulk && chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
+        <PrivateJoin key={"private-" + JSON.stringify([result.query, result.rows])} rows={result.rows} />}
       <ChartStudio key={"chart" + JSON.stringify(result.query)} rows={result.rows} query={result.query} paid={chartStudio} />
       <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">{curl(result.query)}</pre>
       <div className="flex gap-2">
