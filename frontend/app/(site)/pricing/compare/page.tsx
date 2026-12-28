@@ -8,9 +8,9 @@ import { signupEnabled } from "@lib/accountApi";
 import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
 import { LIVE_LEAGUES, fmtCalls } from "@lib/tiers";
-import type { DisplayPlan as Tier } from "@lib/planCatalog";
+import { datasets, type DisplayPlan as Tier } from "@lib/planCatalog";
 import { planReadiness } from "@lib/planReadiness";
-import { blocker, type Readiness } from "@lib/planFit";
+import { blocker, services, type Readiness } from "@lib/planFit";
 
 // The `pricing` flag (lib/flags.ts) gates this page: off, it is the site's 404 with no page title.
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,8 +35,13 @@ const rows = (ready: Readiness): { label: string; cell: (t: Tier) => string }[] 
   { label: "Requests a minute", cell: (t) => `${from(t)}${fmtCalls(t.perMinute)}` },
   { label: "Rows a request", cell: (t) => (t.maxRows ? fmtCalls(t.maxRows) : "No plan cap") },
   { label: "API keys", cell: (t) => String(t.keys) },
-  { label: "Game reports and transfer portal", cell: (t) => yes(t.paidTables) },
-  { label: "Player projections", cell: (t) => yes(t.projections) },
+  { label: "Historical REST", cell: (t) => yes(!blocker(t,"history",ready)) },
+  ...datasets.map(dataset => ({
+    label: services[dataset], cell: (t: Tier) => {
+      const reason = blocker(t,dataset,ready);
+      return reason === "Dataset unavailable" ? "Unverified" : yes(!reason);
+    },
+  })),
   { label: "Historical GraphQL", cell: (t) => yes(!blocker(t,'graphql',ready)) },
   { label: "GraphQL subscriptions", cell: (t) => yes(!blocker(t,'subscription',ready)) },
   { label: "Live play-by-play", cell: (t) => yes(!blocker(t,'live',ready)) },
@@ -52,6 +57,11 @@ export default async function ComparePage() {
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Compare plans">Every Data API plan side by side. The packages and open data stay free.</PageHeader>
       <PricingTabs current="/pricing/compare" />
+      <p className="mt-4 text-sm" role="status">
+        {!ready.catalog ? "Showing standard prices and limits. Feature availability could not be verified."
+          : !ready.workspace ? "The workspace is closed. Hosted features are unavailable."
+          : "A verified dataset has at least one readable source. Coverage varies by league and season."}
+      </p>
       <Table className="mt-8">
         <TableCaption className="sr-only">Data API plans compared</TableCaption>
         <TableHeader>
@@ -84,7 +94,8 @@ export default async function ComparePage() {
       </Table>
       <p className="mt-4 text-xs text-muted-foreground">
         Academic costs nothing: sign up with a .edu or .ac.uk email. Enterprise&apos;s calls and requests a minute are a
-        floor; the contract sets them. Live play-by-play leagues: {LIVE_LEAGUES.join(", ")}. Console access depends on an approved feed. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
+        floor set by contract. {tiers.some(t => !blocker(t,"live",ready)) && <>Live snapshots cover {LIVE_LEAGUES.join(", ")}. </>}
+        Console access depends on an approved feed. No plan includes a right to redistribute what the API adds to the open data releases (see the{" "}
         {signupEnabled() ? (
           <Link className="underline" href="/api-terms">
             API terms

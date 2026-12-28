@@ -1,8 +1,11 @@
-import type { DisplayPlan } from "./planCatalog.ts";
+import type { Dataset, DisplayPlan } from "./planCatalog.ts";
 export type Service =
-  "history" | "graphql" | "live" | "feed" | "subscription" | "export";
+  Dataset | "history" | "graphql" | "live" | "feed" | "subscription" | "export";
 export const services: Record<Service, string> = {
   history: "Historical REST",
+  game_reports: "NBA game reports",
+  transfer_portal: "Basketball transfers",
+  player_projections: "Basketball projections",
   graphql: "Historical GraphQL",
   live: "Live snapshots",
   feed: "Live feed console",
@@ -15,6 +18,7 @@ export type Readiness = {
   queries: boolean;
   live: boolean;
   feed: boolean;
+  schedules?: boolean;
 };
 export function eligible(t: DisplayPlan, s: Service) {
   const stream =
@@ -23,6 +27,10 @@ export function eligible(t: DisplayPlan, s: Service) {
   switch (s) {
     case "history":
       return true;
+    case "game_reports":
+    case "player_projections":
+    case "transfer_portal":
+      return t.included.includes(s);
     case "export":
       return (
         t.bulkExport && ["pro", "scale", "team", "commercial"].includes(t.name)
@@ -40,11 +48,69 @@ export function blocker(t: DisplayPlan, s: Service, r: Readiness) {
   if (!r.catalog) return "Plan service unavailable";
   if (!eligible(t, s)) return "Outside plan";
   if (!r.workspace) return "Workspace closed";
+  if (
+    (s === "game_reports" ||
+      s === "transfer_portal" ||
+      s === "player_projections") &&
+    !t.available.includes(s)
+  )
+    return "Dataset unavailable";
   if ((s === "graphql" || s === "subscription") && !r.queries)
     return "Workbench off";
   if (s === "subscription" && !r.live) return "Subscriptions off";
   if (s === "feed" && !r.feed) return "Replay only";
   return null;
+}
+
+export function ownerDataset(
+  plan: DisplayPlan | undefined,
+  dataset: Dataset,
+  ready: Readiness,
+  features: string[],
+) {
+  return Boolean(
+    plan && features.includes(dataset) && !blocker(plan, dataset, ready),
+  );
+}
+
+/** Staff diagnostics describe service holds, not normal differences between tiers. */
+export function serviceHolds(plans: DisplayPlan[], ready: Readiness) {
+  const teams = {
+    "Plan service unavailable": "Data API",
+    "Workspace closed": "Web platform",
+    "Dataset unavailable": "Data engineering",
+    "Workbench off": "Web platform",
+    "Subscriptions off": "GraphQL",
+    "Replay only": "Live data",
+  };
+  return (Object.keys(services) as Service[]).flatMap((service) => {
+    const affected = plans.filter(
+      (plan) => eligible(plan, service) && blocker(plan, service, ready),
+    );
+    if (!affected.length) return [];
+    const reason = blocker(affected[0], service, ready);
+    if (!reason || reason === "Outside plan") return [];
+    return [
+      {
+        service,
+        reason,
+        team: teams[reason],
+        plans: affected.map((plan) => plan.label),
+      },
+    ];
+  });
+}
+
+/** Classify saved reads for a downgrade preview. The API rechecks the exact source on each run. */
+export function queryService(table: string): Service {
+  if (table.startsWith("game_report")) return "game_reports";
+  if (table.startsWith("portal_")) return "transfer_portal";
+  if (
+    table.startsWith("projected_box") ||
+    table.startsWith("preseason_outlook")
+  )
+    return "player_projections";
+  return "history";
 }
 export type Traffic = {
   games: number;

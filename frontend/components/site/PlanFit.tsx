@@ -9,6 +9,7 @@ import {
   constraints,
   services,
   preview,
+  queryService,
   type Readiness,
   type Service,
   type Traffic,
@@ -51,7 +52,16 @@ export default function PlanFit({
             value={service}
             onChange={(e) => choose(e.target.value as Service)}
           >
-            {(["history", "graphql", "live"] as const).map((s) => (
+            {(
+              [
+                "history",
+                "game_reports",
+                "transfer_portal",
+                "player_projections",
+                "graphql",
+                "live",
+              ] as const
+            ).map((s) => (
               <option key={s} value={s}>
                 {services[s]}
               </option>
@@ -81,7 +91,8 @@ export default function PlanFit({
       ) : (
         <>
           <p className="py-4 font-semibold tabular-nums" aria-live="polite">
-            {load.peak.toLocaleString("en-US")} calls per minute ·{" "}
+            {load.peak.toLocaleString("en-US")}{" "}
+            {load.peak === 1 ? "call" : "calls"} per minute ·{" "}
             {load.month.toLocaleString("en-US")} per month
           </p>
           <ul>
@@ -223,17 +234,20 @@ export function PlanPreview({
       {plan &&
         items.map((item) => {
           const job = jobs?.find((j) => j.query_id === item.id);
+          const service = queryService(item.query.table);
+          const result = preview(plan, service, item.query.limit, ready);
           return (
             <p key={item.id} className="break-words py-2">
-              {item.project} / {item.name} ·{" "}
-              {preview(plan, "history", item.query.limit, ready)}
+              {item.project} / {item.name} · {result}
               {job &&
                 " · Schedule (" +
                   job.status +
                   "): " +
-                  (blocker(plan, "export", ready)
+                  (!ready.schedules ||
+                  blocker(plan, "export", ready) ||
+                  blocker(plan, service, ready)
                     ? "check access before resuming"
-                    : "plan supports scheduling")}
+                    : "verify schedule limits before resuming")}
             </p>
           );
         })}

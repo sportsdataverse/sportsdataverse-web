@@ -8,17 +8,17 @@ import BillingButton from "@components/site/BillingButton";
 import PricingTabs from "@components/site/PricingTabs";
 import { Button } from "@components/ui/button";
 import { CONTACT_EMAIL } from "@content/links";
-import { signupEnabled } from "@lib/accountApi";
-import { billingOwner } from "@lib/billing";
+import { billingOwner, checkoutEnabled } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
 import { platformSession } from "@lib/platform/auth";
+import { isStaff } from "@lib/staff";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, TIERS, fmtCalls, labelList } from "@lib/tiers";
-import type { DisplayPlan as Tier } from "@lib/planCatalog";
+import { datasets, type DisplayPlan as Tier } from "@lib/planCatalog";
 import { planReadiness } from "@lib/planReadiness";
 import PlanFit from "@components/site/PlanFit";
-import { blocker, type Readiness } from "@lib/planFit";
+import { blocker, serviceHolds, services, type Readiness } from "@lib/planFit";
 
 /** Everyone once SDV_FLAG_PRICING=on (paid launch); until then org members, as a preview. */
 const canSeePlans = async () => audience("pricing").everyone || (await platformSession())?.isOrgMember === true;
@@ -42,9 +42,8 @@ function features(t: Tier, ready: Readiness): string[] {
     `${from}${fmtCalls(t.monthlyCalls)} calls a month`,
     `${from}${fmtCalls(t.perMinute)} requests a minute`,
     ...(t.maxRows ? [`Up to ${fmtCalls(t.maxRows)} rows a request`] : []),
-    "Historical play-by-play, box scores and models",
-    ...(t.paidTables ? ["NBA game reports and the transfer portal"] : []),
-    ...(t.projections ? ["Player projections and preseason outlooks"] : []),
+    ...(!blocker(t,"history",ready) ? ["Historical play-by-play, box scores and models"] : []),
+    ...datasets.filter(d => !blocker(t,d,ready)).map(d => services[d]),
     ...(!blocker(t,"graphql",ready) ? ["Historical GraphQL queries"] : []),
     ...(!blocker(t,"export",ready) ? ["Whole-season Parquet and CSV export"] : []),
     ...(!blocker(t,"live",ready) ? [`Live snapshots · ${LIVE_LEAGUES.join(", ")}`] : []),
@@ -54,7 +53,7 @@ function features(t: Tier, ready: Readiness): string[] {
   ];
 }
 
-function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: boolean }) {
+function Action({ t, signup, checkout, signedIn }: { t: Tier; signup: boolean; checkout: boolean; signedIn: boolean }) {
   if (t.name === "commercial") {
     return (
       <Button asChild variant="outline" className="w-full">
@@ -68,15 +67,15 @@ function Action({ t, signup, signedIn }: { t: Tier; signup: boolean; signedIn: b
         <Link href="/signup">Create a free account</Link>
       </Button>
     ) : (
-      <Button variant="outline" className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
+      <Button variant="outline" className="w-full" disabled>
         Sign-up opens soon
       </Button>
     );
   }
-  if (!signup) {
+  if (!checkout) {
     return (
-      <Button className="w-full cursor-not-allowed opacity-50" aria-disabled="true">
-        Checkout opens soon
+      <Button className="w-full" disabled>
+        Checkout unavailable
       </Button>
     );
   }
@@ -112,21 +111,37 @@ async function DocsLink() {
 export default async function PricingPage() {
   if (!(await canSeePlans())) notFound();
   const {plans,ready} = await planReadiness();
-  const signup = signupEnabled();
-  const signedIn = signup && billingOwner(await platformSession()) !== null;
+  const signup = ready.workspace;
+  const session = await platformSession();
+  const holds = isStaff(session) ? serviceHolds(plans, ready) : [];
+  const checkout = signup && ready.catalog && checkoutEnabled();
+  const signedIn = checkout && billingOwner(session) !== null;
   // Members can preview plans before comparison and product tabs launch.
   const tabs = await isFlagOn("pricing");
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20">
       <PageHeader title="Pricing">
-        Open releases and packages stay free. Managed season exports start with Developer. These plans are for the hosted Data API.{" "}
-        {labelList(CHECKOUT_TIERS)} are billed monthly{signup ? " through Stripe" : "; checkout opens soon"}. Every plan
-        includes one API key.
+        Open releases and packages stay free. These plans cover the hosted Data API.{" "}
+        {checkout ? `${labelList(CHECKOUT_TIERS)} are billed monthly through Stripe.` : "Paid checkout is closed."}
         <Suspense fallback={null}>
           <DocsLink />
         </Suspense>
       </PageHeader>
       {tabs ? <PricingTabs current="/pricing" /> : null}
+      {!ready.catalog && <p role="status" className="mt-4">Showing standard prices and limits. Feature availability could not be verified.</p>}
+      {holds.length > 0 && (
+        <details className="mt-6 rounded-xl border bg-card px-5">
+          <summary className="cursor-pointer py-3 font-semibold">Staff · Blocked features ({holds.length})</summary>
+          <ul className="divide-y text-sm">
+            {holds.map(({service, reason, team, plans: affected}) => (
+              <li key={service} className="py-3">
+                <strong>{services[service]}</strong> · {reason} · Contact {team}
+                <p className="text-muted-foreground">{affected.join(", ")}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <PlanFit plans={plans} ready={ready}/>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -154,7 +169,7 @@ export default async function PricingPage() {
                 </p>
               ) : null}
               <div className="mt-5">
-                <Action t={t} signup={signup} signedIn={signedIn} />
+                <Action t={t} signup={signup} checkout={checkout} signedIn={signedIn} />
               </div>
             </section>
           );
