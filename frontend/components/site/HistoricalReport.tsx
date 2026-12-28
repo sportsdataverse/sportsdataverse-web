@@ -16,6 +16,13 @@ function Results({ panel }: { panel: Panel }) {
     {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
     {panel.plot && <HistoryPlot plot={panel.plot} />}
     {model ? <DataTable label={panel.title} {...model} /> : <p>No matching records.</p>}
+    {panel.sequences?.slice(start, start + 25).map(({ label, plays }, i) =>
+      <details key={start + i} className="rounded-md border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">{label}</summary>
+        <ol className="ml-6 mt-3 list-decimal space-y-1 break-words">
+          {plays.map((play, n) => <li key={n}>{play}</li>)}
+        </ol>
+      </details>)}
     {panel.rows.length > 25 && <div className="flex items-center gap-3 text-sm">
       <Button variant="outline" disabled={!start} onClick={() => page(start - 25)}>Previous</Button>
       {start + 1}–{Math.min(start + 25, panel.rows.length)} of {panel.rows.length}
@@ -46,12 +53,13 @@ export default function HistoricalReport({ name, definition }: { name: string; d
     finally { wait(false); }
   }
   return <div className="space-y-6">
+    {definition.lab && <p className="text-sm text-muted-foreground">Start with the fictional example or replace it with your own historical records in the same format. Records are sent to SDV for this calculation. Use only data you can share.</p>}
     <form onChange={reset} onSubmit={e => {
       e.preventDefault();
       void load(Object.fromEntries(new FormData(e.currentTarget)));
     }}>
       <fieldset disabled={pending} className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-5">
-        <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · {name === "simulation" ? "Uses supplied records" : "Dataset reads count toward usage"}</legend>
+        <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · {definition.lab || name === "simulation" ? "Uses supplied records" : "Dataset reads count toward usage"}</legend>
         {Object.entries(definition.fields).map(([key, f]) => <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
           {f.label}
           {f.options ? <select className={style} name={key} defaultValue={f.initial}>

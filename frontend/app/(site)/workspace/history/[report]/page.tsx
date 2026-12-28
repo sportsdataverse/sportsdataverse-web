@@ -13,7 +13,8 @@ export default async function HistoryDetail({ params, searchParams }: {
   params: Promise<{ report: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { report } = await params;
-  if (!signupEnabled() || !Object.hasOwn(catalog, report)) notFound();
+  if (!signupEnabled() || !Object.hasOwn(catalog, report) ||
+    (catalog[report].lab && process.env.SDV_SPORTS_LABS !== "1")) notFound();
   if (!(await auth())?.owner) redirect("/signin?callbackUrl=" + encodeURIComponent("/workspace/history/" + report));
   const def = catalog[report];
   const saved = report === "ratings" ? await searchParams : {};
