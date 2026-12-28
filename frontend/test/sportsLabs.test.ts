@@ -47,3 +47,18 @@ test("completed drives use the first ordered snap and preserve period transition
   data.push(data[0]);
   assert.equal((await report("drives", { ...form, dataset: JSON.stringify(data) })).status, 422);
 });
+
+test("tendencies recompute the classified denominator after filters", async () => {
+  const form = sample("tendencies");
+  const [total, by] = await results("tendencies", form);
+  assert.deepEqual(total.rows[0], { Snaps: 12, Classified: 10, Dropbacks: 6, Runs: 4, Unclassified: 2, "Pass %": 60 });
+  assert.equal(by.rows.length, 2);
+  const [filtered] = await results("tendencies", { ...form, personnel: "11" });
+  assert.equal(filtered.rows[0]["Pass %"], 20);
+  assert.equal(filtered.rows[0].Classified, 5);
+  const [empty] = await results("tendencies", { ...form, down: "4" });
+  assert.equal(empty.rows[0]["Pass %"], null);
+  const [unknown] = await results("tendencies", { ...form, dataset: JSON.stringify(JSON.parse(form.dataset).slice(-2)) });
+  assert.equal(unknown.rows[0]["Pass %"], null);
+  assert.equal(unknown.rows[0].Unclassified, 2);
+});

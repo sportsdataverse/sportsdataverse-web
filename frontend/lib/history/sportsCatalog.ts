@@ -28,4 +28,21 @@ export const sportsCatalog = {
       ]),
     },
   },
+  tendencies: {
+    lab: true, title: "Play-calling tendencies",
+    description: "Compare dropbacks to designed runs in matching situations. Use * for all personnel groups or opponents. Unclassified snaps stay outside the pass rate.",
+    fields: {
+      personnel: { label: "Personnel", initial: "*" },
+      opponent: { label: "Opponent", initial: "*" },
+      down: { label: "Down", options: ["*", "1", "2", "3", "4"] },
+      minDistance: { label: "Minimum yards needed", initial: "0", type: "number" },
+      maxDistance: { label: "Maximum yards needed", initial: "100", type: "number" },
+      state: { label: "Score state", options: ["*", "Leading", "Tied", "Trailing"] },
+      dataset: records("Snaps (JSON)", Array.from({ length: 12 }, (_, i) => ({
+        game: "G1", id: "S" + i, opponent: "Valley", down: 2, distance: 6,
+        personnel: i < 5 ? "12" : "11", margin: -7,
+        call: i < 6 ? "dropback" : i < 10 ? "run" : "unknown",
+      }))),
+    },
+  },
 } satisfies Record<string, Definition>;
