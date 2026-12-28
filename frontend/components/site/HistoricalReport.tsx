@@ -1,6 +1,7 @@
 "use client";
 
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
+import { readSettings, settingsFile } from "@lib/history/settings";
 import { useState } from "react";
 import FantasyRoster from "./FantasyRoster";
 import HistoryPlot from "./HistoryPlot";
@@ -54,11 +55,12 @@ function Results({ panel }: { panel: Panel }) {
 const style = "min-w-0 rounded-md border bg-background p-2 text-sm";
 export default function HistoricalReport({ name, definition }: { name: string; definition: Definition }) {
   const [revision, restart] = useState(0);
+  const [settings, remember] = useState("");
   const [permalink, save] = useState("");
   const [pending, wait] = useState(false);
   const [data, set] = useState<Panel[]>([]);
   const [message, report] = useState("");
-  function reset() { set([]); report(""); save(""); }
+  function reset() { remember(""); set([]); report(""); save(""); }
   async function load(params: Record<string, FormDataEntryValue>) {
     reset(); wait(true);
     try {
@@ -68,6 +70,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
       const payload = await response.json();
       if (!response.ok) return report(payload.message || "Report unavailable.");
       if (name === "ratings") save("/workspace/history/ratings?" + new URLSearchParams(params as Record<string, string>));
+      if (definition.settings) remember(settingsFile(name, definition, params));
       set(payload.panels);
     } catch { report("Unable to load this report."); }
     finally { wait(false); }
@@ -80,6 +83,24 @@ export default function HistoricalReport({ name, definition }: { name: string; d
     }}>
       <fieldset disabled={pending} className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-5">
         <legend className="px-2 text-sm">{definition.developer ? "Developer" : "Hobby"} and above · {definition.lab || name === "simulation" ? "Uses supplied records" : "Dataset reads count toward usage"}</legend>
+        {definition.settings && <details className="w-full min-w-0 rounded-md border p-3 text-sm">
+          <summary className="cursor-pointer">Reopen private settings</summary>
+          <p className="mt-2">Paste the downloaded JSON. Records are excluded, so supply the matching dataset before running.</p>
+          <textarea aria-label="Saved settings" maxLength={16000} rows={3} className={style + " my-2 w-full font-mono"} />
+          <Button type="button" variant="outline" onClick={e => {
+            const form = e.currentTarget.form;
+            const source = e.currentTarget.closest("details")?.querySelector("textarea");
+            const values = readSettings(name, definition, source?.value ?? "");
+            if (!form || !values) return report("Use the settings file saved by this tool.");
+            for (const [field, value] of Object.entries(values)) {
+              const control = form.elements.namedItem(field);
+              if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement ||
+                control instanceof HTMLTextAreaElement) control.value = value;
+            }
+            reset();
+            report("Settings restored. Check your records and run the report.");
+          }}>Restore settings</Button>
+        </details>}
         {Object.entries(definition.fields).map(([key, f]) => name === "fantasy" && key === "dataset"
           ? <FantasyRoster key={revision} initial={f.initial!} onEdit={reset} /> : <label className={"grid min-w-0 gap-1 text-sm " + (f.type === "textarea" ? "w-full" : "grow")} key={key}>
           {f.label}
@@ -97,6 +118,8 @@ export default function HistoricalReport({ name, definition }: { name: string; d
         <Button type="submit">{pending ? "Loading…" : "Run report"}</Button>
       </fieldset>
     </form>
+    {settings && <a className="underline" download={name + "-settings.json"}
+      href={"data:application/json;charset=utf-8," + encodeURIComponent(settings)}>Save settings without records</a>}
     {permalink && <a href={permalink} className="underline">Bookmark these comparison settings</a>}
     <p role="status">{message}</p>
     {data.map((panel, index) => <Results key={index} panel={panel} />)}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readSettings, settingsFile } from "../lib/history/settings.ts";
 import { historyPost } from "../lib/history/index.ts";
 import { catalog } from "../lib/history/catalog.ts";
 
@@ -230,4 +231,22 @@ test("holdout backtests retain only as-of estimates and align baseline metrics",
   const [scores] = await results("backtest", { ...form, target: "Score", opponent: "Bay" }, "pro");
   assert.equal(scores.rows[0].Sample, 1);
   assert.equal(scores.rows[0].Brier, null);
+});
+
+test("power settings round-trip privately and expose each weighted component", async () => {
+  const form = sample("power");
+  const saved = settingsFile("power", catalog.power, form);
+  assert.ok(!saved.includes("Bay"));
+  assert.equal(readSettings("other", catalog.power, saved), null);
+  const restored = readSettings("power", catalog.power, saved)!;
+  const [first] = await results("power", form);
+  assert.deepEqual(await results("power", { ...restored, dataset: form.dataset }), [first]);
+  const [modified] = await results("power", { ...form, schedule: "0" });
+  assert.equal(modified.rows[0].Schedule, 0);
+  assert.notEqual(first.rows[0].Change, modified.rows[0].Change);
+  const dataset = JSON.parse(form.dataset);
+  const tie = JSON.stringify([{ ...dataset[0], team: "Z" }, dataset[0]]);
+  const [tied] = await results("power", { ...form, dataset: tie });
+  assert.equal(tied.rows[0].Team, "Bay");
+  assert.equal(tied.rows[0].Rating, tied.rows[1].Rating);
 });

@@ -2,7 +2,7 @@ import { sportsCatalog } from "./sportsCatalog.ts";
 
 export type Control = { label: string; initial?: string; options?: string[]; type?: "date" | "number" | "textarea" };
 export type Definition = {
-  title: string; description: string; fields: Record<string, Control>; lab?: boolean; developer?: boolean; feature?: string;
+  title: string; description: string; fields: Record<string, Control>; lab?: boolean; settings?: boolean; developer?: boolean; feature?: string;
 };
 export const season: Control = { label: "Season", type: "number", initial: String(new Date().getUTCFullYear() - 1) };
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
