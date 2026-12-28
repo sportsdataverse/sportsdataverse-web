@@ -46,7 +46,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
       </nav>
-      <Workspace bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
+      <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
       {canRank(usage.tier) ? <PlayerTable defaultSeason={new Date().getUTCFullYear() - 1} initial={view} key={view ? viewPath(view) : "default"}/> :
         <p id="player-table" className="text-sm">Basketball player stat tables start on Hobby.</p>}
     </div>
