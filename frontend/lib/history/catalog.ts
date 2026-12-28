@@ -8,6 +8,20 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  roles: {
+    lab: true, title: "Basketball player roles",
+    description: "See which players create shots, score or defend in a selected competition. Supply one row per player and season. Use percentages on a 0–100 scale and combined steals and blocks per 36 minutes.",
+    fields: {
+      competition: { label: "Competition", initial: "Bay" },
+      season: { label: "Season", type: "number", initial: "2025" },
+      minimum: { label: "Minimum minutes", type: "number", initial: "300" },
+      dataset: { label: "Player seasons (JSON)", type: "textarea", initial: JSON.stringify([
+        { player: "A", competition: "Bay", season: 2025, minutes: 900, usagePct: 23, assistPct: 31, threePct: 35, stocks36: 1.4 },
+        { player: "B", competition: "Bay", season: 2025, minutes: 700, usagePct: 16, assistPct: 8, threePct: 41, stocks36: 1.2 },
+        { player: "C", competition: "Bay", season: 2025, minutes: 60, usagePct: 29, assistPct: 14, threePct: 31, stocks36: 2.9 },
+      ], null, 2) },
+    },
+  },
   simulation: {
     title: "Replay a season", developer: true,
     description: "Run 1,000 paired simulations with dated records you supply. The example is fictional. One division of 4–16 teams advances its top four by wins, then team ID. Change the semifinal seed order or lock an undecided game. No data API reads beyond account verification.",
