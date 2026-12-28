@@ -13,7 +13,7 @@ export default async function ReportPage() {
   const owner = (await auth())?.owner;
   return <div className="mx-auto max-w-3xl space-y-6 px-4 pb-20">
     <PageHeader title="Private reports">Manage recurring reads and email notifications for your saved queries.</PageHeader>
-    {owner ? <PrivateReports/> : <p><Link href="/signin" target="_blank" rel="noreferrer" className="underline">Sign in</Link> with the email account that requested this report, then refresh this page.</p>}
+    {owner ? <PrivateReports newsletter={process.env.SDV_NEWSLETTER_PREVIEW === "1"}/> : <p><Link href="/signin" target="_blank" rel="noreferrer" className="underline">Sign in</Link> with the email account that requested this report, then refresh this page.</p>}
     <Link href="/workspace" className="block underline">Back to workspace</Link>
   </div>;
 }

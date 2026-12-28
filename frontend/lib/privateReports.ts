@@ -1,8 +1,10 @@
+import { blockRequest, previewBlock } from "./newsletterBlock.ts";
 import { z } from "zod";
 import type { WorkspaceDeps } from "./workspace.ts";
 
 const id = z.string().length(32).regex(/^[a-f0-9]+$/);
 const command = z.discriminatedUnion("action", [
+  blockRequest,
   z.object({ action: z.literal("list") }).strict(),
   z.object({ action: z.literal("enable"), id }).strict(),
   z.object({ action: z.literal("disable"), id }).strict(),
@@ -26,7 +28,7 @@ export function reportLink(hash: string) {
   return !rest.length && hash.startsWith("#") && parsed.success ? parsed.data : null;
 }
 
-export async function privateReportPost(req: Request, deps: WorkspaceDeps) {
+export async function privateReportPost(req: Request, deps: WorkspaceDeps, newsletter = false) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   const fail = (status: number) => Response.json({}, { status, headers });
   if (!deps.enabled) return fail(404);
@@ -36,6 +38,13 @@ export async function privateReportPost(req: Request, deps: WorkspaceDeps) {
   const parsed = command.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(400);
   const body = parsed.data;
+  if (body.action === "previewBlock") {
+    if (!newsletter) return fail(404);
+    try {
+      const current = await previewBlock(owner, body, deps);
+      return current ? Response.json(current, { headers }) : fail(404);
+    } catch { return fail(503); }
+  }
   const run = (path: "/v1/me/reports" | "/v1/me/schedules") =>
     deps.send({ method: "POST", path, owner, body });
   try {
