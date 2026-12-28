@@ -104,4 +104,18 @@ export const sportsCatalog = {
       ]),
     },
   },
+  fantasy: {
+    lab: true, title: "Fantasy football lineups",
+    description: "Choose a scoring preset and compare your starters against the best projected lineup with the same positions. This private preview keeps no saved league. Standard slots only, without flex, kickers or defenses.",
+    fields: {
+      week: { label: "Week", initial: "1", type: "number" },
+      preset: { label: "Points per reception", options: ["Standard", "Half PPR", "PPR"] },
+      passingTD: { label: "Points per passing TD", options: ["4", "6"] },
+      dataset: records("Roster", [
+        { id: 1, name: "Sample QB", position: "QB", starter: true, passing: 250, passTD: 2, interceptions: 1, scrimmage: 0, touchdowns: 0, catches: 0 },
+        { id: 2, name: "Sample WR", position: "WR", starter: true, passing: 0, passTD: 0, interceptions: 0, scrimmage: 75, touchdowns: 0, catches: 6 },
+        { id: 3, name: "Bench WR", position: "WR", starter: false, passing: 0, passTD: 0, interceptions: 0, scrimmage: 45, touchdowns: 1, catches: 2 },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
