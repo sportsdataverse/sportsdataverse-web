@@ -52,3 +52,37 @@ test("stop is available during a scheduler outage and the list drops secrets",as
     call.path==="/v1/me/reports"?Response.json({items:[{...row,secret:token}],available:false}):new Response("",{status:404})});
   assert.deepEqual(await res.json(),{mail:{items:[row],available:false},jobs:null});
 });
+
+
+test("recovery actions come from owner schedules without requiring email", async () => {
+  const job = { query_id:id, status:"weekly_expired", next_at:null, last_at:null, zone:"UTC", hour:8, weekday:0 };
+  const res = await privateReportPost(request({action:"list"}),{ ...deps, send:async call => {
+    if (call.path === "/v1/me/reports") return new Response("",{status:404});
+    const body = call.body as { action: string };
+    return Response.json({items:body.action==="recovery" ? [{query_id:id,next_action:"resume",secret:token}] : [job]});
+  }});
+  assert.deepEqual(await res.json(), { mail:{ items:[], available:false }, jobs:[{...job,next_action:"resume"}] });
+  for (const action of ["resume","retry"]) {
+    const out = await privateReportPost(request({action,id}),{ ...deps,send:async call => {
+      assert.deepEqual(call,{ path:"/v1/me/schedules", method:"POST", owner:"email:me@example.org", body:{action,id} });
+      return new Response("",{status:409});
+    }});
+    assert.equal(out.status,409);
+  }
+});
+
+test("weekly reports require a weekday, reject injected owners and strip private fields", async () => {
+  const body = { action:"weekly", id, hour:9, zone:"UTC", weekday:1 };
+  assert.equal((await privateReportPost(request({...body,weekday:null}),deps)).status,400);
+  assert.equal((await privateReportPost(request({...body,owner:"x"}),deps)).status,400);
+  const out = await privateReportPost(request(body),{...deps,send:async call=>{
+    assert.equal(call.path,"/v1/me/schedules");
+    return Response.json({});
+  }});
+  assert.equal(out.status,200);
+  const report = {source_date:"2026-12-01",points:{A:82,B:80},change:{A:1,B:null}};
+  const comparison = await privateReportPost(request({action:"comparison",id}),{ ...deps,send:async () =>
+    Response.json({query_id:id,stale:true,report:{ ...report,secret:token }})});
+  assert.deepEqual(await comparison.json(),{query_id:id,stale:true,report});
+  assert.equal(comparison.headers.get("cache-control"),"private, no-store");
+});
