@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import ChartBrandEditor from "./ChartBrandEditor";
 import { useState } from "react";
 import { Button } from "@components/ui/button";
 import { axes, chartPoints, chartSchema, chartSvg, repeatedX } from "@lib/chartStudio";
@@ -76,6 +77,7 @@ export default function ChartStudio({ rows, query, paid }: { rows: Row[]; query:
           className="h-auto min-w-[600px] w-full" />
       </div>
       {points.length < rows.length && <p className="text-sm">{rows.length - points.length} rows excluded for missing or invalid coordinates{compare ? " or seasons" : ""}.</p>}
+      {paid && <ChartBrandEditor chart={chart.data} />}
       {paid ? <div className="flex gap-2">
         <Button disabled={pending} variant="outline" onClick={() => download("svg")}>Export SVG</Button>
         <Button disabled={pending} variant="outline" onClick={() => download("png")}>Export PNG</Button>

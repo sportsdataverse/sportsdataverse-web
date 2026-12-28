@@ -1,4 +1,5 @@
-import { squarePath } from "@sportsdataverse/sdvplot/bins";
+import type { Style } from "./brandThemes.ts";
+import { squarePath, squarebin } from "@sportsdataverse/sdvplot/bins";
 import { z } from "zod";
 import { ALL_PAIRS_CAP } from "./platform/chartTokens.ts";
 import { cellNumber } from "./platform/viz/scatterMath.ts";
@@ -67,21 +68,24 @@ function scale(values: number[], start: number, end: number) {
   })) };
 }
 
-export function chartSvg(chart: Chart) {
+export function chartSvg(chart: Chart, style?: Style) {
   const { points, mode } = chart;
   const x = scale(points.map(p => p.x), 122, 854), y = scale(points.map(p => p.y), 398, 104);
   const xLabel = axis(chart.x, chart.xUnit), yLabel = axis(chart.y, chart.yUnit);
   const groups = [...new Set(points.map(p => p.season))].sort();
   const source = chartSource(chart).flatMap(s => s.replace(/\s/g, " ").match(/.{1,90}/gu) ?? []);
+  if (style) source.push(style.theme.attribution + " · " + style.brand.name);
   const height = 490 + source.length * 20;
   function text(s: string, px: number, py: number, anchor = "start", size = 15, width = 834) {
     const fit = s.length * size * 0.65 > width ? ` textLength="${width}" lengthAdjust="spacingAndGlyphs"` : "";
     return `<text x="${px}" y="${py}" text-anchor="${anchor}" font-size="${size}"${fit}>${xml(s)}</text>`;
   }
   const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="${height * 2}" viewBox="0 0 900 ${height}" font-family="sans-serif" fill="#0e1626">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="${height * 2}" viewBox="0 0 900 ${height}" font-family="${style?.theme.font ?? "sans-serif"}" fill="#0e1626">`,
     `<title>${xml(yLabel)} by ${xml(xLabel)}</title><rect width="900" height="${height}" fill="#ffffff"/>`,
-    text(yLabel, 30, 38, "start", 20),
+    text(yLabel, 30, 38, "start", 20, style?.theme.showLogo ? 745 : 834),
+    ...(style?.theme.showLogo && style.brand.logo ?
+      [`<image x="823" y="10" width="40" height="40" href="${style.brand.logo}"/>`] : []),
     text(xLabel, 488, 461, "middle", 16, 790),
     ...source.map((line, i) => text(line, 30, 493 + i * 20, "start", 14)),
   ];
@@ -90,12 +94,20 @@ export function chartSvg(chart: Chart) {
   }
   for (const { at, label } of x.ticks) parts.push(text(label, at, 429, "middle", 14, 88));
   groups.forEach((season, i) => {
-    const color = colors[i];
+    const color = (style?.brand.colors ?? colors)[i];
     const series = points.filter(p => p.season === season).sort((a,b) => a.x - b.x);
     const locations = series.map(p => x.position(p.x) + "," + y.position(p.y));
     const label = (season ?? "All rows") + " · " + series.length + " plotted";
     parts.push(`<path fill="${color}" transform="translate(${36 + i*235},69)" d="${squarePath(12)}"/>`,
       text(label, 50 + i*235, 74));
+    if (style?.shots) {
+      const bins = squarebin(series, {side: 16, x: p => x.position(p.x), y: p => y.position(p.y)});
+      const most = Math.max(1, ...bins.map(bin => bin.length));
+      for (const bin of bins) {
+        parts.push(`<path transform="translate(${bin.x},${bin.y})" fill="${color}" opacity="${0.35 + 0.65*bin.length/most}" d="${squarePath(15)}"><title>${bin.length} attempts</title></path>`);
+      }
+      return;
+    }
     if (mode === "trend" && locations.length > 1) {
       parts.push(`<polyline points="${locations.join(" ")}" stroke="${color}" stroke-width="2" fill="none"/>`);
     }
