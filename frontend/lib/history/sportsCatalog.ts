@@ -278,4 +278,22 @@ export const sportsCatalog = {
       ]),
     },
   },
+  factCheck: {
+    lab: true, settings: true, title: "Statistical fact checker",
+    description: "Check a first-since claim. Use the pattern “Bay first 30+ points since 2022” with a single-word statistic. Review the parsed filters, then select Check claim. The stated season is included.",
+    fields: {
+      claim: { label: "Claim", initial: "Bay first 30+ points since 2022" },
+      game: { label: "Claimed game ID", initial: "G4" },
+      action: { label: "Action", options: ["Preview query", "Check claim"] },
+      dataset: records("One team and statistic (JSON) · list only seasons with complete coverage through the claimed date", {
+        team: "Bay", statistic: "points", complete: [2022, 2023, 2024, 2025],
+        games: [
+          { id: "G1", date: "2022-11-06", season: 2022, value: 30 },
+          { id: "G2", date: "2023-11-04", season: 2023, value: 28 },
+          { id: "G3", date: "2024-11-02", season: 2024, value: 21 },
+          { id: "G4", date: "2025-01-16", season: 2025, value: 32 },
+        ],
+      }),
+    },
+  },
 } satisfies Record<string, Definition>;
