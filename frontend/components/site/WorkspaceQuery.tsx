@@ -13,10 +13,10 @@ import ChartStudio from "./ChartStudio";
 import SquareSeries from "./SquareSeries";
 import { SaveQuery } from "./SavedProjects";
 import { Button } from "@components/ui/button";
-import { citedRows, evidenceLimit, followUp, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
+import { evidenceLimit, followUp, interpret, type EvidenceAccess } from "@lib/workspaceEvidence";
 import QueryDraft from "./QueryDraft";
 import { isQueryPage, planQuery, recovery } from "@lib/queryPlan";
-import { ask, csv, curl, queryString, type Query, type Row } from "@lib/workspaceQuery";
+import { ask, workspaceCsv, curl, queryString, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "min-h-11 w-full min-w-0 rounded-md border bg-background px-3 py-2 text-base";
 type Props = { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave?: () => void };
@@ -202,7 +202,7 @@ function QueryEditor({ initial, onSave = () => {}, bulk, chartStudio, evidence }
           </details>}
         <SaveQuery query={result.query} onSave={onSave} />
       </div>}
-      {chartStudio && !result.rows.length ? <EmptyReview key={JSON.stringify(result.query)} query={result.query}/> : <ResultTable key={JSON.stringify(result.query)} rows={result.rows} cited={Boolean(result.answer)} />}
+      {chartStudio && !result.rows.length ? <EmptyReview key={JSON.stringify(result.query)} query={result.query}/> : <ResultTable key={JSON.stringify(result.query)} rows={result.rows} workspace cited={Boolean(result.answer)} />}
       {chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
         <MetricLab key={JSON.stringify([result.query, result.rows])} rows={result.rows} />}
       {bulk && chartStudio && process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1" && result.rows.length > 0 &&
@@ -214,10 +214,10 @@ function QueryEditor({ initial, onSave = () => {}, bulk, chartStudio, evidence }
           try { await navigator.clipboard.writeText(curl(result.query)); report("Copied. Set SDV_API_KEY in your shell."); }
           catch { report("Select and copy the example above."); }
         }}>Copy curl</Button>
-        {result.rows.length > 0 && <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={() => {
+        {result.rows.some(row => Object.keys(row).length > 0) && <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={() => {
           const link = document.createElement("a");
-          const exported = result.answer ? citedRows(result.rows) : result.rows;
-          link.href = URL.createObjectURL(new Blob([csv(exported)], {type: "text/csv;charset=utf-8"}));
+          const exported = workspaceCsv(result.rows, Boolean(result.answer));
+          link.href = URL.createObjectURL(new Blob([exported], {type: "text/csv;charset=utf-8"}));
           link.download = result.query.table + ".csv"; link.click();
           if (result.countCsv) void fetch("/api/account/workspace", {
             method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
