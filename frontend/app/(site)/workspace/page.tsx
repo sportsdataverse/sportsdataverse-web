@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import { canRank, parseView, viewPath } from "@lib/statTables";
 import PlayerTable from "@components/site/PlayerTable";
+import PublicationExport from "@components/site/PublicationExport";
 import SocialGraphic from "@components/site/SocialGraphic";
 import LeagueImport from "@components/site/LeagueImport";
 import { aliases } from "@lib/leagueImport";
@@ -61,6 +62,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
       </nav>
       {process.env.SDV_PUBLISHING_TOOLS === "1" && canRank(usage.tier) && <SocialGraphic key={owner} />}
+      {process.env.SDV_PUBLISHING_TOOLS === "1" && evidenceAccess(usage, owner) === "available" && <PublicationExport key={owner} />}
       {leagueSecret && <LeagueImport key={owner} scope={leagueKey(leagueSecret, owner)} mapping={mapping} />}
       <ThemeScope key={theme?.key} scope={theme}>
         <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
