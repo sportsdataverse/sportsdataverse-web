@@ -6,6 +6,8 @@ import PageHeader from "@components/site/PageHeader";
 import AccountDataControls from "@components/site/AccountDataControls";
 import { budgetFor } from "@lib/keyBudget";
 import AccountKeys from "@components/site/AccountKeys";
+import UsagePlanner from "@components/site/UsagePlanner";
+import { usageSnapshot } from "@lib/usagePlanner";
 import AccountProfile from "@components/site/AccountProfile";
 import AccountSecurity from "@components/site/AccountSecurity";
 import BillingButton from "@components/site/BillingButton";
@@ -38,7 +40,7 @@ export default async function AccountPage() {
   const who = session.user?.email ?? session.login ?? owner;
   const send = (method: "GET" | "POST", path: `/v1/me/${string}`, body?: unknown) => ownerApi({ method, path, owner, body });
   const email = owner.startsWith("email:") ? owner.slice("email:".length) : null;
-  const [got, profile] = await Promise.all([loadAccount(send), email ? loadProfile(send) : null]);
+  const [got, profile] = await Promise.all([loadAccount(send, owner), email ? loadProfile(send) : null]);
   // sdv-db never saw this email: owner prove its address: a fresh sign-in does (no retry)
   if ("problem" in got && got.problem === "not-proved") redirect("/signin?callbackUrl=%2Faccount&error=not_proved");
   // decided from what is already read (isFlagOn would read the session and the plan again)
@@ -137,7 +139,8 @@ async function Loaded({
   owner: string;
 }) {
   const tier = (await planCatalog()).find(t => t.name === u.tier);
-  const pct = u.quota ? Math.min(100, Math.round((u.used / u.quota) * 100)) : 0;
+  const snapshot = usageSnapshot(u, owner);
+  const pct = snapshot && snapshot.left > 0 ? Math.floor(snapshot.used / snapshot.quota * 100) : 100;
   const environments = process.env.SDV_KEY_ENVIRONMENTS === "1" && canDesignate(u, owner);
   const calls = Object.fromEntries(u.keys.map((k) => [k.key_id, k.calls]));
   const line = subscriptionLine(subscription, fmtDate);
@@ -153,11 +156,11 @@ async function Loaded({
           ) : null}
         </div>
         {line ? <p className={`mt-2 text-sm ${URGENT.has(subscription?.status ?? "") ? "text-destructive" : "text-muted-foreground"}`}>{line}</p> : null}
-        {u.metered && u.quota !== null ? (
+        {snapshot ? (
           <div className="mt-4 space-y-2 text-sm">
             <p>
-              <strong>{fmtCalls(u.used)}</strong> of {fmtCalls(u.quota)} calls this month
-              {u.reset_at ? <>; resets {fmtDate(u.reset_at)}</> : null}.
+              <strong>{fmtCalls(snapshot.used)}</strong> of {fmtCalls(snapshot.quota)} calls this month
+              {snapshot.rate !== null ? ` · Up to ${fmtCalls(snapshot.rate)} requests a minute` : null}.
             </p>
             <div
               role="progressbar"
@@ -165,15 +168,17 @@ async function Loaded({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}
-              aria-valuetext={`${fmtCalls(u.used)} of ${fmtCalls(u.quota)} calls`}
+              aria-valuetext={`${fmtCalls(snapshot.used)} of ${fmtCalls(snapshot.quota)} calls`}
               className="h-2 overflow-hidden rounded-full bg-muted"
             >
               <div className={`h-full ${pct >= 90 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} />
             </div>
-            {u.rate_per_min ? <p className="text-muted-foreground">Up to {fmtCalls(u.rate_per_min)} requests a minute.</p> : null}
+            <UsagePlanner snapshot={snapshot} />
           </div>
-        ) : (
+        ) : u.metered === false && u.quota === null ? (
           <p className="mt-4 text-sm">Unmetered.</p>
+        ) : (
+          <p className="mt-4 text-sm">Current usage could not be verified. Reload before planning a job.</p>
         )}
       </section>
 

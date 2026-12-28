@@ -34,6 +34,7 @@ export type Usage = {
   metered: boolean;
   period: string;
   used: number;
+  remaining?: number | null;
   quota: number | null;
   reset_at: string | null;
   rate_per_min: number | null;
@@ -102,7 +103,8 @@ export async function detailError(res: Response): Promise<unknown> {
 
 /** What `/account` shows: the owner's usage and keys, or why it can't (with the plan's tier, when only the keys read failed). */
 export async function loadAccount(
-  send: OwnerSend
+  send: OwnerSend,
+  expectedOwner?: string,
 ): Promise<{ usage: Usage; keys: KeyMeta[]; budget?: unknown; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable"; tier?: string }> {
   let tier: string | undefined;
   try {
@@ -115,10 +117,12 @@ export async function loadAccount(
       return { problem: error === "no_self_serve_account" ? "no-plan" : "unavailable" };
     }
     const usage = (await u.json()) as Usage;
+    if (expectedOwner !== undefined && usage.owner !== expectedOwner) return { problem: "unavailable" };
     tier = usage.tier;
     const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
     if (!k.ok) return { problem: "unavailable", tier };
     const { keys, budget, owner } = (await k.json()) as { keys: KeyMeta[]; budget?: unknown; owner?: string };
+    if (expectedOwner !== undefined && owner !== expectedOwner) return { problem: "unavailable", tier };
     return { usage, keys, subscription, ...(owner && owner === usage.owner && budget ? { budget } : {}) };
   } catch (e) {
     console.warn(`account load failed: ${(e as Error).message}`);
