@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NewsletterBlock from "./NewsletterBlock";
 import { Button } from "@components/ui/button";
 import { reportLink, type Notices, type Schedule } from "@lib/privateReports";
 import type { Saved } from "@lib/projects";
@@ -22,7 +23,7 @@ const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 const local = (iso: string) => new Date(iso).toLocaleString();
 type Status = { jobs: Schedule[] | null; mail: Notices; saved: Saved[] };
 
-export default function PrivateReports() {
+export default function PrivateReports({ newsletter = false }: { newsletter?: boolean }) {
   const link = useRef<ReturnType<typeof reportLink>>(null);
   const [message, report] = useState("");
   const [busy, wait] = useState(false);
@@ -97,6 +98,8 @@ export default function PrivateReports() {
           <Button disabled={busy}>{job?.next_at ? "Replace schedule" : "Start schedule"}</Button>
           {job?.next_at && <Button type="button" disabled={busy} variant="outline" onClick={() => act({action:"pause",id:q.id})}>Pause</Button>}
         </form>}
+        {newsletter && job && <NewsletterBlock id={q.id} revision={job.status + "/" + job.last_at} disabled={busy}
+          preview={async input => (await call(input)).json()} />}
         {mail && <p>Email · {mail.state} · {mail.attempts} attempts{mail.attempted_at && " · " + local(mail.attempted_at)}</p>}
         {mail ? <Button variant="outline" disabled={busy} onClick={() => act({action:"disable",id:q.id})}>Stop report email</Button> :
           job?.next_at && state.mail.available && <Button variant="outline" disabled={busy} onClick={() => act({action:"enable",id:q.id})}>Email future links to my verified address</Button>}
