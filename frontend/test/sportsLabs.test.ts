@@ -330,3 +330,26 @@ test("dated meetings resolve replacements and reverse margin and rest orientatio
   data[2].fixture = "F1";
   assert.equal((await report("meetings", { ...form, dataset: JSON.stringify(data) })).status, 422);
 });
+
+test("fact checks preview the bounded query and export exactly the evidence on screen", async () => {
+  const form = sample("factCheck");
+  const [preview] = await results("factCheck", form);
+  assert.equal(preview.rows[0].Minimum, 30);
+  assert.equal(preview.csv, undefined);
+  form.action = "Check claim";
+  const file = settingsFile("factCheck", catalog.factCheck, form);
+  const restored = readSettings("factCheck", catalog.factCheck, file)!;
+  const [query, verdict] = await results("factCheck", { ...restored, dataset: form.dataset });
+  assert.deepEqual(query, preview);
+  assert.equal(verdict.title, "Refuted");
+  assert.deepEqual(verdict.csv.split("\r\n").slice(1), verdict.rows.map((r: Record<string, unknown>) => Object.values(r).join(",")));
+  assert.equal(verdict.rows[1].Date, "2022-11-06");
+  const data = JSON.parse(form.dataset);
+  data.games[0].value = 29;
+  const [, supported] = await results("factCheck", { ...form, dataset: JSON.stringify(data) });
+  assert.match(supported.title, /Supported/);
+  data.complete.shift();
+  const [, gap] = await results("factCheck", { ...form, dataset: JSON.stringify(data) });
+  assert.equal(gap.title, "Inconclusive");
+  assert.match(gap.note, /2022/);
+});

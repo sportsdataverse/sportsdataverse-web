@@ -19,6 +19,8 @@ function Results({ panel }: { panel: Panel }) {
   return <section className="min-w-0 space-y-3">
     <h2 className="text-xl font-semibold">{panel.title}</h2>
     {panel.note && <p className="text-sm text-muted-foreground">{panel.note}</p>}
+    {panel.csv && <a className="text-sm underline" download="supporting-evidence.csv"
+      href={"data:text/csv;charset=utf-8," + encodeURIComponent(panel.csv)}>Download all evidence as CSV</a>}
     {panel.scenario && <a className="text-sm underline" download="conference-scenario.json"
       href={"data:application/json;charset=utf-8," + encodeURIComponent(panel.scenario)}>Save scenario as JSON</a>}
     {!!panel.court?.length && <figure className="space-y-2">
