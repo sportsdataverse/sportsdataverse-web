@@ -4,6 +4,7 @@ import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { readSettings, settingsFile } from "@lib/history/settings";
 import { useId, useState } from "react";
 import FantasyRoster from "./FantasyRoster";
+import BroadcastCard from "./BroadcastCard";
 import HistoryPlot from "./HistoryPlot";
 import { Button } from "@components/ui/button";
 import DataTable from "@components/DataTable";
@@ -138,6 +139,7 @@ export default function HistoricalReport({ name, definition }: { name: string; d
       href={"data:application/json;charset=utf-8," + encodeURIComponent(settings)}>Save settings without records</a>}
     {permalink && <a href={permalink} className="underline">Bookmark these comparison settings</a>}
     <p role="status">{message}</p>
+    {name === "gameNotes" && data[0] && <BroadcastCard panel={data[0]} />}
     {data.map((panel, index) => <Results key={index} panel={panel} />)}
   </div>;
 }
