@@ -268,6 +268,17 @@ export const sportsCatalog = {
       ]),
     },
   },
+  storylines: {
+    title: "Weekly storylines", lab: true,
+    description: "Find streak changes, records and scoring highs in a completed seven-day window. Supply earlier games for context. Use a later revision date to pick up corrections.",
+    fields: {
+      followed: { label: "Followed teams, comma separated", initial: "Bay, Lake" },
+      end: { label: "Week ending", type: "date", initial: "2025-02-07" },
+      asOf: { label: "Include revisions through", type: "date", initial: "2025-02-08" },
+      dataset: records("Versioned scores in home, away order (JSON)", [...exampleGames,
+        { ...exampleGames[4], revision: 2, available: "2025-02-08", score: [79, 80] }]),
+    },
+  },
   gameNotes: {
     title: "Game notes", lab: true, developer: true,
     description: "Prepare a dated briefing from versioned results. Include an optional model projection for the next meeting. Scores use home then away order.",

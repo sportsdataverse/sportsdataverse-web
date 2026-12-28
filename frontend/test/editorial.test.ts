@@ -87,3 +87,50 @@ test("game notes suppress future records and forecasts and gate access", async (
     422,
   );
 });
+test("weekly stories combine teams, apply revisions once and ignore unfinished games", async () => {
+  const q = sample("storylines"),
+    games = JSON.parse(q.dataset);
+  const a = await report("storylines", q, "plus");
+  assert.equal(a.rows.length, 5);
+  assert.equal(new Set(a.rows.map((r) => r.Game)).size, 5);
+  const last = a.rows.find((r) => r.Game === "G5")!;
+  assert.match(String(last.Story), /Bay 2–2–0.*Lake 3–1–0/);
+  assert.equal(last.Revision, "Corrected v2");
+  assert.equal(a.rows[0].Game, "G4");
+  assert.equal(a.rows[0]["Rarity %"], 66.667);
+  const original = await report("storylines", { ...q, asOf: q.end });
+  assert.match(
+    String(original.rows.find((r) => r.Game === "G5")!.Story),
+    /Bay 3–1–0/,
+  );
+  const pending = { ...games[0], game: "Extra", status: "Scheduled" };
+  delete pending.score;
+  assert.deepEqual(
+    await report("storylines", {
+      ...q,
+      dataset: JSON.stringify([...games.reverse(), pending]),
+    }),
+    a,
+  );
+  assert.ok(
+    a.gameRecords!.every(
+      (r, i) => r.id === a.rows[i].Game && JSON.parse(r.source).game.source,
+    ),
+  );
+});
+test("a cancelled result withdraws its storyline, incomplete weeks are rejected", async () => {
+  const q = sample("storylines"),
+    games = JSON.parse(q.dataset);
+  const cancelled = { ...games[0], status: "Cancelled", revision: 2 };
+  delete cancelled.score;
+  const a = await report("storylines", {
+    ...q,
+    dataset: JSON.stringify([...games, cancelled]),
+  });
+  assert.ok(a.rows.every((r) => r.Game !== "G1"));
+  assert.equal(
+    (await run("storylines", { ...q, end: "2099-01-01" })).status,
+    422,
+  );
+  assert.equal((await run("storylines", q, "free")).status, 403);
+});
