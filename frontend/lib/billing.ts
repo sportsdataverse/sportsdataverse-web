@@ -30,7 +30,7 @@ import { CHECKOUT_TIERS, type TierName } from "./tiers.ts";
  * The box (BillingButton.tsx) only links the three. How disputes are settled is said in the terms alone (owner, 2026-12-26),
  * where it has to stand out: Section 14 opens with a notice.
  */
-export const TERMS_VERSION = "draft-2026-12-26";
+export const TERMS_VERSION = "draft-2026-12-28";
 
 export function isPlan(value: unknown): value is TierName {
   return typeof value === "string" && (CHECKOUT_TIERS as readonly string[]).includes(value);

@@ -82,8 +82,8 @@ export const labelList = (names: TierName[]) => {
  * Data /pricing names as unsold: the API answers 403 for these on every tier,
  * Free through Enterprise (sdv-db `DENIED_SCHEMAS` / `DENIED_TABLE_PREFIXES`).
  * A subset of that deny list: PFF and KenPom stay denied but go unnamed (owner,
- * 2026-12-05). Say "tables" until sdv-db also denies the odds columns inside
- * other tables (pbp spreads, schedule lines).
+ * 2026-12-05). Say "tables": the line columns inside other tables (pbp spreads,
+ * schedule lines) are served on every plan (owner, 2026-12-28).
  */
 export const NOT_SOLD = [
   "Sportsbook odds tables: game lines, player props, and prediction-market prices",

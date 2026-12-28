@@ -210,7 +210,7 @@ test('a terms version names one text, in a form sdv-db accepts', () => {
     .map((f) => readFileSync(new URL(`../static_pages/${f}.mdx`, import.meta.url), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\s+/g, ' '))
     .join('\n');
   assert.match(TERMS_VERSION, /^(draft-)?\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-26', '52f8f9ad830f9d4b']);
+  assert.deepEqual([TERMS_VERSION, createHash('sha256').update(text).digest('hex').slice(0, 16)], ['draft-2026-12-28', '419124d064f74f86']);
 });
 
 test('the checkout button is a form whose terms box is required and links the terms', () => {
