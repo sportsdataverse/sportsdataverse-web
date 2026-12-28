@@ -103,7 +103,7 @@ export async function detailError(res: Response): Promise<unknown> {
 /** What `/account` shows: the owner's usage and keys, or why it can't (with the plan's tier, when only the keys read failed). */
 export async function loadAccount(
   send: OwnerSend
-): Promise<{ usage: Usage; keys: KeyMeta[]; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable"; tier?: string }> {
+): Promise<{ usage: Usage; keys: KeyMeta[]; budget?: unknown; subscription: Subscription | null } | { problem: "no-plan" | "not-proved" | "suspended" | "unavailable"; tier?: string }> {
   let tier: string | undefined;
   try {
     const u = await send("GET", "/v1/me/usage");
@@ -118,8 +118,8 @@ export async function loadAccount(
     tier = usage.tier;
     const [k, subscription] = await Promise.all([send("GET", "/v1/me/keys"), loadSubscription(send)]);
     if (!k.ok) return { problem: "unavailable", tier };
-    const keys = ((await k.json()) as { keys: KeyMeta[] }).keys;
-    return { usage, keys, subscription };
+    const { keys, budget, owner } = (await k.json()) as { keys: KeyMeta[]; budget?: unknown; owner?: string };
+    return { usage, keys, subscription, ...(owner && owner === usage.owner && budget ? { budget } : {}) };
   } catch (e) {
     console.warn(`account load failed: ${(e as Error).message}`);
     return tier === undefined ? { problem: "unavailable" } : { problem: "unavailable", tier };
@@ -143,7 +143,7 @@ export type KeysDeps = {
   /** A 429 to return, or null. */
   limited: (owner: string) => Promise<Response | null>;
   /** never creates an account: issue and revoke need one already */
-  send: (owner: string, method: "GET" | "POST" | "PATCH", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
+  send: (owner: string, method: "GET" | "POST" | "PATCH" | "PUT", path: `/v1/me/${string}`, body?: unknown) => Promise<Response>;
 };
 
 const json = (status: number, body: Record<string, unknown>) => Response.json(body, { status });
