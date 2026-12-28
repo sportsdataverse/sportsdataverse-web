@@ -298,3 +298,16 @@ test("home advantage pairs once within matching context and excludes neutral ven
     assert.equal(empty.rows[0].Pairs, 0);
   }
 });
+
+test("garbage-time rules preserve inclusive clock, margin, probability and sample totals", async () => {
+  const form = sample("competitive");
+  const file = settingsFile("competitive", catalog.competitive, form);
+  const saved = readSettings("competitive", catalog.competitive, file)!;
+  const [totals, decisions] = await results("competitive", { ...saved, dataset: form.dataset });
+  assert.deepEqual(decisions.rows.map((r: { Status: string }) => r.Status), ["Included", "Included", "Excluded", "Unknown"]);
+  assert.deepEqual(totals.rows.map((r: { Plays: number }) => r.Plays), [4, 2, 1, 1]);
+  assert.deepEqual(totals.rows.map((r: { Points: number }) => r.Points), [6, 3, 2, 1]);
+  const [revised] = await results("competitive", { ...form, cap: "11" });
+  assert.equal(revised.rows[1].Plays, 3);
+  assert.equal((await report("competitive", { ...form, low: "100" })).status, 422);
+});
