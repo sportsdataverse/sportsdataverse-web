@@ -152,7 +152,10 @@ export default function ClientKit() {
         </pre>
         {fileLink("Scores.pq", excelQuery)}
         <p>
-          Run the script again before Refresh All. Share only the script and
+          Wait for the previous refresh to finish. Run the script again and
+          choose Refresh All after it succeeds. If the CSV is locked, close
+          the workbook, run the script and reopen the workbook to refresh.
+          Share only the script and
           query template. Workbooks may retain cached rows. Recipients must use
           their own API key and local path.
         </p>

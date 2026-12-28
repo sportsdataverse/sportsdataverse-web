@@ -145,8 +145,11 @@ if __name__ == "__main__":
     finally:
         api.close()
 `;
+// Buffer the bounded three-game CSV so Power Query releases the source file
+// before the next atomic replacement, including after reopening the workbook.
 export const excelQuery = `let
-  Source = Csv.Document(File.Contents(ScoresPath), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+  Contents = Binary.Buffer(File.Contents(ScoresPath)),
+  Source = Csv.Document(Contents, [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
   Header = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
   Scores = Table.TransformColumnTypes(Header, {{"game_date", type date}, {"home_score", Int64.Type}, {"away_score", Int64.Type}}, "en-US")
 in
