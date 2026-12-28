@@ -8,6 +8,26 @@ export const season: Control = { label: "Season", type: "number", initial: Strin
 const measures = ["adj_o", "adj_d", "raw_o", "raw_d", "pts_per36", "ast_per36", "reb_per36"];
 export const catalog: Record<string, Definition> = {
   ...sportsCatalog,
+  compatibility: {
+    lab: true, developer: true, settings: true, title: "Teammate compatibility",
+    description: "Separate inferred fit from observed scoring. Supply percentages from one basketball season and nonoverlapping five-player offensive stints with unique IDs. Rim and three-point shares use all attempts.",
+    fields: {
+      first: { label: "First player ID", initial: "A" },
+      second: { label: "Second player ID", initial: "B" },
+      dataset: { label: "Shot profiles and stints (JSON)", type: "textarea", initial: JSON.stringify({
+        profiles: [
+          { id: "A", rim: 20, threes: 50, assistRate: 32 },
+          { id: "B", rim: 65, threes: 5, assistRate: 12 },
+          { id: "C", rim: 30, threes: 32, assistRate: 20 },
+        ],
+        stints: [
+          { id: "G1-1", players: ["A", "B", "D", "E", "F"], possessions: 30, points: 36 },
+          { id: "G1-2", players: ["C", "B", "D", "E", "F"], possessions: 20, points: 21 },
+          { id: "G2-1", players: ["B", "D", "E", "G", "A"], possessions: 10, points: 10 },
+        ],
+      }, null, 2) },
+    },
+  },
   replacements: {
     lab: true, developer: true, settings: true, title: "Replacement player finder",
     description: "Compare basketball candidates over the same minutes. Supply one competition and season, eligibility for each destination and a points-per-minute estimate. Use 0–100 for role percentages.",
