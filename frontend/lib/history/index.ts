@@ -26,8 +26,9 @@ import { benchmarks } from "./benchmarks.ts";
 import { handover } from "./handover.ts";
 import { homeCourt } from "./homeCourt.ts";
 import { competitive } from "./competitive.ts";
+import { meetings } from "./meetings.ts";
 
-const reports: Record<string, Report> = { competitive, homeCourt, handover, benchmarks, power, backtest, resume, travel, fantasy, similarGames, possessions, quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
+const reports: Record<string, Report> = { meetings, competitive, homeCourt, handover, benchmarks, power, backtest, resume, travel, fantasy, similarGames, possessions, quality, championship, tendencies, drives, simulation, continuity, coaches, skills, ratings, probability, portal, games };
 
 export async function historyPost(req: Request, deps: WorkspaceDeps, reportsApproved = false, labs = false) {
   const body = await req.json().catch(() => null);

@@ -311,3 +311,22 @@ test("garbage-time rules preserve inclusive clock, margin, probability and sampl
   assert.equal(revised.rows[1].Plays, 3);
   assert.equal((await report("competitive", { ...form, low: "100" })).status, 422);
 });
+
+test("dated meetings resolve replacements and reverse margin and rest orientation", async () => {
+  const form = sample("meetings");
+  const [first, games] = await results("meetings", form);
+  const [reverse, reversed] = await results("meetings", { ...form, team: form.opponent, opponent: form.team });
+  assert.equal(first.rows[0].Meetings, 2);
+  assert.equal(reverse.rows[0].Meetings, 2);
+  assert.equal(reverse.rows[0].Losses, first.rows[0].Wins);
+  assert.equal(reverse.rows[0].Ties, 1);
+  assert.equal(first.rows[0]["Mean margin"], 2);
+  assert.equal(reverse.rows[0]["Mean margin"], -2);
+  assert.equal(games.rows[0]["Rest gap (h)"], 12);
+  assert.equal(reversed.rows[0]["Rest gap (h)"], -12);
+  assert.equal(games.gameRecords[0].id, "G2");
+  assert.equal(games.plot.points[1].name, "G3");
+  const data = JSON.parse(form.dataset);
+  data[2].fixture = "F1";
+  assert.equal((await report("meetings", { ...form, dataset: JSON.stringify(data) })).status, 422);
+});
