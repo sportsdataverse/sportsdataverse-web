@@ -247,4 +247,20 @@ export const sportsCatalog = {
       dataset: contextGames,
     },
   },
+  competitive: {
+    lab: true, settings: true, title: "Garbage-time adjustments",
+    description: "Keep all earlier plays. Inside the final window, including its first second, require an absolute margin at or below the cap and a win probability within the inclusive range. A missing required probability is unknown.",
+    fields: {
+      clock: { label: "Final seconds (0–3600)", type: "number", initial: "300" },
+      cap: { label: "Maximum margin", type: "number", initial: "10" },
+      low: { label: "Minimum win %", type: "number", initial: "5" },
+      high: { label: "Maximum win %", type: "number", initial: "95" },
+      dataset: records("Plays with pre-play margin, game seconds left, win % and points scored (JSON)", [
+        { game: "G1", id: "p1", margin: 13, seconds: 301, winPct: null, points: 0 },
+        { game: "G1", id: "p2", margin: -10, seconds: 300, winPct: 5, points: 3 },
+        { game: "G1", id: "p3", margin: 11, seconds: 280, winPct: 85, points: 2 },
+        { game: "G1", id: "p4", margin: 8, seconds: 45, winPct: null, points: 1 },
+      ]),
+    },
+  },
 } satisfies Record<string, Definition>;
