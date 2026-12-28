@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSession } from "next-auth/react";
 import SavedProjects from "./SavedProjects";
 import WorkspaceQuery from "./WorkspaceQuery";
 import { initialQuery, type Query } from "@lib/workspaceQuery";
@@ -9,7 +10,16 @@ import { leagues } from "@lib/workspace";
 import { Button } from "@components/ui/button";
 
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
-export default function Workspace({bulk, chartStudio, evidence}: {bulk:boolean; chartStudio:boolean; evidence:EvidenceAccess}) {
+type Props = { bulk: boolean; chartStudio: boolean; evidence: EvidenceAccess };
+export default function Workspace(props: Props) {
+  // A sign-out or account change in another tab must also clear drafts and loaded rows.
+  const { data, status } = useSession();
+  if (status === "loading") return <p role="status">Checking your session…</p>;
+  if (status === "unauthenticated") return <p role="alert">Sign in again to use the workspace.</p>;
+  return <WorkspaceTools key={data?.owner} {...props}/>;
+}
+
+function WorkspaceTools({ bulk, chartStudio, evidence }: Props) {
   const [league, setLeague] = useState<Query["league"]>("nba");
   const [tables, setTables] = useState<string[]>([]);
   const [table, setTable] = useState("");
