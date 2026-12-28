@@ -26,22 +26,71 @@ export type Chart = z.infer<typeof chartSchema>;
 
 const valid = (n: number) => Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER;
 
-export function repeatedX(points: Chart["points"]) {
-  return new Set(points.map(p => p.season + "/" + p.x)).size !== points.length;
+// Give the selectors a usable starting pair without trying every column combination.
+export function axes(rows: Row[]) {
+  const choices = new Set<string>();
+  let pair: string[] | undefined;
+  for (const row of rows) {
+    let first: string | undefined;
+    for (const key of Object.keys(row)) {
+      if (!key || key.length > 64 || !valid(cellNumber(row[key]))) continue;
+      choices.add(key);
+      if (!first) first = key;
+      else pair ??= [first, key];
+    }
+  }
+  if (!pair) return [...choices];
+  for (const key of pair) choices.delete(key);
+  return pair.concat([...choices]);
 }
 
-export function axes(rows: Row[]) {
-  return Object.keys(rows[0] ?? {}).filter(k =>
-    k.length > 0 && k.length <= 64 && rows.some(r => valid(cellNumber(r[k]))));
+const read = (row: Row, key: string) => Object.hasOwn(row, key) ? cellNumber(row[key]) : NaN;
+
+export function inspectPairs(rows: Row[], x: string, y: string, overlay: boolean) {
+  const points: Chart["points"] = [];
+  const sources: number[] = [];
+  const excluded: Record<string, number[]> = { "Both axes": [], "X only": [], "Y only": [], "Season": [] };
+  for (const [index, row] of rows.entries()) {
+    const a = read(row, x), b = read(row, y);
+    const year = read(row, "season");
+    // Each excluded row belongs to one group, with coordinates checked first.
+    if (!valid(a) || !valid(b)) {
+      excluded[valid(a) ? "Y only" : valid(b) ? "X only" : "Both axes"].push(index + 1);
+    } else if (overlay && (!Number.isInteger(year) || year < 1800 || year > 2500)) {
+      excluded.Season.push(index + 1);
+    } else {
+      sources.push(index + 1);
+      points.push({ x: a, y: b, season: overlay ? year : null });
+    }
+  }
+  return { points, sources, excluded };
+}
+
+export function chartCoverage(rows: Row[], x: string, y: string, paid: boolean, overlay: boolean) {
+  const split = paid ? inspectPairs(rows, x, y, true) : null;
+  const seasons = new Set(split?.points.map(p => p.season)).size;
+  const canCompare = seasons >= 2 && seasons <= ALL_PAIRS_CAP;
+  const pairs = split && overlay && canCompare ? split : inspectPairs(rows, x, y, false);
+  return { ...pairs, canCompare, seasons };
 }
 
 export function chartPoints(rows: Row[], x: string, y: string, overlay: boolean) {
-  return rows.flatMap(row => {
-    const a = cellNumber(row[x]), b = cellNumber(row[y]), year = cellNumber(row.season);
-    if (!valid(a) || !valid(b)) return [];
-    if (overlay && (!Number.isInteger(year) || year < 1800 || year > 2500)) return [];
-    return [{ x: a, y: b, season: overlay ? year : null }];
-  });
+  return inspectPairs(rows, x, y, overlay).points;
+}
+
+export function trendConflicts(points: Chart["points"], sources?: number[]) {
+  const groups = new Map<string, { x: number; season: number | null; rows: number[] }>();
+  for (const [index, { x, season }] of points.entries()) {
+    const key = season + "/" + x;
+    const group = groups.get(key) ?? { x, season, rows: [] };
+    group.rows.push(sources?.[index] ?? index + 1);
+    groups.set(key, group);
+  }
+  return [...groups.values()].filter(group => group.rows.length > 1);
+}
+
+export function repeatedX(points: Chart["points"]) {
+  return trendConflicts(points).length > 0;
 }
 
 // Standalone files use the design guide's light card and categorical slots.
@@ -54,6 +103,24 @@ export function chartSource({ query: q }: Chart) {
   const filter = q.column ? q.column + " " + q.operator + " " + q.value.trim() : "No filter";
   const order = q.order ? " · Order " + q.order + (q.descending ? " descending" : " ascending") : "";
   return ["SportsDataverse · " + q.league + "." + q.table + " · Limit " + q.limit, filter + order];
+}
+
+export function chartSummary(chart: Chart, total: number, list = false) {
+  const { points, mode, x, y, xUnit, yUnit } = chart;
+  const counts = new Map<number, number>();
+  for (const { season } of points) {
+    if (season !== null) counts.set(season, (counts.get(season) ?? 0) + 1);
+  }
+  const seasons = [...counts].sort(([a], [b]) => a - b)
+    .map(([season, size]) => season + " (" + size + ")").join(", ");
+  const range = (values: number[]) => Math.min(...values) + " to " + Math.max(...values);
+  return [
+    (mode === "trend" ? "Trend" : "Scatter") + " · " + points.length + " of " + total + (list ? " matching list rows" : " returned rows"),
+    "X · " + axis(x, xUnit) + " · " + range(points.map(p => p.x)),
+    "Y · " + axis(y, yUnit) + " · " + range(points.map(p => p.y)),
+    seasons ? "Rows by season · " + seasons : "Single series",
+    ...chartSource(chart),
+  ].join("\n");
 }
 
 function scale(values: number[], start: number, end: number) {

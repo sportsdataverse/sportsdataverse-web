@@ -45,7 +45,7 @@ function Tile({panel,items,run,change,move,remove,first,last}: {
     {result && (rows.length ? <>
       <ResultTable rows={rows}/>
       <details><summary className="cursor-pointer">Chart these rows</summary>
-        <ChartStudio key={JSON.stringify(items)} query={panel.query} rows={rows} paid={!items}/>
+        <ChartStudio key={JSON.stringify(items)} query={panel.query} rows={rows} paid={!items} list={Boolean(items)}/>
       </details>
     </> : <p>{items ? "None of the returned rows matched this list by ID." : "No returned rows."}</p>)}
   </article>;
