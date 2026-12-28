@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import ProjectCheck from "./ProjectCheck";
 import RequestInspector from "./RequestInspector";
 import { diagnostic, type Diagnostic } from "@lib/requestInspector";
 import PrivateJoin from "./PrivateJoin";
@@ -15,7 +16,7 @@ import { citedRows, evidenceLimit, evidenceQuery, followUp, interpret, type Evid
 import { ask, csv, curl, querySchema, queryString, type Query, type Row } from "@lib/workspaceQuery";
 
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evidence }: { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave: () => void }) {
+export default function WorkspaceQuery({ initial, onSave = () => {}, bulk, chartStudio, evidence }: { bulk:boolean; chartStudio:boolean; evidence: EvidenceAccess; initial: Query; onSave?: () => void }) {
   const [draft, set] = useState(initial);
   const [question, setQuestion] = useState("");
   const [requested, optIn] = useState(false);
@@ -138,6 +139,7 @@ export default function WorkspaceQuery({ initial, onSave, bulk, chartStudio, evi
     {result && <div className="space-y-3">
       <h4 className="font-semibold">Last successful query · {result.rows.length} rows</h4>
       <p className="text-xs text-muted-foreground">Dataset updated · {result.modified ?? "Time unavailable from source"}</p>
+      <ProjectCheck query={result.query} rows={result.rows}/>
       {result.answer && <div className="space-y-1 rounded-md border p-3 text-sm">
         <p role="status" className="font-medium">{result.answer}</p>
         <p className="break-all text-muted-foreground">Source · <code>{queryString(result.query)}</code></p>
