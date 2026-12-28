@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import AccountDataControls from "@components/site/AccountDataControls";
+import { budgetFor } from "@lib/keyBudget";
 import AccountKeys from "@components/site/AccountKeys";
 import AccountProfile from "@components/site/AccountProfile";
 import AccountSecurity from "@components/site/AccountSecurity";
@@ -122,6 +123,7 @@ export default async function AccountPage() {
 
 async function Loaded({
   usage: u,
+  budget,
   keys,
   subscription,
   owner,
@@ -129,6 +131,7 @@ async function Loaded({
 }: {
   showPlans: boolean;
   usage: Usage;
+  budget?: unknown;
   keys: KeyMeta[];
   subscription: Subscription | null;
   owner: string;
@@ -175,6 +178,7 @@ async function Loaded({
       </section>
 
       <AccountKeys key={owner} environments={environments}
+        initialBudget={process.env.SDV_KEY_BUDGETS === "1" ? budgetFor(u, owner, budget) : null}
         initial={keys
           .filter((k) => !k.disabled)
           .map((k) => ({ key_id: k.key_id, note: k.note, created_at: k.created_at, last_used: k.last_used ?? null, calls: calls[k.key_id] ?? 0, managed: siteManaged(k.scopes), environment: environments ? k.environment : null }))}

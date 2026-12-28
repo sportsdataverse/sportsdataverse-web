@@ -222,7 +222,7 @@ export async function reportSignIn(
 }
 
 export type OwnerCall = {
-  method: "GET" | "POST" | "PATCH";
+  method: "GET" | "POST" | "PATCH" | "PUT";
   /** sdv-db honours X-SDV-Owner on these only (sdv-db#315). */
   path: `/v1/me/${string}`;
   /** The session's `owner` (`gh:` / `email:`). */

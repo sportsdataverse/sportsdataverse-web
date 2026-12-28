@@ -5,6 +5,7 @@ import KeyRevealCard, { type MintedKey } from "@components/platform/KeyRevealCar
 import { Toaster } from "@components/ui/sonner";
 import { Button } from "@components/ui/button";
 import { KEY_ENVIRONMENTS, MAX_NOTE, type KeyEnvironment } from "@lib/accountKeys";
+import type { KeyBudget } from "@lib/keyBudget";
 import { fmtCalls } from "@lib/tiers";
 
 /** `managed`: false for a write/admin key, which only an admin can rotate or revoke */
@@ -15,7 +16,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZon
 const FIELD =
   "w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
-async function mutate(path: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<{ ok: boolean; message?: string } & Record<string, unknown>> {
+async function mutate(path: string, body: unknown, method: "POST" | "PATCH" | "PUT" = "POST"): Promise<{ ok: boolean; message?: string } & Record<string, unknown>> {
   const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return ((await r?.json().catch(() => null)) as { ok: boolean }) ?? { ok: false };
 }
@@ -32,14 +33,32 @@ function overLimit(rows: Row[], allowed: number): string {
     : `${kept}. Some of them only SportsDataverse can revoke: write to us to make room for a new key.`;
 }
 
-export default function AccountKeys({ initial, allowed, environments = false }: { initial: Row[]; allowed: number; environments?: boolean }) {
+export default function AccountKeys({ initial, allowed, environments = false, initialBudget }: { initial: Row[]; allowed: number; environments?: boolean; initialBudget?: KeyBudget | null }) {
   const [rows, setRows] = useState(initial);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"issue" | "revoke" | "rotate" | "environment" | null>(null);
+  const [busy, setBusy] = useState<"issue" | "revoke" | "rotate" | "environment" | "budget" | null>(null);
   const [minted, setMinted] = useState<MintedKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+
+  const [budget, setBudget] = useState(initialBudget);
+  const managed = rows.find(k => k.managed !== false);
+  async function saveBudget(ceiling: number | null) {
+    if (!managed || !budget || busy) return;
+    setBusy("budget");
+    setError(null);
+    setStatus("");
+    const out = await mutate("/api/account/keys", { key_id: managed.key_id, ceiling }, "PUT");
+    setBusy(null);
+    const next = out.budget as KeyBudget | undefined;
+    if (!out.ok || !next || next.ceiling !== ceiling) {
+      setError(out.message ?? "Refresh your account to check the current budget.");
+      return;
+    }
+    setBudget(next);
+    setStatus(ceiling === null ? "Key ceiling removed." : "Key ceiling changed to " + fmtCalls(ceiling) + " calls.");
+  }
 
   async function designate(e: React.FormEvent<HTMLFormElement>, id: string) {
     e.preventDefault();
@@ -141,6 +160,28 @@ export default function AccountKeys({ initial, allowed, environments = false }: 
       {/* KeyRevealCard also runs outside the platform layout here. */}
       <Toaster richColors position="top-right" />
       {minted ? <KeyRevealCard minted={minted} lost="get a new token for it" /> : null}
+
+      {budget && managed && (
+        <form key={String(budget.ceiling) + "/" + managed.key_id} className="space-y-3 rounded-md border p-3 text-sm"
+          onSubmit={e => {
+            e.preventDefault();
+            const value = new FormData(e.currentTarget).get("ceiling");
+            if (typeof value === "string" && value.length) void saveBudget(Number(value));
+          }}>
+          <h3 className="font-semibold">Monthly API key budget</h3>
+          <p className="tabular-nums">Keys used {fmtCalls(budget.used)} calls · {fmtCalls(budget.remaining)} left for keys · {fmtCalls(budget.account_remaining)} left on the account</p>
+          <p className="text-muted-foreground">All keys share this ceiling, including replacements. Website queries use only the account balance. Zero stops key spending. Clear the ceiling before downgrading if you want to remove it.</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid min-w-0 gap-1">
+              <span>Monthly ceiling · {budget.ceiling === null ? "None" : fmtCalls(budget.ceiling)}</span>
+              <input name="ceiling" type="number" min="0" max={Math.min(budget.quota, 2147483647)} step="1" required
+                defaultValue={budget.ceiling ?? ""} disabled={busy !== null} className={FIELD} />
+            </label>
+            <Button type="submit" disabled={busy !== null} size="sm">Save ceiling</Button>
+            <Button type="button" onClick={() => saveBudget(null)} disabled={busy !== null || budget.ceiling === null} variant="outline" size="sm">Remove ceiling</Button>
+          </div>
+        </form>
+      )}
 
       {rows.length ? (
         <ul className="divide-y divide-border text-sm">
