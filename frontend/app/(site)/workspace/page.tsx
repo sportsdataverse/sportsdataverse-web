@@ -3,6 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import PageHeader from "@components/site/PageHeader";
 import { canRank, parseView, viewPath } from "@lib/statTables";
 import PlayerTable from "@components/site/PlayerTable";
+import LeagueImport from "@components/site/LeagueImport";
+import { aliases } from "@lib/leagueImport";
+import { leagueKey } from "@lib/leagueVault";
 import Workspace from "@components/site/Workspace";
 import { themeScope } from "@lib/brandAccess";
 import { ThemeScope } from "@components/site/ChartBrandEditor";
@@ -25,6 +28,11 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
     return <p role="alert" className="mx-auto max-w-3xl px-4 py-16">This workspace is unavailable. <Link className="underline" href="/account">Check your account</Link></p>;
   }
   trackActivity(owner, "visit", usage.tier);
+  const leagueSecret = process.env.SDV_LEAGUE_IMPORT === "1" && canRank(usage.tier) ? process.env.NEXTAUTH_SECRET : undefined;
+  const mapping = (() => {
+    try { return leagueSecret ? aliases.parse(JSON.parse(process.env.SDV_PERMITTED_FANTASY_IDS ?? "[]")) : []; }
+    catch { return []; }
+  })();
   const theme = process.env.NEXT_PUBLIC_SDV_RESEARCH_TOOLS === "1"
     ? themeScope(owner, usage, process.env.NEXTAUTH_SECRET, process.env.SDV_APPROVED_CHART_BRANDS) : null;
   return (
@@ -51,6 +59,7 @@ export default async function WorkspacePage({searchParams}: {searchParams: Promi
         <Link prefetch={false} href="/workspace/projections">Projection explorer</Link>
         <Link prefetch={false} href="/workspace/transfers">Basketball transfers</Link>
       </nav>
+      {leagueSecret && <LeagueImport key={owner} scope={leagueKey(leagueSecret, owner)} mapping={mapping} />}
       <ThemeScope key={theme?.key} scope={theme}>
         <Workspace key={owner} bulk={usage.features.includes("bulk_export")} chartStudio={canRank(usage.tier)} evidence={evidenceAccess(usage, owner)} />
       </ThemeScope>
