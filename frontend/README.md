@@ -55,6 +55,13 @@ test database has no warehouse heartbeat, so the public figures may be absent.
 The SQL regression check holds the installed DuckDB worker until a newer API
 result is visible. Only the matching DuckDB JSON extension can load remotely.
 
+Before opening sales, run `node scripts/check-prelaunch.mjs` with Node 24.
+This read-only production check expects anonymous pricing and workspace requests
+to return 404, signup and preview to be off, the tutorial to return 200 and
+the six-plan API to report uncached dataset availability. A hold exits 1.
+This does not verify authenticated access, payment, tax or actual dataset contents.
+Retire these closed-site expectations when the rollout audience changes.
+
 Run `node scripts/check-platform-live.mjs` for the public provider and guest
 checks. For a release, run it locally with `--member` and complete GitHub login
 in the temporary Chrome window. It verifies the real Auth.js membership and
