@@ -14,6 +14,7 @@ import { citation, releases } from "@lib/studies/citations";
 import { Button } from "@components/ui/button";
 import ResultTable from "./ResultTable";
 
+import { fieldPosition, clock, punts } from "@lib/studies/football";
 const choices = [
   reconcile,
   leakage,
@@ -22,6 +23,9 @@ const choices = [
   improvement,
   gaps,
   cohorts,
+  fieldPosition,
+  clock,
+  punts,
 ];
 const control =
   "block min-h-11 w-full min-w-0 rounded-md border bg-card px-3 py-2 text-base";
