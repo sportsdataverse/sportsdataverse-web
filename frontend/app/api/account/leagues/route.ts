@@ -35,7 +35,14 @@ export async function POST(req: Request) {
       return reply(null, 403);
     const body = await req.text();
     if (body.length > 250000) return reply(null, 413);
-    return reply(await vault(secret, owner, JSON.parse(body)));
+    return reply(
+      await vault(
+        secret,
+        owner,
+        JSON.parse(body),
+        ["pro", "scale", "team", "commercial"].includes(grant.tier),
+      ),
+    );
   } catch {
     return reply(null, 400);
   }

@@ -7,6 +7,7 @@ import Playoffs from "./Playoffs";
 import { useState } from "react";
 import { league, review, sample, type League } from "@lib/leagueImport";
 import CustomScoring from "./CustomScoring";
+import LeagueHub from "./LeagueHub";
 import DraftBoard from "./DraftBoard";
 import ResultTable from "./ResultTable";
 import { Button } from "@components/ui/button";
@@ -62,7 +63,7 @@ export default function LeagueImport({
       </summary>
       <p>
         Import an authorized NFL or NBA JSON export up to 100 KB. Use a unique
-        slot per team. Saving replaces this tab’s single encrypted league for up
+        slot per team. Saving the primary league replaces this tab’s primary snapshot for up
         to 24 hours. Unresolved players stay unassigned.
       </p>
       <details>
@@ -113,6 +114,7 @@ export default function LeagueImport({
             Clear league
           </Button>
         </div>
+        {developer && <LeagueHub scope={scope} current={confirmed?preview:null} onSwitch={l=>{show(l);consent(false);report(l?"Confirm permission again to use the selected roster.":"Disconnected.")}}/>}
         {preview && (
           <>
             <h3>
