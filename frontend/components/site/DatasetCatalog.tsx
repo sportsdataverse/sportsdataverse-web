@@ -59,7 +59,8 @@ export default function DatasetCatalog() {
           <ResultTable key={release.year} rows={release.sample} />
           <div className="flex flex-wrap gap-4 text-sm">
             <Link className={textLink} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
-            <Link className={textLink} href={"/data/quality#" + dataset.slug}>Coverage and corrections</Link>
+            <Link className={textLink} href={"/data/availability?dataset=" + dataset.slug}>Field coverage by season</Link>
+            <Link className={textLink} href={"/data/quality#" + dataset.slug}>Release quality and corrections</Link>
           </div>
           <details className="border-y py-3">
             <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>

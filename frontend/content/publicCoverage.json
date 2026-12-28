@@ -1,0 +1,92 @@
+{
+  "0dc18ba96ec92c00f0782ccbf2830d226f5b381de2d0582b7de1f8ed158efc49": {
+    "rows": 1380,
+    "populated": {
+      "season": 1380,
+      "team_abbreviation": 1380,
+      "team_display_name": 1380,
+      "stat_name": 1380,
+      "value": 1380
+    }
+  },
+  "9b902b8daa45bcba3b9b5d51dd5def25650ad2326a1b76b765ea26cfcd9f665f": {
+    "rows": 1380,
+    "populated": {
+      "season": 1380,
+      "team_abbreviation": 1380,
+      "team_display_name": 1380,
+      "stat_name": 1380,
+      "value": 1380
+    }
+  },
+  "697f11debc7dab338c93517336cb2d8c937958af3ed6c338d09172f0fe415f9b": {
+    "rows": 1380,
+    "populated": {
+      "season": 1380,
+      "team_abbreviation": 1380,
+      "team_display_name": 1380,
+      "stat_name": 1380,
+      "value": 1380
+    }
+  },
+  "5a4a7473fce1c49d56382211c5955ad405f421d59869143b1d501e997e79223e": {
+    "rows": 1330,
+    "populated": {
+      "season": 1330,
+      "game_date": 1330,
+      "away_display_name": 1330,
+      "away_score": 1330,
+      "home_display_name": 1330,
+      "home_score": 1330
+    }
+  },
+  "a7a5b6607a256c84a324f819e4461248bdff90a78b1ddb675a5a117a9a94e74f": {
+    "rows": 1329,
+    "populated": {
+      "season": 1329,
+      "game_date": 1329,
+      "away_display_name": 1329,
+      "away_score": 1329,
+      "home_display_name": 1329,
+      "home_score": 1329
+    }
+  },
+  "ae89a6e51dec1817b41e457d02ffc4cfc26d25b411d318906c1ec5f39a6c5527": {
+    "rows": 1322,
+    "populated": {
+      "season": 1322,
+      "game_date": 1322,
+      "away_display_name": 1322,
+      "away_score": 1322,
+      "home_display_name": 1322,
+      "home_score": 1322
+    }
+  },
+  "42af8f16556e1201a68eef938f069a4173a9fbeec4044d9245c88ec7f953a147": {
+    "rows": 537,
+    "populated": {
+      "season": 537,
+      "full_name": 537,
+      "team_display_name": 537,
+      "position_abbreviation": 537
+    }
+  },
+  "e763fd088a1dc156e35ff995160ebae0a67b8d94d70e963dce896c888250b6b9": {
+    "rows": 672,
+    "populated": {
+      "season": 672,
+      "full_name": 672,
+      "team_display_name": 672,
+      "position_abbreviation": 672
+    }
+  },
+  "242dbf4602da7d69d3cabb402f80ffd5fcc960d0fb7eff885c9be7e30c08abd1": {
+    "rows": 15223,
+    "populated": {
+      "season": 15223,
+      "full_name": 15221,
+      "team_display_name": 15223,
+      "position_abbreviation": 15209
+    }
+  }
+}

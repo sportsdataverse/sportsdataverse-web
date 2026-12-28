@@ -3,6 +3,7 @@ import PageHeader from "./PageHeader";
 
 const destinations = {
   catalog: "Dataset catalog",
+  availability: "Data availability",
   lookup: "Lookup",
   releases: "Open releases",
   tutorial: "API tutorial",
