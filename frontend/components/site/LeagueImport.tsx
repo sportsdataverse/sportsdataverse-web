@@ -1,4 +1,5 @@
 "use client";
+import LeagueStudies from "./LeagueStudies";
 import ScheduleLuck from "./ScheduleLuck";
 import Dynasty from "./Dynasty";
 import BestBall from "./BestBall";
@@ -64,8 +65,8 @@ export default function LeagueImport({
       </summary>
       <p>
         Import an authorized NFL or NBA JSON export up to 100 KB. Use a unique
-        slot per team. Saving the primary league replaces this tab’s primary snapshot for up
-        to 24 hours. Unresolved players stay unassigned.
+        slot per team. Saving the primary league replaces this tab’s primary
+        snapshot for up to 24 hours. Unresolved players stay unassigned.
       </p>
       <details>
         <summary>Example format</summary>
@@ -115,7 +116,21 @@ export default function LeagueImport({
             Clear league
           </Button>
         </div>
-        {developer && <LeagueHub scope={scope} current={confirmed?preview:null} onSwitch={l=>{show(l);consent(false);report(l?"Confirm permission again to use the selected roster.":"Disconnected.")}}/>}
+        {developer && (
+          <LeagueHub
+            scope={scope}
+            current={confirmed ? preview : null}
+            onSwitch={(l) => {
+              show(l);
+              consent(false);
+              report(
+                l
+                  ? "Confirm permission again to use the selected roster."
+                  : "Disconnected.",
+              );
+            }}
+          />
+        )}
         {preview && (
           <>
             <h3>
@@ -140,7 +155,10 @@ export default function LeagueImport({
             </Button>
             {confirmed && <DraftBoard league={preview} scope={scope} />}
             {confirmed && preview.roster.length > 0 && (
-              <CustomScoring league={preview} />
+              <>
+                <CustomScoring league={preview} />
+                <LeagueStudies league={preview} developer={developer} />
+              </>
             )}
             {confirmed && preview.teams.length >= 2 && (
               <ScheduleLuck league={preview} />
