@@ -285,3 +285,16 @@ test("verified coaching windows follow dates and expose actual counts and interi
   const [blocked] = await results("handover", { ...form, verified: "Unverified" });
   assert.deepEqual(blocked.rows, []);
 });
+
+test("home advantage pairs once within matching context and excludes neutral venues", async () => {
+  const form = sample("homeCourt");
+  const [summary, pairs, neutral] = await results("homeCourt", form);
+  assert.deepEqual(summary.rows[0], { Pairs: 3, "Home mean": 6, "Away mean": 2, Difference: 4, Unpaired: 1, Neutral: 1 });
+  assert.equal(new Set(pairs.rows.map((r: { Away: string }) => r.Away)).size, 3);
+  assert.equal(neutral.rows[0].Game, "G8");
+  for (const [key, value] of [["strength", "2"], ["travel", "200"]]) {
+    const [empty] = await results("homeCourt", { ...form, [key]: value });
+    assert.equal(empty.rows[0].Difference, null);
+    assert.equal(empty.rows[0].Pairs, 0);
+  }
+});
