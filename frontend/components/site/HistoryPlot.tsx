@@ -23,6 +23,9 @@ export default function HistoryPlot({ plot }: { plot: Plot }) {
           <text x={68} y={y(v) + 4} textAnchor="end">{+v.toPrecision(4)}</text>
         </g>)}
       </g>
+      {plot.points.map((p, i) => p.event && <path key={i} d={`M${x(p.x)},24V217`} stroke="#d97706" strokeWidth={2} strokeDasharray="6 4">
+        <title>{p.x} · {p.event}</title>
+      </path>)}
       {plot.connect && plot.points.map((p, i) => {
         const previous = plot.points[i - 1];
         if (p.y === null || !previous || previous.y === null || p.x !== previous.x + 1) return null;

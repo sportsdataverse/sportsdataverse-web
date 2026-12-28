@@ -74,3 +74,34 @@ test("missing seasons break the curve and inconsistent transfers fail", async ()
   const [limited] = await panels("development", { minMinutes: "500" });
   assert.equal(limited.rows[0]["Matched seasons"], 0);
 });
+
+test("era adjustments use league-season population scores and preserve the raw distribution and rule changes", async () => {
+  const q = sample("eras");
+  const data = JSON.parse(q.dataset);
+  data.rates.push({ ...data.rates[0], league: "Other", rate: 100 });
+  const [season, peers] = await panels("eras", { dataset: JSON.stringify(data) });
+  assert.equal(season.rows[0]["Standard score"], 2);
+  assert.equal(season.rows[0].SD, 2);
+  assert.equal(season.rows[0].Sample, 5);
+  assert.equal(season.rows[0].Raw, 15);
+  assert.equal(season.plot!.points[1].event, "Shorter shot clock");
+  assert.equal(peers.rows.length, 15);
+  const [later] = await panels("eras", { from: "2023" });
+  assert.deepEqual(later.rows[0], season.rows[1]);
+});
+
+test("flat peers, missing IDs and seasons suppress scores while retaining available rates", async () => {
+  const q = sample("eras");
+  const data = JSON.parse(q.dataset);
+  for (const r of data.rates) r.rate = 0.1;
+  const [flat] = await panels("eras", { dataset: JSON.stringify(data), to: "2025" });
+  assert.ok(flat.rows.every(r => r["Standard score"] === null));
+  assert.equal(flat.rows[0].Raw, 0.1);
+  assert.equal(flat.rows[3].Raw, null);
+  assert.equal(flat.rows[3].SD, null);
+  const [absent] = await panels("eras", { id: "Missing" });
+  assert.ok(absent.rows.every(r => r.Raw === null && r["Standard score"] === null));
+  assert.equal((await request("eras", { ...q, from: "2025" })).status, 422);
+  data.rates.push(data.rates[0]);
+  assert.equal((await request("eras", { ...q, dataset: JSON.stringify(data) })).status, 422);
+});
