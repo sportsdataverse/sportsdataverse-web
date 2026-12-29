@@ -1,0 +1,86 @@
+import type { FieldCoverage } from "./availability.ts";
+import { SITE } from "./metadata.ts";
+
+export const statuses = ["Complete", "Partial", "Missing", "Unknown"] as const;
+export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "" };
+export type Filters = typeof allCoverage;
+export type CoverageParams = Partial<Record<keyof Filters, string | string[]>>;
+export type Cell = FieldCoverage["cells"][number];
+
+function matchingRows(rows: FieldCoverage[], { league, dataset, field }: Filters) {
+  return rows.filter(row => (!league || row.league === league) &&
+    (!dataset || row.slug === dataset) && (!field || row.field === field));
+}
+
+// Known seasons without a release are valid cells. Never substitute another dataset or season.
+export function coverageSelection(rows: FieldCoverage[], params: CoverageParams): Filters | null {
+  const selection = { ...allCoverage };
+  for (const key of Object.keys(allCoverage) as (keyof Filters)[]) {
+    const value = params[key];
+    if (value === undefined) continue;
+    if (!value || typeof value !== "string") return null;
+    selection[key] = value;
+  }
+  const { season, compare, status } = selection;
+  const years = rows[0]?.cells.map(c => String(c.year)) ?? [];
+  if ((status && !statuses.some(s => s === status)) || (season && !years.includes(season)) ||
+      (compare && (!season || season === compare || !years.includes(compare)))) return null;
+  return matchingRows(rows, selection).length ? selection : null;
+}
+
+export function coverageLink(selection: Filters) {
+  const url = new URL("/data/availability", SITE);
+  for (const key of Object.keys(allCoverage) as (keyof Filters)[]) {
+    if (selection[key]) url.searchParams.set(key, selection[key]);
+  }
+  return url.href;
+}
+
+export function coverageView(rows: FieldCoverage[], filters: Filters) {
+  const scoped = matchingRows(rows, filters);
+  const years = (rows[0]?.cells ?? [])
+    .filter(c => !filters.season || String(c.year) === filters.season).map(c => c.year);
+  const counts = { Complete: 0, Partial: 0, Missing: 0, Unknown: 0 };
+  let total = 0, shown = 0;
+  const visible = scoped.flatMap(row => {
+    const baseline = row.cells.find(c => String(c.year) === filters.compare);
+    const cells = row.cells.filter(c => {
+      if (!years.includes(c.year)) return false;
+      counts[c.status]++;
+      total++;
+      return !filters.status || c.status === filters.status;
+    });
+    shown += cells.length;
+    return cells.length ? [{ ...row, cells, baseline }] : [];
+  });
+  return { visible, years, counts, total, shown };
+}
+
+// Subtract exact cross-products first, so a 1 in 10,000 change does not fall below 0.01 points.
+export function changePoints(cell: Cell, baseline: Cell) {
+  if (cell.populated === null || baseline.populated === null || !cell.total || !baseline.total) return null;
+  const difference = BigInt(cell.populated) * BigInt(baseline.total) - BigInt(baseline.populated) * BigInt(cell.total);
+  return 100 * Number(difference) / (cell.total * baseline.total);
+}
+
+export function formatChange(delta: number | null) {
+  if (delta === null) return "Comparison unavailable";
+  if (!delta) return "No change";
+  const magnitude = Math.abs(delta);
+  const value = magnitude < 0.01 ? "<0.01" : Number(magnitude.toFixed(2));
+  return (delta > 0 ? "Up " : "Down ") + value + (value === 1 ? " percentage point" : " percentage points");
+}
+
+export type VisibleRow = ReturnType<typeof coverageView>["visible"][number];
+
+export function coverageRecords(visible: VisibleRow[]) {
+  return visible.flatMap(row => row.cells.map(cell => ({
+    league: row.league, dataset: row.slug, field: row.field, season: cell.year, status: cell.status,
+    rows: cell.total, populated: cell.populated, missing: cell.missing,
+    reason: cell.status === "Unknown" ? cell.detail : "",
+    comparison_season: row.baseline?.year ?? null,
+    comparison_rows: row.baseline?.total ?? null,
+    comparison_populated: row.baseline?.populated ?? null,
+    change_percentage_points: row.baseline ? changePoints(cell, row.baseline) : null,
+  })));
+}

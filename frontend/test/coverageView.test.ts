@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import counts from "../content/publicCoverage.json" with { type: "json" };
+import { availability, coverageCell } from "../lib/availability.ts";
+import { datasets } from "../lib/publicData.ts";
+import {
+  allCoverage, changePoints, coverageLink, coverageRecords, coverageSelection,
+  coverageView, formatChange, type Filters,
+} from "../lib/coverageView.ts";
+import { csv } from "../lib/workspaceQuery.ts";
+
+const rows = availability(counts);
+const view = (filters: Partial<Filters>) => coverageView(rows, { ...allCoverage, ...filters });
+
+test("catalog links preserve each approved dataset and season", () => {
+  for (const dataset of datasets) for (const release of dataset.releases) {
+    const filters = coverageSelection(rows, { dataset: dataset.slug, season: String(release.year) });
+    assert.ok(filters);
+    const { visible, total } = view(filters);
+    assert.equal(total, dataset.fields.length);
+    assert.ok(visible.every(row => row.slug === dataset.slug && row.cells.length === 1 &&
+      row.cells[0].year === release.year && row.cells[0].total === release.rowCount));
+  }
+});
+
+test("share links round-trip approved filters and discard unrelated search input", () => {
+  const filters = {
+    league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Partial", compare: "2026",
+  };
+  const selection = coverageSelection(rows, { ...{ note: "unrelated" }, ...filters });
+  assert.deepEqual(selection, filters);
+  assert.ok(selection);
+  const link = new URL(coverageLink(selection));
+  assert.equal(link.origin + link.pathname, "https://www.sportsdataverse.org/data/availability");
+  assert.deepEqual(coverageSelection(rows, Object.fromEntries(link.searchParams)), selection);
+  assert.ok(!link.href.includes("unrelated"));
+  assert.equal(coverageLink(allCoverage), link.origin + link.pathname);
+});
+
+test("stale and conflicting views fail closed, valid unmeasured seasons stay visible", () => {
+  assert.deepEqual(coverageSelection(rows, {}), allCoverage);
+  for (const params of [
+    { dataset: "" }, { season: "02025" }, { season: ["2025", "2025"] }, { field: "restricted" },
+    { dataset: ["nba-rosters"] }, { status: "Unsupported" }, { league: "NBA", dataset: "mbb-rosters" },
+    { dataset: "nba-rosters", field: "away_score" }, { compare: "2025" }, { season: "2025", compare: "2025" },
+    { season: "2025", compare: "1901" },
+  ]) assert.equal(coverageSelection(rows, params), null);
+  const absent = coverageSelection(rows, { dataset: "mbb-rosters", season: "2026", status: "Unknown" });
+  assert.ok(absent);
+  assert.equal(view(absent).shown, 4);
+});
+
+test("the status filter does not redefine the summary denominator", () => {
+  const { counts, total, shown, visible } = view({ status: "Partial" });
+  assert.deepEqual(counts, { Complete: 43, Partial: 2, Missing: 0, Unknown: 12 });
+  assert.equal(total, 57);
+  assert.equal(shown, 2);
+  assert.ok(visible.every(row => row.cells.every(cell => cell.status === "Partial")));
+  assert.deepEqual(view({ field: "full_name", season: "2025" }).counts,
+    { Complete: 1, Partial: 1, Missing: 0, Unknown: 0 });
+  assert.equal(view({ status: "Missing" }).shown, 0);
+  assert.deepEqual(coverageRecords(view({ status: "Missing" }).visible), []);
+});
+
+test("missing release, unverifiable field and verified zero remain distinct", () => {
+  const absent = coverageRecords(view({ dataset: "mbb-rosters", field: "full_name", season: "2026" }).visible)[0];
+  assert.equal(absent.status, "Unknown");
+  assert.equal(absent.rows, null);
+  assert.equal(absent.missing, null);
+  assert.match(absent.reason, /No public release/);
+
+  const release = datasets[0].releases[0];
+  const selection = { ...allCoverage, dataset: datasets[0].slug, field: "season", season: String(release.year) };
+  const record = (total: number, count: number) => {
+    const sample = availability({ [release.sha256]: { rows: total, populated: { season: count } } });
+    return coverageRecords(coverageView(sample, selection).visible)[0];
+  };
+  for (const unknown of [record(1, 1), record(release.rowCount, -1), record(release.rowCount, Infinity)]) {
+    assert.equal(unknown.rows, release.rowCount);
+    assert.equal(unknown.status, "Unknown");
+    assert.match(unknown.reason, /No verified measurement/);
+    assert.equal(unknown.populated, null);
+    assert.equal(unknown.missing, null);
+  }
+  const missing = record(release.rowCount, 0);
+  assert.equal(missing.status, "Missing");
+  assert.equal(missing.missing, release.rowCount);
+  assert.equal(missing.populated, 0);
+});
+
+test("percentage points use unrounded populated fractions with the comparison as baseline", () => {
+  const cell = (populated: number, total: number) => ({
+    year: 2025, ...coverageCell(populated, total), populated, total, missing: total - populated,
+  });
+  assert.equal(changePoints(cell(3, 4), cell(1, 2)), 25);
+  assert.equal(changePoints(cell(1, 2), cell(3, 4)), -25);
+  assert.equal(formatChange(changePoints(cell(1, 2), cell(2, 4))), "No change");
+  assert.equal(formatChange(changePoints(cell(9999, 10000), cell(1, 1))), "Down 0.01 percentage points");
+  assert.equal(formatChange(changePoints(cell(1, 100), cell(0, 10))), "Up 1 percentage point");
+  const high = cell(15221, 15223), low = cell(15220, 15223);
+  assert.equal(high.percent, low.percent);
+  assert.match(formatChange(changePoints(high, low)), /Up <0.01/);
+  assert.match(formatChange(changePoints(low, high)), /Down <0.01/);
+  assert.equal(formatChange(null), "Comparison unavailable");
+});
+
+test("comparison stays within the field and status filtering applies only to the selected season", () => {
+  const release = datasets[0].releases[0];
+  const measurements = { ...counts, [release.sha256]: { rows: release.rowCount, populated: { season: 690 } } };
+  const { visible } = coverageView(availability(measurements), {
+    ...allCoverage, dataset: datasets[0].slug, season: String(release.year), compare: "2025", status: "Partial",
+  });
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].baseline?.status, "Complete");
+  assert.equal(coverageRecords(visible)[0].change_percentage_points, -50);
+});
+
+test("the selected CSV includes exact counts, keeps unknown baselines blank and excludes other fields", () => {
+  const records = coverageRecords(view({
+    season: "2025", field: "full_name", status: "Partial", compare: "2026",
+  }).visible);
+  const lines = csv(records).split("\r\n");
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1], '"MBB","mbb-rosters","full_name","2025","Partial","15223","15221","2","","2026","","",""');
+  assert.equal(coverageRecords(view({}).visible).length, 57);
+});

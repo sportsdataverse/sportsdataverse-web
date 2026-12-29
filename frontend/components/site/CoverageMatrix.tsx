@@ -1,105 +1,205 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
+import { Button } from "@components/ui/button";
 import type { FieldCoverage } from "@lib/availability";
+import {
+  allCoverage, changePoints, coverageLink, coverageRecords, coverageView, formatChange, statuses,
+  type Cell, type Filters, type VisibleRow,
+} from "@lib/coverageView";
 import { chartVar } from "@lib/platform/chartTokens";
 import { archive, license } from "@lib/publicData";
 import { control, textLink } from "./PublicDataPage";
 
-type Cell = FieldCoverage["cells"][number];
 const fills: Record<Cell["status"], string> = {
   Complete: chartVar("seq-5"), Partial: chartVar("seq-3"),
   Missing: chartVar("div-neg-3"), Unknown: "none",
 };
 
-function Marker({ cell }: { cell: Cell }) {
+function Marker({ status }: { status: Cell["status"] }) {
   return <svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16">
-    <path d={squarePath(12)} fill={fills[cell.status]}
-      stroke={cell.status === "Unknown" ? "currentColor" : "none"} strokeDasharray="3 2" />
+    <path d={squarePath(12)} fill={fills[status]}
+      stroke={status === "Unknown" ? "currentColor" : "none"} strokeDasharray="3 2" />
   </svg>;
 }
 
-export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[]; initial: string }) {
-  const [league, setLeague] = useState("");
-  const [dataset, setDataset] = useState(initial);
-  const [field, setField] = useState("");
-  const [season, setSeason] = useState("");
+function CoverageActions({ url, visible }: { url: string; visible: VisibleRow[] }) {
+  const [copy, setCopy] = useState<"ready" | "pending" | "copied" | "manual">("ready");
+  const [download, setDownload] = useState<"ready" | "pending" | "failed">("ready");
+
+  async function share() {
+    setCopy("pending");
+    try { await navigator.clipboard.writeText(url); setCopy("copied"); }
+    catch { setCopy("manual"); }
+  }
+
+  async function save(event: React.MouseEvent<HTMLButtonElement>) {
+    const trigger = event.currentTarget;
+    setDownload("pending");
+    try {
+      const { csv } = await import("@lib/workspaceQuery");
+      // Changing filters replaces the action buttons. Discard the old selection in that case.
+      if (!trigger.isConnected) return;
+      const file = new Blob([csv(coverageRecords(visible))], { type: "text/csv;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = "sdv-coverage.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      setDownload("ready");
+    } catch { setDownload("failed"); }
+  }
+
+  return <>
+    <Button type="button" className="min-h-11" variant="outline" disabled={copy === "pending"} onClick={share}>
+      Copy link
+    </Button>
+    <Button type="button" className="min-h-11" variant="outline" disabled={!visible.length || download === "pending"} onClick={save}>
+      Download coverage CSV
+    </Button>
+    <span role="status" className="text-sm">
+      {copy === "copied" && "Link copied."}
+      {copy === "manual" && "Clipboard unavailable. Select and copy this link."}
+      {download === "failed" && " Download failed. Try again."}
+    </span>
+    {copy === "manual" && <input className={control} aria-label="Link to copy" readOnly value={url}
+      onFocus={e => e.currentTarget.select()} />}
+  </>;
+}
+
+function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
+  const { baseline } = row;
+  return <>
+    <details>
+      <summary className="min-h-11 cursor-pointer rounded-sm py-2 focus-visible:outline-2">
+        <span className="sr-only">{row.league} {row.title} {row.field}, {cell.year}. </span>
+        <span aria-hidden="true" className="mr-2 sm:hidden">{cell.year}</span>
+        <span className="inline-flex items-center gap-2 align-middle">
+          <Marker status={cell.status} /><strong>{cell.percent ?? cell.status}</strong>
+        </span>
+        {cell.percent && <span className="ml-2 text-muted-foreground">{cell.status}</span>}
+      </summary>
+      <p>{cell.detail} {cell.missing !== null && <>{cell.missing.toLocaleString("en-US")} missing.</>}</p>
+      {cell.total !== null && <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}
+        href={"/data/catalog?dataset=" + row.slug + "&season=" + cell.year}>Open {cell.year} release</Link>}
+    </details>
+    {baseline && <p className="text-muted-foreground">
+      {formatChange(changePoints(cell, baseline))} vs {baseline.year} ({baseline.percent ?? baseline.status}).
+      {" "}{baseline.detail}
+    </p>}
+  </>;
+}
+
+const label = "grid min-w-0 gap-1.5";
+const input = control + " min-h-11 min-w-0 cursor-pointer";
+
+export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[]; initial: Filters }) {
+  const [filters, setFilters] = useState(initial);
+  const { league, dataset, season, field, status, compare } = filters;
   const leagueRows = rows.filter(r => !league || league === r.league);
   const sources = new Map(leagueRows.map(r => [r.slug, r.league + " · " + r.title]));
   const sourceRows = leagueRows.filter(r => !dataset || dataset === r.slug);
   const fields = [...new Set(sourceRows.map(r => r.field))].sort();
-  const visible = sourceRows.filter(r => !field || r.field === field);
-  const years = rows[0]?.cells.map(c => c.year) ?? [];
-  const show = (year: number) => !season || String(year) === season;
-  const cells = visible.flatMap(r => r.cells.filter(c => show(c.year)));
+  const seasons = rows[0]?.cells.map(c => String(c.year)) ?? [];
+  const { visible, years, counts, total, shown } = coverageView(rows, filters);
+  const link = coverageLink(filters);
+
+  // Keep reloads on the selected cells. Only the public filters go into copied links.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const selected = new URL(link).searchParams;
+    for (const key of Object.keys(allCoverage)) {
+      const value = selected.get(key);
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [link]);
+
   return <>
-    <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-[1fr_2fr_1fr_2fr]">
-      <label className="grid gap-1.5">League
-        <select className={control} value={league} onChange={e => {
-          setLeague(e.target.value); setDataset(""); setField("");
-        }}>
+    <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+      <label className={label}>League
+        <select className={input} value={league} onChange={e =>
+          setFilters({ ...filters, league: e.target.value, dataset: "", field: "" })}>
           <option value="">All leagues</option>
           {[...new Set(rows.map(r => r.league))].map(name => <option key={name}>{name}</option>)}
         </select>
       </label>
-      <label className="grid gap-1.5">Dataset
-        <select className={control} value={dataset} onChange={e => {
-          setDataset(e.target.value); setField("");
-        }}>
+      <label className={label}>Coverage status
+        <select className={input} value={status} onChange={e => setFilters({ ...filters, status: e.target.value })}>
+          <option value="">All statuses</option>
+          {statuses.map(s => <option key={s}>{s}</option>)}
+        </select>
+      </label>
+      <label className={label + " col-span-2"}>Dataset
+        <select className={input} value={dataset} onChange={e => setFilters({ ...filters, dataset: e.target.value, field: "" })}>
           <option value="">All datasets</option>
           {[...sources].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
         </select>
       </label>
-      <label className="grid gap-1.5">Season
-        <select className={control} value={season} onChange={e => setSeason(e.target.value)}>
-          <option value="">All seasons</option>
-          {years.map(y => <option key={y}>{y}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1.5">Field
-        <select className={control} value={field} onChange={e => setField(e.target.value)}>
+      <label className={label + " col-span-2"}>Field
+        <select className={input} value={field} onChange={e => setFilters({ ...filters, field: e.target.value })}>
           <option value="">All fields</option>
           {fields.map(f => <option key={f}>{f}</option>)}
         </select>
       </label>
+      <label className={label}>Season
+        <select className={input} value={season} onChange={e => setFilters({ ...filters, season: e.target.value, compare: "" })}>
+          <option value="">All seasons</option>
+          {seasons.map(y => <option key={y}>{y}</option>)}
+        </select>
+      </label>
+      <label className={label}>Compare with
+        <select className={input + " disabled:cursor-default disabled:opacity-60"} disabled={!season}
+          value={compare} onChange={e => setFilters({ ...filters, compare: e.target.value })}>
+          <option value="">None</option>
+          {seasons.filter(y => y !== season).map(y => <option key={y}>{y}</option>)}
+        </select>
+      </label>
     </div>
-    <p role="status" className="text-sm text-muted-foreground">
-      {cells.filter(c => c.status !== "Unknown").length} of {cells.length} field and season combinations measured.
-      {" "}Unknown means there is no verified count. Missing means no row has a usable value.
-    </p>
-    <div className="overflow-x-auto rounded-lg border [scroll-padding-left:11rem]">
-      <table className="w-full text-left text-sm tabular-nums">
-        <caption className="sr-only">Public field coverage by season</caption>
-        <thead className="bg-muted">
-          <tr><th scope="col" className="p-3">Dataset and field</th>
-            {years.filter(show).map(year => <th scope="col" className="p-3" key={year}>{year}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {visible.map(r => <tr className="border-t" key={r.slug + r.field}>
-            <th scope="row" className="sticky left-0 z-10 min-w-32 max-w-44 bg-card p-3 font-normal">
-              <span className="block text-xs text-muted-foreground">{r.league} · {r.title}</span>
-              <code className="break-all">{r.field}</code>
-            </th>
-            {r.cells.filter(c => show(c.year)).map(c => <td key={c.year} className="min-w-36 p-3">
-              <details>
-                <summary className="cursor-pointer list-none focus-visible:outline-2">
-                  <span className="sr-only">{r.league} {r.title} {r.field}, {c.year}. </span>
-                  <span className="flex items-center gap-2">
-                    <Marker cell={c} /><strong>{c.percent ?? c.status}</strong>
-                  </span>
-                  {c.percent && <span className="pl-6 text-xs text-muted-foreground">{c.status}</span>}
-                </summary>
-                <p className="mt-2 text-xs">{c.detail}</p>
-              </details>
-            </td>)}
-          </tr>)}
-        </tbody>
-      </table>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" className="min-h-11" variant="ghost" onClick={() => setFilters(allCoverage)}>Clear filters</Button>
+      <CoverageActions key={link} url={link} visible={visible} />
     </div>
+    <div role="status" className="space-y-2 text-sm tabular-nums">
+      <p>{total - counts.Unknown} of {total} field and season combinations measured. Showing {shown} of {total}{status && " after status filtering"}.</p>
+      <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-x-6">
+        {statuses.map(s => <li key={s} className="flex items-center gap-1.5">
+          <Marker status={s} />{s} <strong>{counts[s]}</strong>
+        </li>)}
+      </ul>
+    </div>
+    {!visible.length ? <p>No matching cells. Choose another status or clear filters.</p> :
+      <div className="min-w-0 overflow-x-auto rounded-lg border">
+        <table className="w-full text-left text-sm tabular-nums max-sm:block">
+          <caption className="sr-only">Public field coverage by season</caption>
+          <thead className="bg-muted max-sm:sr-only">
+            <tr><th scope="col" className="p-3">Dataset and field</th>
+              {years.map(y => <th scope="col" className="p-3" key={y}>{y}</th>)}
+            </tr>
+          </thead>
+          <tbody className="max-sm:block">
+            {visible.map(row => <tr className="border-t align-top first:border-0 max-sm:block" key={row.slug + "/" + row.field}>
+              <th scope="row" className="max-w-52 bg-card p-3 font-normal max-sm:block max-sm:max-w-none">
+                <span className="block text-muted-foreground">{row.league} · {row.title}</span>
+                <code className="break-all">{row.field}</code>
+              </th>
+              {years.map(y => {
+                const cell = row.cells.find(c => c.year === y);
+                return cell ? <td key={y} className="px-3 py-1 max-sm:block">
+                  <Measurement row={row} cell={cell} />
+                </td> : <td className="p-3 text-muted-foreground max-sm:hidden" key={y}>
+                  <span aria-hidden="true">—</span><span className="sr-only">Filtered out</span>
+                </td>;
+              })}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>}
     <p className="text-sm text-muted-foreground">
+      Missing means no row has a usable value. Unknown means there is no release or verified count.
       Counts use every row of each verified CSV. Blank values, missing-value codes and team placeholders
       in player names are excluded. A recorded zero counts as populated. Coverage measures presence only.
       {" "}ESPN via <a className={textLink} href={archive}>SportsDataverse</a>
