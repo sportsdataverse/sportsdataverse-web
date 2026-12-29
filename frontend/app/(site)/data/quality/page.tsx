@@ -1,14 +1,27 @@
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import ResultTable from "@components/site/ResultTable";
+import ReleaseVerifier from "@components/site/ReleaseVerifier";
+import { catalogSelection } from "@lib/catalogView";
 import { qualityReports, reportLink, checked } from "@lib/publicQuality";
 import { archive, license } from "@lib/publicData";
 
 export const metadata = { title: "Release quality and coverage" };
 
-export default function QualityPage() {
+export default async function QualityPage({ searchParams }: {
+  searchParams: Promise<{ dataset?: string | string[]; season?: string | string[] }>;
+}) {
+  const initial = catalogSelection(await searchParams);
+  if (!initial) return <PublicDataPage current="quality" title="Release quality"
+    intro="Select a public file to check its version.">
+    <section className={panel}>
+      <h2 className="text-xl font-semibold">This release is unavailable</h2>
+      <Link className={textLink} href="/data/quality">Browse all releases</Link>
+    </section>
+  </PublicDataPage>;
   return <PublicDataPage current="quality" title="Release quality"
     intro="See when each historical file was published, what the snapshot covers and which checks passed.">
+    <ReleaseVerifier key={initial.slug + initial.year} {...initial} />
     <section className={panel}>
       <h2 className="text-xl font-semibold">Snapshot checked {checked.slice(0, 10)}</h2>
       <p>We compared each downloaded CSV with its published SHA-256 checksum and checked season values,

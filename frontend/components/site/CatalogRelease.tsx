@@ -96,7 +96,7 @@ export default function CatalogRelease({ dataset, release }: { dataset: Dataset;
     <div className="flex flex-wrap gap-4 text-sm">
       <Link className={textLink} prefetch={false} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
       <Link className={textLink} prefetch={false} href={coveragePath}>Field coverage by season</Link>
-      <Link className={textLink} prefetch={false} href={"/data/quality#" + dataset.slug}>Release quality and corrections</Link>
+      <Link className={textLink} prefetch={false} href={"/data/quality?dataset=" + dataset.slug + "&season=" + release.year}>Release quality and corrections</Link>
     </div>
     <details className="border-y py-3" onToggle={e => setDefinitions(e.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>
