@@ -25,7 +25,7 @@ test("catalog links preserve each approved dataset and season", () => {
 
 test("share links round-trip approved filters and discard unrelated search input", () => {
   const filters = {
-    league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Partial", compare: "2026",
+    league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Gaps", compare: "2026", order: "lowest",
   };
   const selection = coverageSelection(rows, { ...{ note: "unrelated" }, ...filters });
   assert.deepEqual(selection, filters);
@@ -43,7 +43,7 @@ test("stale and conflicting views fail closed, valid unmeasured seasons stay vis
     { dataset: "" }, { season: "02025" }, { season: ["2025", "2025"] }, { field: "restricted" },
     { dataset: ["nba-rosters"] }, { status: "Unsupported" }, { league: "NBA", dataset: "mbb-rosters" },
     { dataset: "nba-rosters", field: "away_score" }, { compare: "2025" }, { season: "2025", compare: "2025" },
-    { season: "2025", compare: "1901" },
+    { season: "2025", compare: "1901" }, { order: "highest" }, { order: ["lowest", "lowest"] },
   ]) assert.equal(coverageSelection(rows, params), null);
   const absent = coverageSelection(rows, { dataset: "mbb-rosters", season: "2026", status: "Unknown" });
   assert.ok(absent);
@@ -60,6 +60,40 @@ test("the status filter does not redefine the summary denominator", () => {
     { Complete: 1, Partial: 1, Missing: 0, Unknown: 0 });
   assert.equal(view({ status: "Missing" }).shown, 0);
   assert.deepEqual(coverageRecords(view({ status: "Missing" }).visible), []);
+});
+
+test("gaps include verified zero and partial values, sorted by exact coverage in the CSV", () => {
+  const dataset = datasets.find(d => d.slug === "mbb-rosters")!;
+  const release = dataset.releases.find(r => r.year === 2025)!;
+  const sample = availability({ [release.sha256]: {
+    rows: release.rowCount, populated: { season: 15221, full_name: 15220, team_display_name: 0 },
+  } });
+  const filters = { ...allCoverage, dataset: dataset.slug, status: "Gaps", order: "lowest" };
+  const result = coverageView(sample, filters);
+  assert.deepEqual(result.counts, { Complete: 0, Partial: 2, Missing: 1, Unknown: 9 });
+  assert.equal(result.total, 12);
+  assert.equal(result.shown, 3);
+  assert.equal(result.visible[1].cells[0].percent, result.visible[2].cells[0].percent);
+  assert.deepEqual(coverageRecords(result.visible).map(r => r.populated), [0, 15220, 15221]);
+  const all = coverageView(sample, { ...filters, status: "" });
+  assert.deepEqual(all.visible.map(r => r.field), ["team_display_name", "full_name", "season", "position_abbreviation"]);
+  // The comparison has verified values, but every displayed value is unknown. Preserve catalog order.
+  const unknown = coverageView(sample, { ...filters, status: "", season: "2026", compare: "2025" });
+  assert.deepEqual(unknown.visible.map(r => r.field), dataset.fields);
+});
+
+test("lowest first uses the weakest visible season and keeps the original field order on ties", () => {
+  const dataset = datasets[0];
+  const [latest, prior] = dataset.releases;
+  const sample = availability({
+    [latest.sha256]: { rows: latest.rowCount, populated: { season: latest.rowCount, value: latest.rowCount } },
+    [prior.sha256]: { rows: prior.rowCount, populated: { season: prior.rowCount, value: 1 } },
+  });
+  const ranked = (season: string) => coverageView(sample, {
+    ...allCoverage, dataset: dataset.slug, season, order: "lowest",
+  }).visible.slice(0, 2).map(row => row.field);
+  assert.deepEqual(ranked(""), ["value", "season"]);
+  assert.deepEqual(ranked(String(latest.year)), ["season", "value"]);
 });
 
 test("missing release, unverifiable field and verified zero remain distinct", () => {

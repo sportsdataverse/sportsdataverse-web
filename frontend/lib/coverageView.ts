@@ -1,8 +1,8 @@
 import type { FieldCoverage } from "./availability.ts";
 import { SITE } from "./metadata.ts";
 
-export const statuses = ["Complete", "Partial", "Missing", "Unknown"] as const;
-export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "" };
+export const statusFilters = ["Complete", "Partial", "Missing", "Unknown", "Gaps"] as const;
+export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "", order: "" };
 export type Filters = typeof allCoverage;
 export type CoverageParams = Partial<Record<keyof Filters, string | string[]>>;
 export type Cell = FieldCoverage["cells"][number];
@@ -21,9 +21,10 @@ export function coverageSelection(rows: FieldCoverage[], params: CoverageParams)
     if (!value || typeof value !== "string") return null;
     selection[key] = value;
   }
-  const { season, compare, status } = selection;
+  const { season, compare, status, order } = selection;
   const years = rows[0]?.cells.map(c => String(c.year)) ?? [];
-  if ((status && !statuses.some(s => s === status)) || (season && !years.includes(season)) ||
+  if ((status && !statusFilters.some(s => s === status)) ||
+      (order && order !== "lowest") || (season && !years.includes(season)) ||
       (compare && (!season || season === compare || !years.includes(compare)))) return null;
   return matchingRows(rows, selection).length ? selection : null;
 }
@@ -34,6 +35,15 @@ export function coverageLink(selection: Filters) {
     if (selection[key]) url.searchParams.set(key, selection[key]);
   }
   return url.href;
+}
+
+function lowestVerified(cells: Cell[]) {
+  let lowest: Cell | undefined;
+  for (const cell of cells) {
+    if (cell.populated === null) continue;
+    if (!lowest || (changePoints(cell, lowest) ?? 0) < 0) lowest = cell;
+  }
+  return lowest;
 }
 
 export function coverageView(rows: FieldCoverage[], filters: Filters) {
@@ -48,11 +58,21 @@ export function coverageView(rows: FieldCoverage[], filters: Filters) {
       if (!years.includes(c.year)) return false;
       counts[c.status]++;
       total++;
+      if (filters.status === "Gaps") return c.status === "Partial" || c.status === "Missing";
       return !filters.status || c.status === filters.status;
     });
     shown += cells.length;
     return cells.length ? [{ ...row, cells, baseline }] : [];
   });
+  if (filters.order === "lowest") {
+    // One minimum per field, computed only from visible seasons. Ties retain archive order.
+    const minima = new Map(visible.map(row => [row, lowestVerified(row.cells)]));
+    visible.sort((a, b) => {
+      const left = minima.get(a), right = minima.get(b);
+      if (!left || !right) return Number(!left) - Number(!right);
+      return changePoints(left, right) ?? 0;
+    });
+  }
   return { visible, years, counts, total, shown };
 }
 
