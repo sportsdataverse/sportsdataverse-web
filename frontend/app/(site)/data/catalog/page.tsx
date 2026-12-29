@@ -10,12 +10,12 @@ export default async function CatalogPage({ searchParams }: {
 }) {
   const initial = catalogSelection(await searchParams);
   return <PublicDataPage current="catalog" title="Dataset catalog"
-    intro="Search selected basketball releases by team field, season or metric. Explore public samples without signing in.">
+    intro="Find free basketball samples and season CSVs.">
     {initial ? <DatasetCatalog key={initial.slug + initial.year} initial={initial} /> :
       <section className={panel}>
         <h2 className="text-xl font-bold">This release is unavailable</h2>
         <p>Choose a dataset and season from the public catalog to get an updated link.</p>
-        <Link className={textLink} href="/data/catalog">Browse all datasets</Link>
+        <Link prefetch={false} className={textLink} href="/data/catalog">Browse all datasets</Link>
       </section>}
   </PublicDataPage>;
 }

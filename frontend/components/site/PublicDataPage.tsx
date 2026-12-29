@@ -21,11 +21,14 @@ export const panel = "min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-6";
 export default function PublicDataPage({ current, title, intro, children }: {
   current: keyof typeof destinations; title: string; intro: string; children: React.ReactNode;
 }) {
-  return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-20">
+  const catalog = current === "catalog";
+  return <div className={"mx-auto max-w-6xl space-y-6 px-4 pb-20" +
+    (catalog ? " max-sm:space-y-3 max-sm:[&_[data-page-header]]:pt-5 max-sm:[&_h1]:text-4xl" : "")}>
     <PageHeader title={title}>{intro}</PageHeader>
-    <nav aria-label="Public data" className="flex flex-wrap gap-x-5 gap-y-3 border-b pb-4 text-sm">
+    <nav aria-label="Public data" className={"flex flex-wrap gap-x-5 gap-y-3 border-b pb-4 text-sm" +
+      (catalog ? " max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:pb-0 max-sm:[&>a]:py-3" : "")}>
       {Object.entries(destinations).map(([slug, label]) =>
-        <Link key={slug} href={"/data/" + slug} aria-current={current === slug ? "page" : undefined}
+        <Link key={slug} prefetch={catalog ? false : null} href={"/data/" + slug} aria-current={current === slug ? "page" : undefined}
           className={current === slug ? "font-semibold" : textLink}>{label}</Link>)}
     </nav>
     {children}
