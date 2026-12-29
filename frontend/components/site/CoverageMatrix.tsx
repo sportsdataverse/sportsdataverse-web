@@ -6,7 +6,7 @@ import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { Button } from "@components/ui/button";
 import type { FieldCoverage } from "@lib/availability";
 import {
-  allCoverage, changePoints, coverageLink, coverageRecords, coverageView, formatChange, statuses,
+  allCoverage, changePoints, coverageLink, coverageRecords, coverageView, formatChange, statusFilters,
   type Cell, type Filters, type VisibleRow,
 } from "@lib/coverageView";
 import { chartVar } from "@lib/platform/chartTokens";
@@ -71,19 +71,24 @@ function CoverageActions({ url, visible }: { url: string; visible: VisibleRow[] 
 
 function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
   const { baseline } = row;
+  const [open, setOpen] = useState(false);
+  const value = cell.percent ? cell.percent + " " + cell.status : cell.status;
+  const release = "?dataset=" + row.slug + "&season=" + cell.year;
   return <>
-    <details>
-      <summary className="min-h-11 cursor-pointer rounded-sm py-2 focus-visible:outline-2">
-        <span className="sr-only">{row.league} {row.title} {row.field}, {cell.year}. </span>
-        <span aria-hidden="true" className="mr-2 sm:hidden">{cell.year}</span>
-        <span className="inline-flex items-center gap-2 align-middle">
-          <Marker status={cell.status} /><strong>{cell.percent ?? cell.status}</strong>
-        </span>
-        {cell.percent && <span className="ml-2 text-muted-foreground">{cell.status}</span>}
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary data-year={cell.year} aria-label={`${row.league} ${row.title} ${row.field}, ${cell.year}. ${value}`}
+        className="min-h-11 cursor-pointer rounded-sm py-2 font-medium focus-visible:outline-2 max-sm:before:content-[attr(data-year)] [&>svg]:mx-1 [&>svg]:inline-block [&>svg]:align-middle">
+        <Marker status={cell.status} />{value}
       </summary>
-      <p>{cell.detail} {cell.missing !== null && <>{cell.missing.toLocaleString("en-US")} missing.</>}</p>
-      {cell.total !== null && <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}
-        href={"/data/catalog?dataset=" + row.slug + "&season=" + cell.year}>Open {cell.year} release</Link>}
+      {open && <>
+        <p>{cell.detail} {cell.missing !== null && <>{cell.missing.toLocaleString("en-US")} missing.</>}</p>
+        {cell.total !== null && <div className="flex flex-wrap gap-x-3">
+          <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}
+            href={"/data/catalog" + release}>Open {cell.year} release</Link>
+          <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}
+            href={"/data/quality" + release}>Check {cell.year} quality</Link>
+        </div>}
+      </>}
     </details>
     {baseline && <p className="text-muted-foreground">
       {formatChange(changePoints(cell, baseline))} vs {baseline.year} ({baseline.percent ?? baseline.status}).
@@ -93,11 +98,11 @@ function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
 }
 
 const label = "grid min-w-0 gap-1.5";
-const input = control + " min-h-11 min-w-0 cursor-pointer";
+const input = control + " min-h-11 min-w-0 cursor-pointer max-sm:text-base";
 
 export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[]; initial: Filters }) {
   const [filters, setFilters] = useState(initial);
-  const { league, dataset, season, field, status, compare } = filters;
+  const { league, dataset, season, field, status, compare, order } = filters;
   const leagueRows = rows.filter(r => !league || league === r.league);
   const sources = new Map(leagueRows.map(r => [r.slug, r.league + " · " + r.title]));
   const sourceRows = leagueRows.filter(r => !dataset || dataset === r.slug);
@@ -105,6 +110,7 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
   const seasons = rows[0]?.cells.map(c => String(c.year)) ?? [];
   const { visible, years, counts, total, shown } = coverageView(rows, filters);
   const link = coverageLink(filters);
+  const gaps = counts.Partial + counts.Missing;
 
   // Keep reloads on the selected cells. Only the public filters go into copied links.
   useEffect(() => {
@@ -130,7 +136,7 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
       <label className={label}>Coverage status
         <select className={input} value={status} onChange={e => setFilters({ ...filters, status: e.target.value })}>
           <option value="">All statuses</option>
-          {statuses.map(s => <option key={s}>{s}</option>)}
+          {statusFilters.map(s => <option key={s}>{s}</option>)}
         </select>
       </label>
       <label className={label + " col-span-2"}>Dataset
@@ -159,21 +165,34 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
         </select>
       </label>
     </div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-semibold">Field coverage</h2>
+      <label className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 text-sm">Order fields
+        <select className={input} value={order} onChange={e => setFilters({ ...filters, order: e.target.value })}>
+          <option value="">Catalog order</option>
+          <option value="lowest">Lowest first</option>
+        </select>
+      </label>
+    </div>
+    {order && <p className="text-sm">Sorted by each field’s lowest verified percentage in the seasons shown. Fields with no measurements appear last.</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" className="min-h-11" variant="ghost" onClick={() => setFilters(allCoverage)}>Clear filters</Button>
       <CoverageActions key={link} url={link} visible={visible} />
     </div>
-    <div role="status" className="space-y-2 text-sm tabular-nums">
-      <p>{total - counts.Unknown} of {total} field and season combinations measured. Showing {shown} of {total}{status && " after status filtering"}.</p>
-      <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-x-6">
-        {statuses.map(s => <li key={s} className="flex items-center gap-1.5">
-          <Marker status={s} />{s} <strong>{counts[s]}</strong>
-        </li>)}
-      </ul>
+    <p role="status" className="text-sm tabular-nums">
+      {total - counts.Unknown} of {total} field and season combinations measured. Showing {shown} of {total}{status && " after status filtering"}.
+    </p>
+    <div role="group" aria-label="Filter by coverage status" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {statusFilters.map(s => <button key={s} type="button"
+        aria-pressed={status === s} onClick={() => setFilters({ ...filters, status: s === status ? "" : s })}
+        className="flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 text-sm tabular-nums last:col-span-2 hover:bg-muted focus-visible:outline-2 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-semibold">
+        {s !== "Gaps" && <Marker status={s} />}{s} {s === "Gaps" ? gaps : counts[s]}
+      </button>)}
     </div>
+    <p className="text-sm text-muted-foreground">Gaps include partial and missing cells. Unknown cells have no verified count.</p>
     {!visible.length ? <p>No matching cells. Choose another status or clear filters.</p> :
       <div className="min-w-0 overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm tabular-nums max-sm:block">
+        <table key={link} className="w-full text-left text-sm tabular-nums max-sm:block">
           <caption className="sr-only">Public field coverage by season</caption>
           <thead className="bg-muted max-sm:sr-only">
             <tr><th scope="col" className="p-3">Dataset and field</th>
