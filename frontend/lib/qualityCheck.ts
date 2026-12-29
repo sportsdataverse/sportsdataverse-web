@@ -1,26 +1,5 @@
-import { SITE } from "./metadata.ts";
-import { checked, qualityReports } from "./publicQuality.ts";
-
-export const fileLimitMiB = 32;
-export const releases = qualityReports.flatMap(({ dataset, rows }) =>
-  dataset.releases.map(release => ({
-    slug: dataset.slug, name: dataset.league + " · " + dataset.title, year: release.year,
-    file: release.file, url: release.url, sha256: release.sha256, updated: release.updated,
-    rows: release.rowCount, status: rows.find(row => row.Season === release.year)?.Check ?? "Missing",
-  })));
-
-export type PublicRelease = (typeof releases)[number];
-export type CheckMethod = "file" | "paste";
-
-export function releaseLinks({ slug, year }: PublicRelease) {
-  const params = new URLSearchParams({ dataset: slug, season: String(year) });
-  const path = "/data/quality?" + params;
-  return {
-    path, quality: SITE + path,
-    catalog: "/data/catalog?" + params,
-    coverage: "/data/availability?" + params,
-  };
-}
+import type { PublicRelease } from "./publicQuality.ts";
+import { fileLimitMiB, type CheckMethod } from "./qualityView.ts";
 
 export function parseDigest(value: string) {
   const digest = value.trim();
@@ -48,17 +27,20 @@ export async function fileDigest(file: Blob, signal: AbortSignal) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// Explicit public metadata only. The browser's file object never enters the receipt.
-export function checkRelease(target: PublicRelease, method: CheckMethod, input: string) {
-  const observed = parseDigest(input);
+// A single sha256sum text or binary line is valid only in paste mode. Do not
+// persist its optional filename in a receipt, an error, or the current URL.
+export function checkRelease(releases: PublicRelease[], target: PublicRelease, method: CheckMethod, input: string) {
+  const line = method === "paste" && /^([0-9a-f]{64}) [ *](.+)$/i.exec(input.trim());
+  const observed = parseDigest(line ? line[1] : input);
   const expected = parseDigest(target.sha256);
   if (!observed || !expected) return null;
   const match = observed === expected;
   return {
+    differentFilename: !!line && line[2] !== target.file,
     other: match ? null : releases.find(r => parseDigest(r.sha256) === observed) ?? null,
     receipt: {
       version: 1, method, result: match ? "match" : "mismatch", comparedAt: new Date().toISOString(),
-      snapshotCheckedAt: checked, dataset: target.slug, season: target.year, source: target.url,
+      snapshotCheckedAt: target.checked, dataset: target.slug, season: target.year, source: target.url,
       publishedAt: target.updated, expectedSha256: expected, observedSha256: observed,
     },
   };

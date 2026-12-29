@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "./PublicDataPage";
-import {
-  checkRelease, fileDigest, fileIssue, fileLimitMiB, releaseLinks, releases, type CheckMethod, type PublicRelease,
-} from "@lib/qualityCheck";
+import type { PublicRelease } from "@lib/publicQuality";
+import type { checkRelease } from "@lib/qualityCheck";
+import { checksumLine, fileLimitMiB, releaseLinks, type CheckMethod } from "@lib/qualityView";
 
 const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const outline = buttonVariants({ variant: "outline", className: "min-h-11" });
 const action = buttonVariants({ className: "min-h-11" });
-const options = [...new Map(releases.map(release => [release.slug, release.name]))];
+type Selection = { releases: PublicRelease[]; target: PublicRelease };
 type Check = NonNullable<ReturnType<typeof checkRelease>>;
 
 function Result({ result }: { result: Check }) {
@@ -28,6 +28,9 @@ function Result({ result }: { result: Check }) {
   }
 
   return <div className="space-y-2 rounded-lg bg-muted p-3 text-sm">
+    {result.differentFilename && <p role="alert" className="font-semibold">
+      This checksum line lists a different filename. Confirm the download before using it.
+    </p>}
     {pasted && <p>Only the pasted digest was compared. No file was read.</p>}
     {!match && <p>{other
       ? <>This digest matches <a href={releaseLinks(other).path} className={textLink}>{other.name} · {other.year}</a>.</>
@@ -37,9 +40,9 @@ function Result({ result }: { result: Check }) {
   </div>;
 }
 
-function Compare({ target, method }: { target: PublicRelease; method: CheckMethod }) {
+function Compare({ releases, target, method }: Selection & { method: CheckMethod }) {
   const file = useRef<HTMLInputElement>(null);
-  const pasted = useRef<HTMLInputElement>(null);
+  const pasted = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, report] = useState("");
@@ -54,29 +57,41 @@ function Compare({ target, method }: { target: PublicRelease; method: CheckMetho
     report("");
   }
 
-  function compare(value: string) {
-    const check = checkRelease(target, method, value);
-    if (check) setResult(check);
-    else report("Enter all 64 hexadecimal characters of a SHA-256 checksum.");
+  function reset() {
+    clear();
+    const field = method === "file" ? file.current : pasted.current;
+    if (field) {
+      field.value = "";
+      field.focus();
+    }
   }
 
   async function verify() {
     clear();
-    if (method === "paste") return compare(pasted.current?.value ?? "");
     const source = file.current?.files?.[0];
-    if (!source) return report("Choose a CSV file first.");
-    const issue = fileIssue(source);
-    if (issue) return report(issue);
+    const value = pasted.current?.value ?? "";
+    if (method === "file" && !source) return report("Choose a CSV file first.");
     const controller = new AbortController();
+    const { signal } = controller;
     pending.current = controller;
     setBusy(true);
+    let loaded = false;
     try {
-      const digest = await fileDigest(source, controller.signal);
-      if (!controller.signal.aborted) compare(digest);
+      const { fileDigest, fileIssue, checkRelease } = await import("@lib/qualityCheck");
+      if (signal.aborted) return;
+      loaded = true;
+      const issue = source && fileIssue(source);
+      if (issue) return report(issue);
+      const digest = source ? await fileDigest(source, signal) : value;
+      if (signal.aborted) return;
+      const check = checkRelease(releases, target, method, digest);
+      if (check) setResult(check);
+      else report("Enter all 64 hexadecimal characters or one sha256sum line.");
     } catch {
-      if (!controller.signal.aborted) report("Could not read the file. Choose it again or paste a checksum.");
+      if (!signal.aborted) report(loaded ? "Could not read the file. Choose it again or paste a checksum."
+        : "Could not load verification. Try checking again or reload this page.");
     } finally {
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         pending.current = null;
         setBusy(false);
       }
@@ -87,24 +102,34 @@ function Compare({ target, method }: { target: PublicRelease; method: CheckMetho
     {method === "file" ? <label className="grid min-w-0 gap-1 text-sm">Local CSV
       <input ref={file} type="file" accept=".csv,text/csv" className={input + " file:mr-3 file:text-primary"} onChange={clear} />
     </label> : <label className="grid min-w-0 gap-1 text-sm">SHA-256 checksum
-      <input ref={pasted} autoComplete="off" spellCheck={false} className={input + " font-mono"} onChange={clear} />
+      <textarea ref={pasted} autoComplete="off" spellCheck={false} rows={3} placeholder="64 characters or a sha256sum line"
+        className={input + " font-mono"} onChange={clear} />
     </label>}
-    {busy ? <button type="button" className={outline} onClick={clear}>Cancel check</button> :
-      <button type="button" className={action} onClick={verify}>{method === "file" ? "Check file" : "Check checksum"}</button>}
+    <div className="flex flex-wrap gap-2">
+      {busy ? <button type="button" className={outline} onClick={clear}>Cancel check</button> :
+        <button type="button" className={action} onClick={verify}>{method === "file" ? "Check file" : "Check checksum"}</button>}
+      <button type="button" className={outline} onClick={reset}>Clear check</button>
+    </div>
     <p role="status" className="text-sm font-semibold">{result
       ? <>{method === "paste" ? "Checksum" : "File"} {result.receipt.result === "match" ? "matches" : "does not match"} the selected release.</>
-      : busy ? "Checking file…" : message}</p>
+      : busy ? "Checking…" : message}</p>
     {result && <Result result={result} />}
   </div>;
 }
 
-function VerifyRelease({ target }: { target: PublicRelease }) {
+function VerifyRelease({ releases, target }: Selection) {
   const links = releaseLinks(target);
   const [method, setMethod] = useState<CheckMethod>("file");
-  const [copy, setCopy] = useState<"ready" | "copied" | "manual">("ready");
-  async function share() {
-    try { await navigator.clipboard.writeText(links.quality); setCopy("copied"); }
-    catch { setCopy("manual"); }
+  const [copy, setCopy] = useState<"ready" | "pending" | "copied" | "manual">("ready");
+  const [checksum, setChecksum] = useState(false);
+
+  async function share(isChecksum: boolean) {
+    setChecksum(isChecksum);
+    setCopy("pending");
+    try {
+      await navigator.clipboard.writeText(isChecksum ? target.sha256 : links.quality);
+      setCopy("copied");
+    } catch { setCopy("manual"); }
   }
 
   return <>
@@ -117,10 +142,17 @@ function VerifyRelease({ target }: { target: PublicRelease }) {
         <a className={textLink + " py-3"} href={target.url}>Download {target.year} CSV</a>
         <Link className={textLink + " py-3"} prefetch={false} href={links.catalog}>View catalog</Link>
         <Link className={textLink + " py-3"} prefetch={false} href={links.coverage}>Field coverage</Link>
-        <button type="button" className={outline} onClick={share}>Copy verification link</button>
+        <a className={textLink + " py-3"} download={target.file + ".sha256"}
+          href={"data:text/plain;charset=utf-8," + encodeURIComponent(checksumLine(target))}>Download .sha256</a>
       </div>
-      <p role="status">{copy === "copied" ? "Release link copied." : copy === "manual" ? "Select and copy the release link." : ""}</p>
-      {copy === "manual" && <input readOnly aria-label="Link to copy" className={input} value={links.quality}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={outline} disabled={copy === "pending"} onClick={() => share(true)}>Copy SHA-256</button>
+        <button type="button" className={outline} disabled={copy === "pending"} onClick={() => share(false)}>Copy verification link</button>
+      </div>
+      <p role="status">{copy === "copied" ? (checksum ? "SHA-256 copied." : "Release link copied.") :
+        copy === "manual" ? "Select and copy the text below." : ""}</p>
+      {copy === "manual" && <input readOnly aria-label={checksum ? "SHA-256 to copy" : "Link to copy"}
+        className={input} value={checksum ? target.sha256 : links.quality}
         onFocus={e => e.currentTarget.select()} />}
     </div>
     <div className="space-y-2 border-t pt-3">
@@ -132,12 +164,15 @@ function VerifyRelease({ target }: { target: PublicRelease }) {
           {m === "file" ? "Choose file" : "Paste checksum"}
         </label>)}
       </fieldset>
-      <Compare key={method} target={target} method={method} />
+      <Compare releases={releases} key={method} target={target} method={method} />
     </div>
   </>;
 }
 
-export default function ReleaseVerifier({ slug, year }: { slug: string; year: string }) {
+export default function ReleaseVerifier({ slug, year, releases }: {
+  slug: string; year: string; releases: PublicRelease[];
+}) {
+  const options = [...new Map(releases.map(release => [release.slug, release.name]))];
   const [target, select] = useState(() => releases.find(r => r.slug === slug && String(r.year) === year) ?? releases[0]);
   function choose(next?: PublicRelease) {
     if (!next) return;
@@ -146,7 +181,7 @@ export default function ReleaseVerifier({ slug, year }: { slug: string; year: st
   }
 
   return <section className={panel} aria-labelledby="verify-title">
-    <h2 id="verify-title" className="text-xl font-semibold">Verify a download</h2>
+    <h2 id="verify-title" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold">Verify a download</h2>
     <div className="grid gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_9rem]">
       <label className="grid min-w-0 gap-1">Dataset
         <select className={input} value={target.slug} onChange={e => {
@@ -163,6 +198,6 @@ export default function ReleaseVerifier({ slug, year }: { slug: string; year: st
         </select>
       </label>
     </div>
-    <VerifyRelease key={target.url} target={target} />
+    <VerifyRelease releases={releases} key={target.url} target={target} />
   </section>;
 }

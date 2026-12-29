@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 
-type Props = { label: string; rows: Record<string, string | number>[] };
+type Props = { heading?: "h3" | "h4"; label: string; rows: Record<string, string | number>[] };
 
 // The archive projects every row onto the same approved fields. Keep this short
 // preview readable without JavaScript and load sdvtables when someone wants its tools.
-export default function CatalogPreview({ label, rows }: Props) {
+export default function CatalogPreview({ heading: Heading = "h4", label, rows }: Props) {
   const [Interactive, setInteractive] = useState<typeof import("./ResultTable").default | null>(null);
   const [status, setStatus] = useState<"ready" | "loading" | "error">("ready");
   if (!rows.length) return <p>No preview rows available.</p>;
@@ -27,7 +27,7 @@ export default function CatalogPreview({ label, rows }: Props) {
 
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="font-semibold">{label}</h4>
+      <Heading className="font-semibold">{label}</Heading>
       <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11" })}
         disabled={status === "loading"} onClick={toggle}>
         {Interactive ? "Show plain table" : status === "loading" ? "Loading tools…" : "Search and sort"}
