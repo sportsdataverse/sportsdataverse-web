@@ -2,7 +2,7 @@ import type { FieldCoverage } from "./availability.ts";
 import { SITE } from "./metadata.ts";
 
 export const statusFilters = ["Complete", "Partial", "Missing", "Unknown", "Gaps"] as const;
-export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "", order: "" };
+export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "", order: "", minMissing: "" };
 export type Filters = typeof allCoverage;
 export type CoverageParams = Partial<Record<keyof Filters, string | string[]>>;
 export type Cell = FieldCoverage["cells"][number];
@@ -10,6 +10,11 @@ export type Cell = FieldCoverage["cells"][number];
 function matchingRows(rows: FieldCoverage[], { league, dataset, field }: Filters) {
   return rows.filter(row => (!league || row.league === league) &&
     (!dataset || row.slug === dataset) && (!field || row.field === field));
+}
+
+// Blank includes unmeasured cells. A minimum of zero requires a verified count.
+function validMinimum(value: string) {
+  return !value || (/^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value)));
 }
 
 // Known seasons without a release are valid cells. Never substitute another dataset or season.
@@ -24,7 +29,8 @@ export function coverageSelection(rows: FieldCoverage[], params: CoverageParams)
   const { season, compare, status, order } = selection;
   const years = rows[0]?.cells.map(c => String(c.year)) ?? [];
   if ((status && !statusFilters.some(s => s === status)) ||
-      (order && order !== "lowest") || (season && !years.includes(season)) ||
+      (order && order !== "lowest" && order !== "missing") || !validMinimum(selection.minMissing) ||
+      (season && !years.includes(season)) ||
       (compare && (!season || season === compare || !years.includes(compare)))) return null;
   return matchingRows(rows, selection).length ? selection : null;
 }
@@ -46,24 +52,40 @@ function lowestVerified(cells: Cell[]) {
   return lowest;
 }
 
+// An unmeasured group has no total. Preserve a measured zero.
+function addVerified(sum: number | null, value: number | null) {
+  return value === null ? sum : (sum ?? 0) + value;
+}
+
 export function coverageView(rows: FieldCoverage[], filters: Filters) {
   const scoped = matchingRows(rows, filters);
   const years = (rows[0]?.cells ?? [])
     .filter(c => !filters.season || String(c.year) === filters.season).map(c => c.year);
   const counts = { Complete: 0, Partial: 0, Missing: 0, Unknown: 0 };
-  let total = 0, shown = 0;
+  const invalid = !validMinimum(filters.minMissing);
+  const minimum = Number(filters.minMissing);
+  let total = 0, shown = 0, measured = 0;
   const visible = scoped.flatMap(row => {
     const baseline = row.cells.find(c => String(c.year) === filters.compare);
     const cells = row.cells.filter(c => {
       if (!years.includes(c.year)) return false;
-      counts[c.status]++;
       total++;
+      if (c.missing !== null) measured++;
+      if (invalid || (filters.minMissing && (c.missing === null || c.missing < minimum))) return false;
+      counts[c.status]++;
       if (filters.status === "Gaps") return c.status === "Partial" || c.status === "Missing";
       return !filters.status || c.status === filters.status;
     });
+    if (!cells.length) return [];
+    const fieldMissing = cells.reduce<number | null>((sum, c) => addVerified(sum, c.missing), null);
     shown += cells.length;
-    return cells.length ? [{ ...row, cells, baseline }] : [];
+    return [{ ...row, cells, baseline, fieldMissing }];
   });
+  const missing = visible.reduce<number | null>((sum, row) => addVerified(sum, row.fieldMissing), null);
+  if (filters.order === "missing") {
+    // Measured zeroes precede unknowns. Equal totals keep catalog order.
+    visible.sort((a, b) => (b.fieldMissing ?? -1) - (a.fieldMissing ?? -1));
+  }
   if (filters.order === "lowest") {
     // One minimum per field, computed only from visible seasons. Ties retain archive order.
     const minima = new Map(visible.map(row => [row, lowestVerified(row.cells)]));
@@ -73,7 +95,7 @@ export function coverageView(rows: FieldCoverage[], filters: Filters) {
       return changePoints(left, right) ?? 0;
     });
   }
-  return { visible, years, counts, total, shown };
+  return { visible, years, counts, total, measured, shown, missing, invalid };
 }
 
 // Subtract exact cross-products first, so a 1 in 10,000 change does not fall below 0.01 points.

@@ -72,7 +72,8 @@ function CoverageActions({ url, visible }: { url: string; visible: VisibleRow[] 
 function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
   const { baseline } = row;
   const [open, setOpen] = useState(false);
-  const value = cell.percent ? cell.percent + " " + cell.status : cell.status;
+  const value = (cell.percent ? cell.percent + " " + cell.status : cell.status) +
+    (cell.missing ? " · " + cell.missing.toLocaleString("en-US") + " missing" : "");
   const release = "?dataset=" + row.slug + "&season=" + cell.year;
   return <>
     <details onToggle={event => setOpen(event.currentTarget.open)}>
@@ -81,7 +82,7 @@ function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
         <Marker status={cell.status} />{value}
       </summary>
       {open && <>
-        <p>{cell.detail} {cell.missing !== null && <>{cell.missing.toLocaleString("en-US")} missing.</>}</p>
+        <p>{cell.detail}</p>
         {cell.total !== null && <div className="flex flex-wrap gap-x-3">
           <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}
             href={"/data/catalog" + release}>Open {cell.year} release</Link>
@@ -102,18 +103,19 @@ const input = control + " min-h-11 min-w-0 cursor-pointer max-sm:text-base";
 
 export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[]; initial: Filters }) {
   const [filters, setFilters] = useState(initial);
-  const { league, dataset, season, field, status, compare, order } = filters;
+  const { league, dataset, season, field, status, compare, order, minMissing } = filters;
   const leagueRows = rows.filter(r => !league || league === r.league);
   const sources = new Map(leagueRows.map(r => [r.slug, r.league + " · " + r.title]));
   const sourceRows = leagueRows.filter(r => !dataset || dataset === r.slug);
   const fields = [...new Set(sourceRows.map(r => r.field))].sort();
   const seasons = rows[0]?.cells.map(c => String(c.year)) ?? [];
-  const { visible, years, counts, total, shown } = coverageView(rows, filters);
-  const link = coverageLink(filters);
+  const { visible, years, counts, total, measured, shown, missing, invalid } = coverageView(rows, filters);
+  const link = invalid ? "" : coverageLink(filters);
   const gaps = counts.Partial + counts.Missing;
 
   // Keep reloads on the selected cells. Only the public filters go into copied links.
   useEffect(() => {
+    if (!link) return;
     const url = new URL(window.location.href);
     const selected = new URL(link).searchParams;
     for (const key of Object.keys(allCoverage)) {
@@ -165,22 +167,36 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
         </select>
       </label>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold">Field coverage</h2>
-      <label className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 text-sm">Order fields
+    <div className="grid grid-cols-2 items-end gap-3 text-sm md:grid-cols-4">
+      <h2 className="col-span-2 font-headline text-xl font-bold uppercase">Field coverage</h2>
+      <label className={label}>Order fields
         <select className={input} value={order} onChange={e => setFilters({ ...filters, order: e.target.value })}>
           <option value="">Catalog order</option>
           <option value="lowest">Lowest first</option>
+          <option value="missing">Most missing</option>
         </select>
       </label>
+      <label className={label}>Minimum missing
+        <input className={control + " min-h-11 min-w-0 max-sm:text-base"} inputMode="numeric" value={minMissing}
+          placeholder="Any" aria-invalid={invalid} aria-describedby="minimum-help"
+          onChange={e => setFilters({ ...filters, minMissing: e.target.value })} />
+      </label>
     </div>
-    {order && <p className="text-sm">Sorted by each field’s lowest verified percentage in the seasons shown. Fields with no measurements appear last.</p>}
+    <p id="minimum-help" className="text-sm text-muted-foreground">
+      {invalid ? <span role="alert">Use 0 or a positive whole number without separators or leading zeros. Maximum 9,007,199,254,740,991.</span> :
+        "Minimum per field and season. Leave blank to include unknowns."}
+      {order && <> Sorted by {order === "missing" ? "total missing values" : "lowest coverage"} across visible seasons, unmeasured fields last.</>}
+    </p>
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" className="min-h-11" variant="ghost" onClick={() => setFilters(allCoverage)}>Clear filters</Button>
-      <CoverageActions key={link} url={link} visible={visible} />
+      {minMissing && <Button type="button" className="min-h-11" variant="outline"
+        onClick={() => setFilters({ ...filters, minMissing: "" })}>Clear minimum</Button>}
+      {link && <CoverageActions key={link} url={link} visible={visible} />}
     </div>
     <p role="status" className="text-sm tabular-nums">
-      {total - counts.Unknown} of {total} field and season combinations measured. Showing {shown} of {total}{status && " after status filtering"}.
+      {measured} of {total} field and season combinations measured. Showing {shown} of {total}.
+      {missing !== null && <> {missing.toLocaleString("en-US")} missing field {missing === 1 ? "value" : "values"} shown.
+        {missing > 1 && " One row may have several."}</>}
     </p>
     <div role="group" aria-label="Filter by coverage status" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {statusFilters.map(s => <button key={s} type="button"
@@ -190,7 +206,7 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
       </button>)}
     </div>
     <p className="text-sm text-muted-foreground">Gaps include partial and missing cells. Unknown cells have no verified count.</p>
-    {!visible.length ? <p>No matching cells. Choose another status or clear filters.</p> :
+    {!visible.length ? <p>No matching cells. {minMissing ? "Adjust or clear the minimum." : "Choose another status or clear filters."}</p> :
       <div className="min-w-0 overflow-x-auto rounded-lg border">
         <table key={link} className="w-full text-left text-sm tabular-nums max-sm:block">
           <caption className="sr-only">Public field coverage by season</caption>
@@ -204,6 +220,8 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
               <th scope="row" className="max-w-52 bg-card p-3 font-normal max-sm:block max-sm:max-w-none">
                 <span className="block text-muted-foreground">{row.league} · {row.title}</span>
                 <code className="break-all">{row.field}</code>
+                {order === "missing" && row.cells.length > 1 && row.fieldMissing !== null &&
+                  <span className="block">{row.fieldMissing.toLocaleString("en-US")} missing in total</span>}
               </th>
               {years.map(y => {
                 const cell = row.cells.find(c => c.year === y);
