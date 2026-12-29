@@ -25,7 +25,8 @@ test("catalog links preserve each approved dataset and season", () => {
 
 test("share links round-trip approved filters and discard unrelated search input", () => {
   const filters = {
-    league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Gaps", compare: "2026", order: "lowest",
+    league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Gaps",
+    compare: "2026", order: "missing", minMissing: "2",
   };
   const selection = coverageSelection(rows, { ...{ note: "unrelated" }, ...filters });
   assert.deepEqual(selection, filters);
@@ -48,6 +49,65 @@ test("stale and conflicting views fail closed, valid unmeasured seasons stay vis
   const absent = coverageSelection(rows, { dataset: "mbb-rosters", season: "2026", status: "Unknown" });
   assert.ok(absent);
   assert.equal(view(absent).shown, 4);
+});
+
+test("a malformed minimum never broadens a view or makes an export", () => {
+  for (const minMissing of ["-1", "01", "1.0", "1e2", "1 ", " 1", "9007199254740992", "foo"]) {
+    assert.equal(coverageSelection(rows, { minMissing }), null);
+    const result = view({ minMissing });
+    assert.equal(result.invalid, true);
+    assert.equal(result.shown, 0);
+    assert.deepEqual(coverageRecords(result.visible), []);
+  }
+  assert.equal(coverageSelection(rows, { minMissing: ["1", "2"] }), null);
+  assert.equal(coverageSelection(rows, { minMissing: "" }), null);
+});
+
+test("the minimum applies per measured cell, preserves the denominator and leaves baselines intact", () => {
+  const zero = view({ minMissing: "0" });
+  assert.equal(zero.shown, 45);
+  assert.equal(zero.total, 57);
+  assert.equal(zero.measured, 45);
+  assert.equal(zero.counts.Unknown, 0);
+  assert.equal(zero.missing, 16);
+  assert.equal(view({ status: "Unknown" }).missing, null);
+  assert.equal(view({ status: "Complete" }).missing, 0);
+  const visible = view({ minMissing: "14", season: "2025", compare: "2026", status: "Gaps" });
+  assert.equal(visible.shown, 1);
+  assert.equal(visible.missing, 14);
+  assert.equal(visible.counts.Partial, 1);
+  const [record] = coverageRecords(visible.visible);
+  assert.equal(record.field, "position_abbreviation");
+  assert.equal(record.comparison_season, 2026);
+  assert.equal(record.comparison_rows, null);
+  assert.equal(view({ minMissing: "15" }).shown, 0);
+});
+
+test("most missing combines visible seasons and preserves ties, measured zeroes and export order", () => {
+  const dataset = datasets[0];
+  const [latest, prior] = dataset.releases;
+  const sample = availability({
+    [latest.sha256]: { rows: latest.rowCount, populated: {
+      season: latest.rowCount - 4, value: latest.rowCount - 3, team_abbreviation: latest.rowCount,
+    } },
+    [prior.sha256]: { rows: prior.rowCount, populated: {
+      season: prior.rowCount, value: prior.rowCount - 2,
+    } },
+  });
+  const ranked = (filters: Partial<Filters>) => coverageView(sample, {
+    ...allCoverage, dataset: dataset.slug, order: "missing", ...filters,
+  });
+  const result = ranked({});
+  assert.deepEqual(result.visible.slice(0, 3).map(r => r.fieldMissing), [5, 4, 0]);
+  assert.equal(result.visible.at(-1)?.fieldMissing, null);
+  assert.equal(result.missing, 9);
+  assert.equal(ranked({ season: String(latest.year) }).visible[0].field, "season");
+  assert.equal(ranked({ minMissing: "3" }).missing, 7);
+  const unmeasured = ranked({ status: "Unknown" });
+  assert.deepEqual(unmeasured.visible.map(r => r.field), dataset.fields);
+  const filtered = ranked({ status: "Gaps", minMissing: "2" });
+  assert.deepEqual(coverageRecords(filtered.visible).map(r => [r.field, r.missing]),
+    [["value", 3], ["value", 2], ["season", 4]]);
 });
 
 test("the status filter does not redefine the summary denominator", () => {

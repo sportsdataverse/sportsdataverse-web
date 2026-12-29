@@ -135,7 +135,7 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
     >
       <summary
         className={clsx(
-          "relative flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+          "relative flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-2 font-headline text-[15px] font-bold uppercase tracking-wide outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
           active
             ? "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
             : "text-muted-foreground"
@@ -152,7 +152,7 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
             onClick={() => menu.current?.removeAttribute("open")}
             className="flex flex-col gap-0.5 rounded-sm px-2 py-1.5 hover:bg-secondary focus-visible:bg-secondary"
           >
-            <span className="font-display text-sm font-semibold uppercase tracking-wide">{l.label}</span>
+            <span className="font-headline text-sm font-bold uppercase tracking-wide">{l.label}</span>
             <span className="text-xs text-muted-foreground">{l.hint}</span>
           </Link>
         ))}
@@ -197,7 +197,7 @@ export default function SiteNav({ pricing }: { pricing: boolean }) {
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={clsx(
-                  "relative px-3 py-2 font-display text-[15px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
+                  "relative px-3 py-2 font-headline text-[15px] font-bold uppercase tracking-wide transition-colors hover:text-foreground",
                   active
                     ? "text-foreground after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-score"
                     : "text-muted-foreground"

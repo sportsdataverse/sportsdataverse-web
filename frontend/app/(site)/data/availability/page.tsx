@@ -14,7 +14,7 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
     intro="Check how often a field is populated. Select a season to compare it with another year or open a cell for row counts.">
     {initial ? <CoverageMatrix key={JSON.stringify(initial)} rows={rows} initial={initial} /> :
       <section className={panel}>
-        <h2 className="text-xl font-bold">This coverage view is unavailable</h2>
+        <h2 className="font-headline text-xl font-bold uppercase">This coverage view is unavailable</h2>
         <p>Choose a public dataset, field and season to create a new link.</p>
         <Link className={textLink} href="/data/availability">Browse all coverage</Link>
       </section>}
