@@ -1,9 +1,10 @@
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
-import ResultTable from "@components/site/ResultTable";
+import CatalogPreview from "@components/site/CatalogPreview";
+import { releaseLinks } from "@lib/qualityView";
 import ReleaseVerifier from "@components/site/ReleaseVerifier";
 import { catalogSelection } from "@lib/catalogView";
-import { qualityReports, reportLink, checked } from "@lib/publicQuality";
+import { qualityReports, releases, reportLink, checked } from "@lib/publicQuality";
 import { archive, license } from "@lib/publicData";
 
 export const metadata = { title: "Release quality and coverage" };
@@ -21,7 +22,7 @@ export default async function QualityPage({ searchParams }: {
   </PublicDataPage>;
   return <PublicDataPage current="quality" title="Release quality"
     intro="See when each historical file was published, what the snapshot covers and which checks passed.">
-    <ReleaseVerifier key={initial.slug + initial.year} {...initial} />
+    <ReleaseVerifier key={initial.slug + initial.year} {...initial} releases={releases} />
     <section className={panel}>
       <h2 className="text-xl font-semibold">Snapshot checked {checked.slice(0, 10)}</h2>
       <p>We compared each downloaded CSV with its published SHA-256 checksum and checked season values,
@@ -37,13 +38,16 @@ export default async function QualityPage({ searchParams }: {
       <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24"}>
         <h2 className="text-xl font-semibold">{dataset.league} · {dataset.title}</h2>
         <p className="text-sm text-muted-foreground">{cadence}</p>
-        <ResultTable rows={rows} />
+        <CatalogPreview heading="h3" label="Checks by season" rows={rows} />
         {dataset.slug === "nba-schedule" && <p>Lookup includes completed games only and omits postponed records.</p>}
         <details>
-          <summary className="cursor-pointer font-semibold">Check a version or report an issue</summary>
+          <summary className="cursor-pointer py-3 font-semibold">Check a version or report an issue</summary>
           <ul className="divide-y">{dataset.releases.map(r => <li key={r.year} className="space-y-1 py-3 text-sm">
-            <div className="flex flex-wrap justify-between gap-3">
+            <div className="flex flex-wrap justify-between gap-x-3 [&>a]:py-3">
               <a className={textLink} href={r.url}>{r.file}</a>
+              <a className={textLink} href={releaseLinks({ slug: dataset.slug, year: r.year }).path + "#verify-title"}>
+                Verify {r.year}
+              </a>
               <a className={textLink} href={reportLink(dataset.tag, r.year)!}>Report a {r.year} issue</a>
             </div>
             <code className="break-all">SHA-256 · {r.sha256}</code>

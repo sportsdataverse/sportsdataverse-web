@@ -55,3 +55,13 @@ export function reportLink(tag: string, year: number) {
   });
   return archive + "/issues/new?" + params;
 }
+
+// Project only verifier fields into the client. Keep samples, reports and definitions on the server.
+export const releases = qualityReports.flatMap(({ dataset, rows }) =>
+  dataset.releases.map(release => ({
+    checked, slug: dataset.slug, name: dataset.league + " · " + dataset.title, year: release.year,
+    file: release.file, url: release.url, sha256: release.sha256, updated: release.updated,
+    rows: release.rowCount, status: rows.find(row => row.Season === release.year)?.Check ?? "Missing",
+  })));
+
+export type PublicRelease = (typeof releases)[number];
