@@ -48,9 +48,11 @@ Plans also differ in how many rows one request can return, and in features: NBA 
 
 Some datasets aren't licensed for resale, so the API doesn't serve them on any plan, Enterprise included, and they're never in a bulk export:
 
-- betting odds and anything derived from odds, such as lines, props and market prices.
+- betting odds datasets, such as sportsbook lines, player props and prediction-market prices.
 
-We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. Before publishing, the API must match this section: today sdv-db denies the odds tables but still serves odds columns inside other tables (nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns) and cfb.matchup_line (tiers.py DENIED_TABLE_PREFIXES). Also before publishing: set SDV_API_DEFAULT_TIER=free (L1), because an owner with no account row still defaults to the internal tier, which skips the deny list and the monthly quota. */}
+We may add to this list when a source's terms require it. If that removes data from your plan, Section 8 applies. {/* LEGAL-REVIEW: final list after the source-licensing read (L14), and whether removing a source mid-subscription needs a refund or credit. The odds tables are denied (sdv-db tiers.py DENIED_TABLE_PREFIXES); line columns inside other tables stay on every plan (owner, 2026-12-28), such as nfl.schedule moneyline and spread_odds, nfl.pbp vegas_wp and spread_line, the basketball pbp spread columns and cfb.matchup_line. Before publishing: set SDV_API_DEFAULT_TIER=free (L1), because an owner with no account row still defaults to the internal tier, which skips the deny list and the monthly quota. */}
+
+Game data can still include a game's betting line. Some schedules, matchups and play-by-play carry a point spread, total or moneyline, and some win probabilities use the line.
 
 ## 5. Billing
 

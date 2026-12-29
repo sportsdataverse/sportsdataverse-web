@@ -65,9 +65,11 @@ The site's text, design and code, our models and the SportsDataverse name and lo
 
 Our data comes from public sources, including league and media websites, and is processed by our code. Some datasets aren't licensed for resale, so no API plan serves them, free or paid:
 
-- betting odds and anything derived from odds, such as lines, props and market prices.
+- betting odds datasets, such as sportsbook lines, player props and prediction-market prices.
 
-{/* LEGAL-REVIEW: source-licensing language after the source read (ESPN-derived data, odds, prediction markets, CFBD columns, NCAA). The register tracks this as L14. Before publishing, the API must match this list: today it still serves odds columns inside other tables and cfb.matchup_line (see the note in the API and Commercial Terms, Section 4). */}
+Game data can still include a game's betting line. Some schedules, matchups and play-by-play carry a point spread, total or moneyline, and some win probabilities use the line.
+
+{/* LEGAL-REVIEW: source-licensing language after the source read (ESPN-derived data, odds, prediction markets, CFBD columns, NCAA). The register tracks this as L14. Line columns inside other tables stay on every plan (owner, 2026-12-28; see the note in the API and Commercial Terms, Section 4). */}
 
 ## 6. Open Releases and the free data releases
 
