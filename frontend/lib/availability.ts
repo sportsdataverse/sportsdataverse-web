@@ -24,8 +24,16 @@ export function availability(measures: Measurements) {
     cells: years.map(year => {
       const release = d.releases.find(r => r.year === year);
       const measured = release && measures[release.sha256];
-      const count = measured && measured.rows === release?.rowCount ? measured.populated[field] : undefined;
-      return { year, ...coverageCell(count, release?.rowCount) };
+      const count = measured && measured.rows === release?.rowCount ? measured.populated?.[field] : undefined;
+      const cell = coverageCell(count, release?.rowCount);
+      const populated = cell.status === "Unknown" ? null : count ?? null;
+      return {
+        year, ...cell,
+        detail: release ? cell.detail : "No public release for this season.",
+        total: release?.rowCount ?? null,
+        populated,
+        missing: release && populated !== null ? release.rowCount - populated : null,
+      };
     }),
   })));
 }
