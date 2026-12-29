@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@components/ui/button";
+import { buttonVariants } from "@components/ui/buttonVariants";
 import { archive, license } from "@lib/publicData";
 import { releaseText, rowChange, type Dataset, type Release } from "@lib/catalogView";
-import ResultTable from "./ResultTable";
+import CatalogPreview from "./CatalogPreview";
 import { control, textLink } from "./PublicDataPage";
+
+const action = buttonVariants({ variant: "outline", className: "min-h-11" });
 
 function CompareRelease({ dataset, release }: { dataset: Dataset; release: Release }) {
   const [year, setYear] = useState("");
@@ -35,10 +37,11 @@ function CompareRelease({ dataset, release }: { dataset: Dataset; release: Relea
 
 // The parent keys this panel by release, so pending clipboard feedback cannot follow a season switch.
 export default function CatalogRelease({ dataset, release }: { dataset: Dataset; release: Release }) {
-  const { link, citation } = releaseText(dataset, release);
+  const { link, coveragePath, citation } = releaseText(dataset, release);
   const [message, setMessage] = useState("");
   const [fallback, setFallback] = useState("");
   const [busy, setBusy] = useState(false);
+  const [definitions, setDefinitions] = useState(false);
 
   async function copy(label: string, value: string) {
     setBusy(true);
@@ -56,45 +59,50 @@ export default function CatalogRelease({ dataset, release }: { dataset: Dataset;
   }
 
   return <>
-    <p className="break-words text-sm">Key fields · <code>{dataset.keys.join(", ")}</code></p>
+    <div className="flex flex-wrap items-center gap-x-5">
+      <a className={textLink + " py-3"} href={release.url}>Download {release.year} CSV</a>
+      <a className={textLink + " py-3"} href="#catalog-sample">View sample</a>
+    </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h3 className="font-semibold">Sample · {release.sample.length} of {release.rowCount.toLocaleString("en-US")} rows</h3>
         <p className="text-sm text-muted-foreground">CSV published <time dateTime={release.updated}>{release.updated.slice(0, 10)} UTC</time></p>
       </div>
-      <a className={textLink + " py-3"} href={release.url}>Download {release.year} CSV</a>
+      <CompareRelease dataset={dataset} release={release} />
     </div>
-    <CompareRelease dataset={dataset} release={release} />
-    <ResultTable rows={release.sample} />
+    <div id="catalog-sample" className="scroll-mt-24" tabIndex={-1}>
+      <CatalogPreview label="Sample rows" rows={release.sample} />
+    </div>
+    <p className="break-words text-sm">Key fields · <code>{dataset.keys.join(", ")}</code></p>
     <div className="space-y-2 text-sm">
       <p className="text-muted-foreground">Selected rows from ESPN via{" "}
         <a className={textLink} href={archive + "/releases/tag/" + dataset.tag}>SportsDataverse</a>
         {" "}· <a className={textLink} href={license}>CC BY 4.0</a>
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => copy("Link", link)}>Copy link</Button>
-        <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => copy("Citation", citation)}>Copy citation</Button>
+        <button type="button" className={action} disabled={busy} onClick={() => copy("Link", link)}>Copy link</button>
+        <button type="button" className={action} disabled={busy} onClick={() => copy("Citation", citation)}>Copy citation</button>
       </div>
       <details>
         <summary className="cursor-pointer py-3 font-semibold">Release details</summary>
         <p className="break-all">{release.file} · {release.updated}</p>
         <p className="my-2">SHA-256 · <code className="break-all">{release.sha256}</code></p>
-        <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => copy("SHA-256", release.sha256)}>Copy SHA-256</Button>
+        <button type="button" className={action} disabled={busy} onClick={() => copy("SHA-256", release.sha256)}>Copy SHA-256</button>
       </details>
       <p role="status">{message}</p>
       {fallback && <textarea className={control} aria-label="Text to copy" rows={4} readOnly value={fallback}
         onFocus={e => e.currentTarget.select()} />}
     </div>
     <div className="flex flex-wrap gap-4 text-sm">
-      <Link className={textLink} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
-      <Link className={textLink} href={"/data/availability?dataset=" + dataset.slug}>Field coverage by season</Link>
-      <Link className={textLink} href={"/data/quality#" + dataset.slug}>Release quality and corrections</Link>
+      <Link className={textLink} prefetch={false} href={"/data/releases#" + dataset.slug}>Other seasons and open packages</Link>
+      <Link className={textLink} prefetch={false} href={coveragePath}>Field coverage by season</Link>
+      <Link className={textLink} prefetch={false} href={"/data/quality#" + dataset.slug}>Release quality and corrections</Link>
     </div>
-    <details className="border-y py-3">
+    <details className="border-y py-3" onToggle={e => setDefinitions(e.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold">Field definitions ({dataset.fields.length})</summary>
       <p className="my-3 text-sm">This guide covers the sample columns. The archive file includes additional fields.</p>
-      <ResultTable rows={dataset.definitions} />
-      <Link className={textLink} href="/data/tutorial">Try a historical API query</Link>
+      {definitions && <CatalogPreview label="Sample fields" rows={dataset.definitions} />}
+      <Link className={textLink} prefetch={false} href="/data/tutorial">Try a historical API query</Link>
     </details>
   </>;
 }

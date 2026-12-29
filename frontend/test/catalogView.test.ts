@@ -18,6 +18,13 @@ test("every release link reopens its exact public sample, CSV and checksum", () 
   }
 });
 
+test("coverage links carry only the approved release identity for every sample", () => {
+  for (const dataset of datasets) for (const release of dataset.releases) {
+    const { coveragePath } = releaseText(dataset, release);
+    assert.equal(coveragePath, "/data/availability?dataset=" + dataset.slug + "&season=" + release.year);
+  }
+});
+
 test("missing, duplicate, unknown and stale identifiers cannot select another download", () => {
   assert.deepEqual(catalogSelection({}), { slug: "", year: "" });
   const dataset = "mbb-rosters", season = "2025";

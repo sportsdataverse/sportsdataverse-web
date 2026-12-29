@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@components/ui/button";
+import { buttonVariants } from "@components/ui/buttonVariants";
 import { catalogView, changeSeason, emptyFilters, fields, matchingFields, seasons, type Selection } from "@lib/catalogView";
 import CatalogRelease from "./CatalogRelease";
 import { control, panel } from "./PublicDataPage";
 
-const input = control + " min-h-11 min-w-0";
+const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const label = "grid min-w-0 gap-1.5 text-sm font-medium";
 
 export default function DatasetCatalog({ initial }: { initial: Selection }) {
   const [filters, setFilters] = useState(emptyFilters);
+  const [expanded, setExpanded] = useState(false);
   const [selected, select] = useState(initial);
   const { term, league, season, field } = filters;
   const { results, dataset, release } = catalogView(filters, selected);
+  const active = [league, season, field].filter(Boolean).length;
+  const matches = dataset && matchingFields(dataset, term);
 
   // Keep a shared link in sync while browsing without leaking search terms to the URL.
   const slug = dataset?.slug, year = release?.year;
@@ -39,42 +42,54 @@ export default function DatasetCatalog({ initial }: { initial: Selection }) {
   }
 
   return <>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 sm:grid-cols-4">
       <label className={label}>Find a dataset
         <input type="search" value={term} className={input} placeholder="Try rebounds or full_name"
           onChange={e => filter({ term: e.target.value })} />
       </label>
-      <label className={label}>League
-        <select className={input} value={league} onChange={e => filter({ league: e.target.value })}>
-          <option value="">All leagues</option><option>NBA</option><option value="MBB">Men’s college basketball</option>
-        </select>
-      </label>
-      <label className={label}>Release season
-        <select className={input} value={season} onChange={e => filter({ season: e.target.value })}>
-          <option value="">All seasons</option>
-          {seasons.map(y => <option key={y}>{y}</option>)}
-        </select>
-      </label>
-      <label className={label}>Sample field
-        <select className={input} value={field} onChange={e => filter({ field: e.target.value })}>
-          <option value="">All sample fields</option>
-          {fields.map(f => <option key={f}>{f}</option>)}
-        </select>
-      </label>
+      <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11 sm:hidden" })} aria-expanded={expanded}
+        aria-controls="catalog-filters" onClick={() => setExpanded(!expanded)}>
+        Filters{active > 0 && " (" + active + ")"}
+      </button>
+      <div id="catalog-filters" className={"col-span-full gap-3 sm:col-span-3 sm:grid sm:grid-cols-3" + (expanded ? " grid" : " hidden")}>
+        <label className={label}>League
+          <select className={input} value={league} onChange={e => filter({ league: e.target.value })}>
+            <option value="">All leagues</option><option>NBA</option><option value="MBB">Men’s college basketball</option>
+          </select>
+        </label>
+        <label className={label}>Release season
+          <select className={input} value={season} onChange={e => filter({ season: e.target.value })}>
+            <option value="">All seasons</option>
+            {seasons.map(y => <option key={y}>{y}</option>)}
+          </select>
+        </label>
+        <label className={label}>Sample field
+          <select className={input} value={field} onChange={e => filter({ field: e.target.value })}>
+            <option value="">All sample fields</option>
+            {fields.map(f => <option key={f}>{f}</option>)}
+          </select>
+        </label>
+      </div>
     </div>
-    <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="grid items-start gap-3 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <p className="text-sm text-muted-foreground" role="status">{results.length} matching {results.length === 1 ? "dataset" : "datasets"}</p>
-          <Button variant="ghost" className="min-h-11 px-2" onClick={() => {
+          <button type="button" className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-11" })} onClick={() => {
             setFilters(emptyFilters);
             select({ slug: "", year: "" });
-          }}>Clear filters</Button>
+          }}>Clear filters</button>
         </div>
+        {dataset && <label className={label + " lg:hidden"}>Dataset
+          <select className={input} value={dataset.slug} onChange={e => select({ slug: e.target.value, year: "" })}>
+            {results.map(d => <option key={d.slug} value={d.slug}>{d.league} · {d.title}</option>)}
+          </select>
+        </label>}
+        {matches && matches.length > 0 && <p className="break-words text-sm lg:hidden">Fields found · {matches.join(", ")}</p>}
         {results.map(d => {
           const matches = matchingFields(d, term);
           return <button key={d.slug} type="button" aria-pressed={d === dataset}
-            className="block w-full cursor-pointer rounded-lg border bg-card p-3 text-left hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5"
+            className="hidden w-full cursor-pointer rounded-lg border bg-card p-3 text-left hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/5 lg:block"
             onClick={() => select({ slug: d.slug, year: d === dataset ? String(year) : "" })}>
             <span className="text-xs font-semibold text-primary">{d.league} · Free</span>
             <strong className="block">{d.title}</strong>

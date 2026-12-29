@@ -54,6 +54,7 @@ export function releaseText(dataset: Dataset, release: Release) {
   const params = new URLSearchParams({ dataset: dataset.slug, season: String(release.year) });
   return {
     link: SITE + "/data/catalog?" + params,
+    coveragePath: "/data/availability?" + params,
     citation: [
       "ESPN via SportsDataverse", dataset.league + " " + dataset.title, release.year + " season",
       "Published " + release.updated, release.url, "CC BY 4.0 " + license,
