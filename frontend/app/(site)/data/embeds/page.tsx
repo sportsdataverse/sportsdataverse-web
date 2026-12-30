@@ -21,7 +21,8 @@ export default function EmbedsPage() {
       {publicCharts.map(chart => <a key={chart.id} href={"#" + chart.id} className={action}>{chart.season}</a>)}
       <a href={"/api/public/charts/" + collectionId + "/csv"} download className={action}>All seasons CSV</a>
     </nav>
-    <p className="text-sm">Ranked by <code>totalRebounds</code>. Run each season’s SQL example and compare the first five rows.</p>
+    <p className="text-sm">Ranked by <code>totalRebounds</code>. The 2026 file mixes samples of 4 to 82 games.
+      {" "}<a className={textLink} href="/data/benchmarks?season=2026&metric=avgRebounds">Compare rebounds per game with a minimum sample</a>.</p>
     {publicCharts.map((chart, index) => {
       const { rows, total, links, sql, markdown } = chartEmbed(chart);
       return <section key={chart.id} id={chart.id} aria-labelledby={chart.id + "-title"} tabIndex={-1}
