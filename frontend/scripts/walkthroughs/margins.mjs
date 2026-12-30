@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 export default async function margins(page, base) {
   await page.goto(base + "/data/margins", { waitUntil: "networkidle" });
   const main = page.locator("main");
-  await main.getByLabel("Designation", { exact: true }).selectOption("Away");
+  await main.getByRole("combobox", { name: "Designation", exact: true }).selectOption("Away");
   await main.getByLabel("Close through (points)").fill("3");
   await main.getByLabel("Wide from (points)").fill("12");
   await main.getByRole("button", { name: "Compare margins" }).press("Enter");
