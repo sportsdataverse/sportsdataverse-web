@@ -168,6 +168,9 @@ function LearnMenu({ pathname }: { pathname: string | null }) {
 export default function SiteNav({ pricing }: { pricing: boolean }) {
   const pathname = usePathname();
   const { data: session } = useSession();
+  // Public data tools have their own routes and downloads. Avoid fetching the
+  // homepage and every primary destination while the reader is working.
+  const prefetch = pathname?.startsWith("/data/") ? false : null;
   const links = pricing || session?.isOrgMember ? [...LINKS, { href: "/pricing", label: "Pricing" }] : LINKS;
   const drawer = useRef<HTMLDialogElement>(null);
   // Back / forward can change the route without a click in the drawer.
@@ -181,7 +184,7 @@ export default function SiteNav({ pricing }: { pricing: boolean }) {
         Skip to content
       </a>
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
-        <Link href="/" className="mr-2 flex items-baseline gap-2">
+        <Link href="/" prefetch={prefetch} className="mr-2 flex items-baseline gap-2">
           <span className="font-script text-xl leading-none text-primary">
             SportsDataverse
           </span>
@@ -195,6 +198,7 @@ export default function SiteNav({ pricing }: { pricing: boolean }) {
               <Link
                 key={l.href}
                 href={l.href}
+                prefetch={prefetch}
                 aria-current={active ? "page" : undefined}
                 className={clsx(
                   "relative px-3 py-2 font-headline text-[15px] font-bold uppercase tracking-wide transition-colors hover:text-foreground",
