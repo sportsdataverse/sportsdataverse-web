@@ -31,6 +31,9 @@ export default function TutorialPage() {
     </section>
     <section className={panel}>
       <ApiSandbox />
+      <Link prefetch={false} className={textLink + " inline-flex min-h-11 items-center text-sm"} href="/data/practice">
+        Practice collecting a season within a call budget
+      </Link>
       <h2 className="scroll-mt-24 text-xl font-bold" id="examples" tabIndex={-1}>2. Request three games</h2>
       <p>Set <code>SDV_API_KEY</code> privately in your terminal environment. Choose one example.
         Run JavaScript in a Node.js module. Keep your key out of browser code and shared notebooks.</p>
