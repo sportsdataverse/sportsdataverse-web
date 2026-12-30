@@ -115,6 +115,7 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
         They do not establish cause or predict an individual game.</p>
       <div className="flex flex-wrap gap-x-5 text-sm">
         <a className={action} href={link({x:vertical.key,y:horizontal.key}) + "#results"}>Swap axes</a>
+        <a className={action} href={"/data/similar?" + new URLSearchParams({season:String(year),team:focus.code,min})}>Find similar teams</a>
         <a className={action} href={link() + "#results"}>Link to study</a>
         <a className={action} href="/data/relationships">Reset comparison</a>
         <a className={action} download href={link().replace("?", "/table.csv?")}>Download {rows.length} teams (CSV)</a>
