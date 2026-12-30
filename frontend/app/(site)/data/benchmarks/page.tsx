@@ -55,6 +55,7 @@ export default async function BenchmarksPage({ searchParams }: { searchParams: P
             Difference from the median {signed(selected.gap)}{key.endsWith("Pct") && " percentage points"}.</p>
             : <p>Below the minimum. <a className={textLink} href={link({ min: "1" }) + "#results"}>Include shorter samples</a></p>}
           <div className="flex flex-wrap gap-x-5 text-sm">
+            <a className={action} href={link({ season: String(Math.max(2025, year)) }).replace("/benchmarks?", "/movers?")}>Compare seasons</a>
             <a className={action} href={teamGames(source.file, focus.name)}>Open game log</a>
             <a className={action} href={link() + "#results"}>Link to rankings</a>
           </div>
