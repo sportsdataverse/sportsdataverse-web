@@ -11,6 +11,9 @@ export default function ProfilePage() {
       Find gaps and repeats before joining your data. The profiler reads the file on this device.
     </PageHeader>
     <CsvProfiler />
+    <Link href="/data/reconcile" prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}>
+      Compare two CSV versions by key
+    </Link>
     <p className="text-sm">For SportsDataverse downloads, <Link href="/data/quality" prefetch={false} className={textLink}>
       verify the release checksum</Link> separately. A complete column can still contain incorrect values.</p>
   </div>;
