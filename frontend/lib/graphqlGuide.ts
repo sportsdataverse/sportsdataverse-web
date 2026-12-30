@@ -213,11 +213,11 @@ export const limits: [string, string][] = [
 ];
 
 export const errors: [string, string][] = [
-  ["200 with errors", "The query ran but something in it failed, such as sorting on a number the league doesn’t have. Always check for errors, even on a 200."],
-  ["400", "The query was refused before it ran: a misspelled field, or over a limit. The message says which."],
+  ["200 with errors", "The query ran but something in it failed, such as sorting on a number the league doesn’t have, or too many values in a filter. Always check for errors, even on a 200."],
+  ["400", "The query was refused before it ran: a misspelled field, or over most of the limits above. The message says which."],
   ["401", "The key is missing, wrong or disabled."],
   ["403", "The key can’t use GraphQL, or the account has too many live updates open."],
-  ["404", "Live updates only: the game isn’t in progress."],
+  ["404", "Live updates only: there are none for that game, because it isn’t on or ended some days ago."],
   ["413", "The request is over 100,000 bytes."],
   ["429", "Too many requests at once, in the minute or in the month. Wait for the time in Retry-After."],
   ["503", "The query ran out of time, or the server is busy. Wait for the time in Retry-After, and ask for less if it happens again."],

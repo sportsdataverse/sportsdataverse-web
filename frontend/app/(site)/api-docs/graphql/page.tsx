@@ -25,6 +25,7 @@ const sections = [
   ["when", "When to use it"],
   ["first", "First query"],
   ["fields", "What you can ask for"],
+  ["reading", "How to read a query"],
   ["paging", "Paging"],
   ["finder", "Finding games"],
   ["live", "Live updates"],
@@ -45,7 +46,7 @@ function Examples({ code, what }: { code: Record<string, string>; what: string }
   return Object.entries(code).map(([language, text], i) => (
     <details key={language} open={i === 0} className="border-t pt-3">
       <summary className="cursor-pointer py-3 font-medium">{language}</summary>
-      <CodeSnippet label={`${what} in ${language}`} format={language} code={text} rows={text.split("\n").length + 2} />
+      <CodeSnippet wrap="off" label={`${what} in ${language}`} format={language} code={text} rows={text.split("\n").length + 2} />
     </details>
   ));
 }
@@ -53,7 +54,7 @@ function Examples({ code, what }: { code: Record<string, string>; what: string }
 function Pairs({ label, head, rows, code = false }: { label: string; head: [string, string]; rows: [string, string][]; code?: boolean }) {
   return (
     <div role="region" aria-label={label} tabIndex={0} className="overflow-auto rounded-md border text-sm">
-      <table aria-label={label} className="w-full text-left align-top tabular-nums [&_td]:p-2 [&_th]:p-2 [&_thead]:bg-muted">
+      <table className="w-full text-left align-top tabular-nums [&_td]:p-2 [&_th]:p-2 [&_thead]:bg-muted">
         <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
         <tbody>
           {rows.map(([name, text]) => (
@@ -107,9 +108,9 @@ export default async function GraphqlGuidePage() {
           terminal’s environment first.
         </p>
         <Examples code={firstCode} what="First query" />
-        <details className="border-t pt-3">
+        <details open className="border-t pt-3">
           <summary className="cursor-pointer py-3 font-medium">The answer</summary>
-          <CodeSnippet label="Answer to the first query" format="JSON" code={firstAnswer} rows={firstAnswer.split("\n").length + 2} />
+          <CodeSnippet wrap="off" label="Answer to the first query" format="JSON" code={firstAnswer} rows={firstAnswer.split("\n").length + 2} />
         </details>
         <p>
           What you asked for is under <code className={mono}>data</code>. <code className={mono}>extensions.cost</code>{" "}
@@ -131,7 +132,7 @@ export default async function GraphqlGuidePage() {
             <code className={mono}>MBB</code> or <code className={mono}>WBB</code> for basketball.
           </li>
           <li>Ids are ESPN’s.</li>
-          <li>A football season is the year it starts. An NBA or college basketball season is the year it ends: 2024-25 is 2025.</li>
+          <li>A football season is the year it starts. An NBA or college basketball season is the year it ends: 2024-25 is 2025. A WNBA season is its calendar year.</li>
           <li>Rates are fractions: 0.45 is 45%.</li>
           <li>A field that one league doesn’t have comes back null. Filtering or sorting on it is an error.</li>
         </ul>
@@ -140,6 +141,27 @@ export default async function GraphqlGuidePage() {
           in the <code className={mono}>Authorization</code> header. It reads the list from the API and suggests names
           as you type.
         </p>
+      </section>
+
+      <section className={panel}>
+        <Heading id="reading" />
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            Round brackets say which rows: <code className={mono}>season: {"{ eq: 2024 }"}</code> is the 2024 season.
+            Besides <code className={mono}>eq</code> there are <code className={mono}>gte</code> (at least),{" "}
+            <code className={mono}>lte</code> (at most) and <code className={mono}>in</code> (any of a list).
+          </li>
+          <li>Curly brackets say which fields to send back.</li>
+          <li>
+            A list’s rows are under <code className={mono}>nodes</code>. <code className={mono}>orderBy</code> takes a
+            field’s name in capitals with <code className={mono}>_ASC</code> or <code className={mono}>_DESC</code>{" "}
+            after it, such as <code className={mono}>START_DATE_ASC</code>.
+          </li>
+          <li>
+            A name that starts with <code className={mono}>$</code> is filled in from{" "}
+            <code className={mono}>variables</code>, sent beside the query, so the query stays the same from call to call.
+          </li>
+        </ul>
       </section>
 
       <section className={panel}>
@@ -161,7 +183,7 @@ export default async function GraphqlGuidePage() {
           every 40-point game in women’s college basketball since the 2019-20 season. <code className={mono}>count</code>{" "}
           is how many there are, and <code className={mono}>leaders</code> is who has the most.
         </p>
-        <CodeSnippet label="Game finder query" format="query" code={queries.finder} rows={queries.finder.split("\n").length + 2} />
+        <CodeSnippet wrap="off" label="Game finder query" format="query" code={queries.finder} rows={queries.finder.split("\n").length + 2} />
         <p>
           It has no pages, so narrow the search to see more. Add <code className={mono}>unit: TEAM</code> or{" "}
           <code className={mono}>unit: COACH</code> to search team games or a head coach’s.
@@ -178,7 +200,12 @@ export default async function GraphqlGuidePage() {
         </p>
         <Examples code={liveCode} what="Live updates" />
         <ul className="list-disc space-y-2 pl-5">
-          <li>The Node.js example needs <code className={mono}>npm install graphql graphql-sse</code>. It reconnects by itself if the connection drops.</li>
+          <li>
+            Save the Node.js example as <code className={mono}>live.mjs</code> and run{" "}
+            <code className={mono}>npm install graphql graphql-sse</code> first. It reconnects by itself if the
+            connection drops. If there are no live updates for the game, it tries for about half a minute, then stops
+            with a 404.
+          </li>
           <li>When <code className={mono}>reset</code> is true, throw away the plays you hold and keep the ones in that message.</li>
           <li>
             To pick up where you stopped, send the last play’s <code className={mono}>playId</code> as{" "}
@@ -197,11 +224,12 @@ export default async function GraphqlGuidePage() {
       <section className={panel}>
         <Heading id="limits" />
         <p>
-          A query costs one call, plus one for each further 1,000 rows it could read. The API works that out from{" "}
+          A query costs one call for each 1,000 rows it could read, rounded up, so the smallest costs one. The API works that out from{" "}
           <code className={mono}>first</code> before it runs anything, so ask for the page size you need. Asking for{" "}
           <code className={mono}>totalCount</code> counts as 1,000 rows, and so does a{" "}
           <code className={mono}>gameFinder</code>, <code className={mono}>playerGames</code> or{" "}
-          <code className={mono}>basketballPlayerGames</code> search. Live updates cost one call to open and one for
+          <code className={mono}>basketballPlayerGames</code> search, on top of the rows it returns: those searches
+          cost at least two calls. Live updates cost one call to open and one for
           every 10 minutes they stay open.
         </p>
         <Pairs label="Limits" head={["Limit", "Value"]} rows={limits} />
