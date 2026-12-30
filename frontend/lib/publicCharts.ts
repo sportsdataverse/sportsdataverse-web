@@ -21,6 +21,6 @@ export const publicCharts = leaders.map(([season, totals]) => {
   <img src="${SITE}${path}" width="480" height="290" alt="${alt}" style="width:100%;height:auto">
   <figcaption><a href="${link}">SportsDataverse · Source and chart details</a></figcaption>
 </figure>`;
-  return { id, title, rows, alt, path, source, snippet };
+  return { id, title, season, rows, alt, path, source, link, snippet };
 });
 export type PublicChart = typeof publicCharts[number];

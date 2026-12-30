@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { releaseLinks } from "@lib/qualityView";
 import { type PlanFile, releaseId, releaseManifest, releasePlan, toggleFiles } from "@lib/releasePlan";
 import { control, textLink } from "./PublicDataPage";
+
+const RestorePlan = dynamic(() => import("./RestorePlan"), {
+  loading: () => <p role="status">Loading plan reader…</p>,
+});
 
 const action = buttonVariants({ variant: "outline", className: "min-h-11" });
 const secondary = buttonVariants({ variant: "ghost", size: "sm", className: "min-h-11 max-sm:px-2" });
@@ -71,11 +76,14 @@ type Props = { releases: PlanFile[]; initial: string[] | null; license: string }
 
 export default function ReleasePlan({ releases, initial, license }: Props) {
   const [selection, setSelection] = useState(initial);
+  const [previous, setPrevious] = useState<string[] | null>(null);
+  const [restore, setRestore] = useState(false);
   const ids = selection ?? [];
   const plan = releasePlan(releases, ids);
   const count = plan.selected.length;
 
-  function select(next: string[]) {
+  function select(next: string[], undo = false) {
+    setPrevious(undo ? null : ids);
     setSelection(next);
     window.history.replaceState(null, "", releasePlan(releases, next).path + window.location.hash);
   }
@@ -99,7 +107,22 @@ export default function ReleasePlan({ releases, initial, license }: Props) {
           {plan.datasets} {plan.datasets === 1 ? "dataset" : "datasets"} · {plan.seasons} {plan.seasons === 1 ? "season" : "seasons"}
         </span>
       </p>
+      <div className="flex flex-wrap items-center gap-1 text-sm max-sm:grid max-sm:grid-cols-2">
+        <span>By season</span>
+        {[...new Set(releases.map(r => r.year))].sort((a, b) => b - a).map(year => {
+          const keys = releases.filter(r => r.year === year).map(releaseId);
+          const all = keys.every(id => ids.includes(id));
+          return <button key={year} className={secondary} onClick={() => select(toggleFiles(ids, keys))}>
+            {all ? "Remove" : "Add"} {year}
+          </button>;
+        })}
+        {previous && <button className={secondary} onClick={() => select(previous, true)}>Undo change</button>}
+      </div>
       <PlanActions key={plan.path} plan={plan} license={license} />
+      <button className={secondary} aria-expanded={restore} onClick={() => setRestore(open => !open)}>
+        Restore a saved plan
+      </button>
+      {restore && <RestorePlan key={plan.path} releases={releases} ids={ids} select={select} />}
     </div>
     {[...new Set(releases.map(r => r.slug))].map(slug => {
       const group = releases.filter(r => r.slug === slug);
