@@ -1,0 +1,15 @@
+import ToolDirectory from "@components/site/ToolDirectory";
+import PublicDataPage from "@components/site/PublicDataPage";
+import { readKit } from "@lib/toolDirectory";
+
+export const metadata = { title: "Data tools" };
+
+export default async function ToolsPage({ searchParams }: {
+  searchParams: Promise<{ kit?: string | string[] }>;
+}) {
+  const kit = readKit((await searchParams).kit);
+  return <PublicDataPage current="tools" title="Find a data tool"
+    intro="Choose a task or build a list of tools to revisit. Start with a season archive, practice data or your own CSV.">
+    <ToolDirectory key={kit?.join(",") ?? "invalid"} initial={kit} />
+  </PublicDataPage>;
+}
