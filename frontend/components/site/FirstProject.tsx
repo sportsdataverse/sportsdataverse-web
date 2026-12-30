@@ -2,11 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@components/ui/button";
-import { tutorialSample } from "@lib/publicTutorial";
-import ResultTable from "./ResultTable";
+import type { archivedGames } from "@lib/tutorialScores";
+import TutorialTable from "./TutorialTable";
 
-export default function FirstProject({ enabled }: { enabled: boolean }) {
-  const [limit, set] = useState(tutorialSample.length);
+export default function FirstProject({ enabled, games }: { enabled: boolean; games: typeof archivedGames }) {
+  const [limit, set] = useState(games.length);
   const [ran, show] = useState(false);
   return (
     <section className="space-y-3">
@@ -25,7 +25,7 @@ export default function FirstProject({ enabled }: { enabled: boolean }) {
             show(false);
           }}
         >
-          {tutorialSample.map((_, i) => (
+          {games.map((_, i) => (
             <option key={i} value={i + 1}>
               {i + 1}
             </option>
@@ -37,14 +37,7 @@ export default function FirstProject({ enabled }: { enabled: boolean }) {
       </Button>
       {ran && (
         <>
-          <ResultTable
-            rows={tutorialSample
-              .slice(0, limit)
-              .map((r) => ({
-                ...r,
-                "Home margin": r.home_score - r.away_score,
-              }))}
-          />
+          <TutorialTable stack label="Archived project preview" rows={games.slice(0, limit)}/>
           {enabled ? (
             <Link
               prefetch={false}
