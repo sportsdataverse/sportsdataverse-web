@@ -87,6 +87,8 @@ export default async function MoversPage({ searchParams }: { searchParams: Promi
         </div>
       </div>
       <div className="flex flex-wrap gap-x-5 text-sm">
+        <a className={action} href={"/data/weights?" + new URLSearchParams({season:String(year),team:focus.code,min,
+          [key]:ascending ? "-1" : "1"})}>Build a weighted ranking</a>
         <a className={action} href={link() + "#results"}>Link to comparison</a>
         <a className={action} href={link({order:order === "high" ? "low" : "high"}) + "#results"}>Reverse order</a>
         <a className={action} download href={link().replace("?", "/table.csv?")}>Download {rows.length} teams (CSV)</a>
