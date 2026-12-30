@@ -312,6 +312,19 @@ check([
   ['nfl', 'QBs since last season', `${NFL}&season__gte=2025`, []],
   ['nfl', 'Alabama QBs this season', `${CFB}&team_id=333&season=2026`, []],
   ['mbb', 'Kansas this season', 'schema=mbb&table=player_box&team_id=2305&season=2027', []],
+  // the season is the league's that is left once the teams are dropped
+  ['mbb', 'Chiefs or Bills this season', 'schema=mbb&table=player_box&season=2027', ['Chiefs or Bills']],
+  ['mbb', 'Chiefs or Bills since last season', 'schema=mbb&table=player_box&season__gte=2026', ['Chiefs or Bills']],
+  ['nba', 'Chiefs or Bills this season', 'schema=cfb&table=', ['Chiefs or Bills this season']],
+  // two seasons joined, one of them relative: neither half alone
+  ['nfl', 'QBs last season or this season', NFL, ['last season or this season']],
+  ['nfl', 'QBs 2023 or last season', NFL, ['2023 or last season']],
+  ['nfl', 'QBs last season and 2020-2022', NFL, ['last season and 2020-2022']],
+  ['nfl', 'QBs since 2020 and before last season', `${NFL}&season__lt=2025&season__gte=2020`, []],
+  ['nfl', 'QBs last season, 10+ games', `${NFL}&games__gte=10&season=2025`, []],
+  // small words between two teams don't part them
+  ['cfb', 'QBs on Alabama and on Georgia', CFB, ['Alabama', 'Georgia']],
+  ['cfb', 'QBs on Alabama or not on Georgia', CFB, ['Alabama or not', 'Georgia']],
   // shorter stretches: the tables are one row a season
   ['nfl', 'QBs last week', NFL, ['last week']],
   ['nfl', 'QBs in week 5', NFL, ['week 5']],
@@ -349,4 +362,11 @@ test('"this season" turns over at midnight in New York, and has no answer betwee
 test('a table kept for two positions says which words it came from', () => {
   const chips = ask('cfb', 'WRs and TEs 2024').chips.filter((c) => c.kind === 'table');
   assert.deepEqual(chips.map((c) => [c.display, c.implied]), [['receiving', 'from WRs and TEs']]);
+});
+
+test('a school is not read when the Data API has no college football', () => {
+  const only = ask('nfl', 'Alabama QBs', { schemas: ['nfl'] });
+  assert.deepEqual(only.ignored, ['Alabama']);
+  assert.equal(only.chips.some((c) => c.kind === 'team'), false);
+  assert.equal(ask('nfl', 'Alabama QBs', { schemas: ['nfl', 'cfb'] }).chips.some((c) => c.kind === 'team'), true);
 });

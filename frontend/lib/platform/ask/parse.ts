@@ -464,7 +464,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     add({ id: "pos_team", kind: "team", label: "Team", display: abbr, params: [["pos_team", abbr]], span: null }, ids, { column: "pos_team", schema: "nfl" });
   const nflOpen = said === "nfl" || (said === null && !otherSport);
   const oneSchool = (name: CollegeName, i: number, end: number) => {
-    if (!sport || !name.sports.includes(sport)) return false;
+    if (!sport || !name.sports.includes(sport) || !known(collegeSchema ?? "cfb")) return false;
     // "NFL QBs from Alabama" can mean where they played or grew up, and no column says either
     const from = !collegeSchema && page !== undefined && toks[i - 1]?.w === "from";
     // "players named Marshall" is about a player on any page
@@ -645,10 +645,13 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   const prevOp = (i: number): Op => (toks[i - 1] && !toks[i - 1].used && SINCE[toks[i - 1].w]) || "";
   const seasonSchema = league ?? drafts.find((d) => d.chip.kind === "team")?.schema ?? ctx.base?.schema ?? "";
   const seasonsNow = seasonsAt(seasonSchema, ctx.now ?? new Date());
+  const relatives: { which: "current" | "last"; op: Op; toks: number[] }[] = [];
   scan(RELATIVE, (which, ids) => {
     const year = seasonsNow?.[which];
     const op = prevOp(ids[0]);
-    if (!year || !season(op, op ? [ids[0] - 1, ...ids] : ids, String(year))) refuse(ids);
+    const all = op ? [ids[0] - 1, ...ids] : ids;
+    relatives.push({ which, op, toks: all });
+    if (!year || !season(op, all, String(year))) refuse(ids);
   });
   /** "or later" after the year at `i`, when the phrase ends there: not "or later than week 10", "and later games"
    *  or "and before Mahomes". Another year ("2018 or since 2022") makes it two spans, which filters can't say. */
@@ -701,11 +704,29 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     i = end - 1;
   }
 
+  // "last season or this season", "2023 and last season": one of the two alone is half a condition, so neither holds.
+  // "since 2020 and before last season" is one span.
+  const times = [
+    ...relatives,
+    ...[...drafts, ...repeats].filter((d) => d.chip.kind === "season").map((d) => ({ op: d.chip.id.slice("season".length), toks: d.toks })),
+  ].sort((a, b) => a.toks[0] - b.toks[0]);
+  times.forEach((a, n) => {
+    const b = times.slice(n + 1).find((t) => t.toks[0] > a.toks[a.toks.length - 1]);
+    if (!b || !relatives.some((x) => [a, b].some((t) => t.toks[0] === x.toks[0])) || (a.op && b.op && a.op.slice(0, 4) !== b.op.slice(0, 4))) return;
+    const [from, to] = [a.toks[a.toks.length - 1], b.toks[0]];
+    const gap = range(from + 1, to);
+    const linked = gap.length ? gap.every((i) => ["and", "or", "to", "through", "thru", "per"].includes(toks[i].w)) : /^\s*[,/&–-]\s*$/.test(question.slice(toks[from].end, toks[to].start));
+    if (!linked) return;
+    drafts.filter((d) => d.chip.kind === "season").forEach(withdraw);
+    refuse(range(a.toks[0], b.toks[b.toks.length - 1] + 1));
+  });
+
   // 6b. "or", "and" between two teams or two positions, and "not". One filter holds one value and every filter must
   // hold, so a filter one of these words changes is dropped and its words are reported.
   const filterAt = (i: number) => drafts.find((d) => d.toks.includes(i));
   const stops = (i: number) => !toks[i] || (!toks[i].used && !refused.has(i) && FILLER.has(toks[i].w) && !LINK.has(toks[i].w));
   const punct = (i: number, j: number) => /[,;.?!()]/.test(question.slice(toks[i].end, toks[j].start));
+  const JOINS = new Set(["and", "or", "nor"]);
   const same = (a: Draft, b: Draft) => String(a.chip.params) === String(b.chip.params);
   for (const kind of ["team", "table"] as const) {
     const all = [...drafts, ...repeats].filter((d) => d.chip.kind === kind).sort((a, b) => a.toks[0] - b.toks[0]);
@@ -715,10 +736,10 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
       const [from, to] = [d.toks[d.toks.length - 1], next.toks[0]];
       const gap = range(from + 1, to);
       const joined = /^\s*[,/&]\s*$/.test(question.slice(toks[from].end, toks[to].start));
-      // "the Chiefs or who are on the Bills": nothing but small words
-      const small = gap.some((i) => toks[i].w === "or") && gap.every((i) => !toks[i].used && (FILLER.has(toks[i].w) || toks[i].w === "or"));
+      // "the Chiefs or who are on the Bills", "on Alabama and not on Georgia": nothing but small words
+      const small = gap.some((i) => JOINS.has(toks[i].w)) && gap.every((i) => !toks[i].used && (FILLER.has(toks[i].w) || JOINS.has(toks[i].w) || toks[i].w === "not"));
       if (!joined && !small && gap.some((i) => stops(i) || OPPONENT.has(toks[i].w))) return [];
-      return joined || gap.some((i) => ["and", "or", "nor"].includes(toks[i].w)) ? [d, next] : [];
+      return joined || gap.some((i) => JOINS.has(toks[i].w)) ? [d, next] : [];
     });
     if (!clash.length) continue;
     drafts.filter((d) => d.chip.kind === kind).forEach(withdraw);
@@ -803,6 +824,21 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   }
 
   // 7. schema and table: said, implied by a team, or the page's; then the catalog check
+  // a team that was dropped no longer says which league "this season" is in
+  const finalSchema = league ?? drafts.find((d) => d.chip.kind === "team")?.schema ?? ctx.base?.schema ?? "";
+  if (finalSchema !== seasonSchema) {
+    const now = seasonsAt(finalSchema, ctx.now ?? new Date());
+    for (const { which, toks: ids } of relatives) {
+      const d = filterAt(ids[ids.length - 1]);
+      if (d?.chip.kind !== "season") continue;
+      const year = now?.[which];
+      if (year) d.chip = { ...d.chip, display: String(year), params: [[d.chip.params[0][0], String(year)]] };
+      else {
+        withdraw(d);
+        refuse(ids);
+      }
+    }
+  }
   const has = (kind: ChipKind) => drafts.some((d) => d.chip.kind === kind);
   if (drafts.length) {
     const team = drafts.find((d) => d.chip.kind === "team");

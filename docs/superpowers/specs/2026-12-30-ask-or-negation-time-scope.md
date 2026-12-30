@@ -28,6 +28,7 @@ condition.
 | "2024 or 2025", "2022, 2023 and 2024" | `season` from the first to the last, because no year is skipped |
 | "2022 or 2025", "2020 and 2024" | refused: a range would add 2023 and 2024 |
 | "Bills or Chiefs", "Bills and Chiefs", "Bills/Chiefs", "QBs or RBs" | refused, both sides |
+| "on Alabama and on Georgia", "on Alabama or not on Georgia" | refused, both sides: small words between two teams don't part them |
 | "WRs and TEs" | the receiving table, which holds both; the position is refused |
 | "on the Chiefs or in 2024" | refused, both sides |
 | "EPA/play over 0.2 or success rate over 50%" | refused, both filters: keeping them would mean "and" |
@@ -55,6 +56,9 @@ condition.
 | Question | Answer |
 |---|---|
 | "this season", "last season", "since last season" | that season, by the calendar below |
+| "last season or this season", "2023 and last season" | refused, both: one of them alone is half the condition |
+| "since 2020 and before last season" | one span: `season ≥ 2020`, `season <` last season |
+| "Chiefs or Bills this season" on a college basketball page | the teams are refused, and the season is college basketball's |
 | "last 3 seasons" | refused: it could count the season in progress or not |
 | "last week", "week 5", "last 5 games", "since January", "10/12/2025" | refused: no such column in a season table |
 | "this year", "last year" | refused: in January, a year and a season are different things |
