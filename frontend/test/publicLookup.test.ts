@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  gameFilterIssue, gameResult, gameSummary, hasScore, leagues, lookup, lookupFilters, opponents, records, scoringRates,
+  gameFilterIssue, gameResult, gameSummary, hasScore, leagues, lookup, lookupFilters, opponents, records, scoringRates, teamReport,
 } from "../lib/publicLookup.ts";
-import { gameExport } from "../lib/publicLookupCsv.ts";
+import { gameExport, summaryExport } from "../lib/publicLookupCsv.ts";
 
 test("duplicate player names stay separate by team and season", () => {
   const matches = lookup(new URLSearchParams("q=AJ+Smith&league=MBB&season=2025&kind=Player"));
@@ -141,4 +141,67 @@ test("date order keeps same-day ties stable and undated records last without mut
   }
   params.delete("sort");
   assert.deepEqual(lookup(params), archive);
+});
+
+test("form and streak follow filtered dates, independent of displayed order and page", () => {
+  for (const sort of ["newest", "oldest", ""]) {
+    const params = new URLSearchParams({ ...matchup, sort, page: "2" });
+    const games = lookup(params);
+    const original = games.slice();
+    const report = teamReport(games, params)!;
+    assert.deepEqual(games, original);
+    assert.deepEqual(report.form, ["Loss", "Win", "Win", "Loss", "Win"]);
+    assert.equal(report.streak, 1);
+    assert.equal(report.result, "Win");
+    assert.deepEqual(report.windows.map(({ label, totals: t, margin }) => [label, t.wins, t.losses, margin]), [
+      ["All", 6, 3, 46 / 9], ["Last 5", 3, 2, 4 / 5], ["Home", 4, 1, 59 / 5], ["Away", 2, 2, -13 / 4],
+    ]);
+    assert.equal(report.biggestWin?.game.date, "2025-03-29");
+    assert.equal(report.biggestWin?.margin, 21);
+    assert.equal(report.biggestLoss?.game.date, "2025-06-19");
+    assert.equal(report.biggestLoss?.margin, -17);
+  }
+});
+
+test("form skips missing scores, counts streaks beyond five and keeps the most recent tied extreme", () => {
+  const params = new URLSearchParams({ ...matchup, team: pacers, opponent: thunder });
+  const base = lookup(params)[0];
+  const games = Array.from({ length: 7 }, (_, i) => ({
+    ...base, teams: [thunder, pacers], scores: [100, 101], date: "2025-01-0" + (i + 1),
+  }));
+  const report = teamReport([...games, { ...base, date: "2025-01-08", scores: undefined }], params)!;
+  assert.equal(report.form.length, 5);
+  assert.equal(report.summary.unavailable, 1);
+  assert.equal(report.streak, 7);
+  assert.equal(report.biggestWin?.game.date, "2025-01-07");
+  assert.equal(report.biggestLoss, undefined);
+  assert.deepEqual(report.windows.map(w => w.label), ["All", "Last 5", "Home"]);
+  const tied = teamReport([{ ...base, scores: [0, 0] }, { ...base, scores: [2, 2] }], params)!;
+  assert.equal(tied.streak, 2);
+  assert.equal(tied.result, "Tie");
+  assert.equal(tied.biggestWin, undefined);
+  assert.equal(tied.biggestLoss, undefined);
+});
+
+test("team CSV cites only matching releases and omits raw input, partial teams, invalid filters and pages", () => {
+  const params = new URLSearchParams({ ...matchup, sort: "newest", record: "invalid", token: "secret", q: "CITY", page: "2" });
+  const data = summaryExport(params)!;
+  assert.doesNotMatch(data, /CITY|secret|invalid|page=|undefined|2024\.csv|2026\.csv/);
+  const [, all, recent, home, away] = data.split("\r\n");
+  assert.match(all, /"All","2024-12-26","2025-06-22","9","6","3","0","1017","971"/);
+  assert.match(recent, /"Last 5","2025-06-11","2025-06-22","5","3","2","0","532","528","0.8"/);
+  for (const row of [all, recent, home, away]) assert.match(row, /schedule_2025\.csv","ESPN via SportsDataverse","https:\/\/creativecommons.org/);
+  params.set("result", "Loss");
+  params.set("side", "Home");
+  params.set("close", "1");
+  assert.equal(summaryExport(params)!.split("\r\n").length, 4);
+  assert.match(summaryExport(params)!, /"Last 1","2025-06-05","2025-06-05","1","0","1"/);
+  assert.ok(summaryExport(params)!.includes('"Indiana Pacers","Home","Loss","true","true"'));
+  params.set("side", "invalid");
+  assert.equal(summaryExport(params), null);
+  params.delete("side");
+  params.set("opponent", "=1+1");
+  assert.equal(summaryExport(params), null);
+  assert.equal(summaryExport(new URLSearchParams({ team: "Thunder" })), null);
+  assert.equal(summaryExport(new URLSearchParams({ team: thunder, kind: "Player", exact: "1" })), null);
 });

@@ -114,27 +114,43 @@ export function hasScore(scores: number[] | undefined): scores is [number, numbe
 }
 
 // Attribute scores only for exact matches. A partial name can span multiple teams.
-export function gameSummary(matches: Item[], params: URLSearchParams) {
+function teamGames<T extends Item>(matches: T[], params: URLSearchParams) {
   const team = fold(params.get("team") ?? "");
   if (!team || params.get("exact") !== "1") return null;
-  let name = "", wins = 0, losses = 0, ties = 0, scored = 0, allowed = 0, unavailable = 0;
-  for (const game of matches) {
-    if (game.kind !== "Game") continue;
+  let name = "", unavailable = 0;
+  const games = matches.flatMap(game => {
+    if (game.kind !== "Game") return [];
     const side = game.teams.findIndex(value => fold(value) === team);
-    if (side < 0) continue;
+    if (side < 0) return [];
     name = game.teams[side];
     if (!hasScore(game.scores)) {
       unavailable++;
-      continue;
+      return [];
     }
     const points = game.scores[side], against = game.scores[1 - side];
-    scored += points;
-    allowed += against;
-    if (points > against) wins++;
-    else if (points < against) losses++;
+    return [{
+      game, side, points, against, result: gameResult(game.scores, side),
+      opponent: game.teams[1 - side], margin: points - against,
+    }];
+  });
+  return name ? { name, games, unavailable } : null;
+}
+
+function totals({ name, games, unavailable }: NonNullable<ReturnType<typeof teamGames>>) {
+  let wins = 0, losses = 0, ties = 0, scored = 0, allowed = 0;
+  for (const row of games) {
+    scored += row.points;
+    allowed += row.against;
+    if (row.result === "Win") wins++;
+    else if (row.result === "Loss") losses++;
     else ties++;
   }
-  return name ? { name, games: wins + losses + ties, wins, losses, ties, scored, allowed, unavailable } : null;
+  return { name, games: games.length, wins, losses, ties, scored, allowed, unavailable };
+}
+
+export function gameSummary(matches: Item[], params: URLSearchParams) {
+  const team = teamGames(matches, params);
+  return team && totals(team);
 }
 
 export function scoringRates(summary: ReturnType<typeof gameSummary>) {
@@ -142,4 +158,37 @@ export function scoringRates(summary: ReturnType<typeof gameSummary>) {
   const { scored, allowed, games } = summary;
   const net = scored - allowed;
   return { net, points: scored / games, against: allowed / games, margin: net / games };
+}
+
+// Analyze the full filtered set, independent of result order and pagination.
+// Same-day games keep snapshot order. Only dated scores establish chronology.
+export function teamReport(matches: LookupRecord[], params: URLSearchParams) {
+  const team = teamGames(matches, params);
+  if (!team) return null;
+  const summary = totals(team);
+  const games = team.games.sort((a, b) => (a.game.date ?? "").localeCompare(b.game.date ?? ""));
+  const dated = games.filter(g => g.game.date);
+  const recent = dated.slice(-5);
+  const result = dated.at(-1)?.result;
+  let streak = 0;
+  while (streak < dated.length && dated[dated.length - 1 - streak].result === result) streak++;
+
+  function sample(label: string, rows: typeof games) {
+    if (!rows.length) return [];
+    const stats = rows === games ? summary : totals({ name: summary.name, games: rows, unavailable: 0 });
+    const years = [...new Set(rows.map(r => r.game.season))].sort();
+    const from = rows.find(r => r.game.date)?.game.date, through = rows.at(-1)?.game.date;
+    return [{ label, totals: stats, margin: scoringRates(stats)!.margin, years, from, through }];
+  }
+  const windows = [
+    ...sample("All", games), ...sample("Last " + recent.length, recent),
+    ...sample("Home", games.filter(g => g.side === 1)), ...sample("Away", games.filter(g => g.side === 0)),
+  ];
+  // Prefer the most recent game when margins tie.
+  let biggestWin, biggestLoss;
+  for (const g of dated) {
+    if (g.margin > 0 && (!biggestWin || g.margin >= biggestWin.margin)) biggestWin = g;
+    if (g.margin < 0 && (!biggestLoss || g.margin <= biggestLoss.margin)) biggestLoss = g;
+  }
+  return { summary, windows, form: recent.map(g => g.result), result, streak, biggestWin, biggestLoss };
 }
