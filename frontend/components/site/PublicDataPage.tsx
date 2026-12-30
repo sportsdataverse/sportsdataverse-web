@@ -12,6 +12,7 @@ const destinations = {
   sql: "SQL explorer",
   embeds: "Chart embeds",
   guide: "Product guide",
+  research: "Research planner",
 };
 
 export const textLink = "font-medium text-primary underline underline-offset-4";

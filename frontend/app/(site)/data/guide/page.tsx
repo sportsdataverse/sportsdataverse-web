@@ -79,6 +79,7 @@ export default async function GuidePage({ searchParams }: { searchParams: Promis
           historical queries and season exports.</p>
         <div className="flex flex-wrap gap-x-5 text-sm">
           <a className={action} href={comparing ? "#compare" : matchupStart}>Compare NBA teams</a>
+          <a className={action} href="/data/research">Plan an NBA study</a>
           <Link prefetch={false} className={action} href="/data/tutorial">Build your first historical query</Link>
         </div>
       </article>
