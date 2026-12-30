@@ -13,8 +13,14 @@ export default async function tools(page, base) {
   assert.equal(await link.getAttribute("href"), url);
   await main.getByRole("button", { name: "Clear list" }).click();
   await main.getByRole("button", { name: "Undo" }).click();
+  await main.getByRole("checkbox", { name: "Complete Field dictionary" }).check();
+  await main.getByText("1 of 5 complete", { exact: true }).waitFor();
+  await main.getByRole("checkbox", { name: "Only unfinished steps" }).check();
+  assert.equal(await main.locator("#toolkit ol li").count(), 4);
+  assert.equal(await link.getAttribute("href"), url);
   await link.click();
   await page.waitForURL(base + url);
   await main.getByRole("heading", { name: "Your toolkit (5)" }).waitFor();
+  await main.getByText("0 of 5 complete", { exact: true }).waitFor();
   assert.equal(await main.locator("#toolkit ol a").nth(3).getAttribute("href"), "/data/summarize");
 }
