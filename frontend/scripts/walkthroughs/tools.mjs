@@ -23,4 +23,19 @@ export default async function tools(page, base) {
   await main.getByRole("heading", { name: "Your toolkit (5)" }).waitFor();
   await main.getByText("0 of 5 complete", { exact: true }).waitFor();
   assert.equal(await main.locator("#toolkit ol a").nth(3).getAttribute("href"), "/data/summarize");
+  const button = name => main.getByRole("button", { name, exact: true }).click();
+  await main.getByText("Named projects on this device").click();
+  await main.getByLabel("Project name").fill("Season audit");
+  await button("Save as new");
+  await main.getByText("Project saved.").waitFor();
+  await button("Clear list");
+  await button("Preview a matchup");
+  await button("Combine lists");
+  await main.getByText("Your toolkit (11)").waitFor();
+  await button("Undo");
+  await button("Open project");
+  await main.getByText("Your toolkit (5)").waitFor();
+  await button("Delete saved");
+  await button("Confirm delete");
+  await main.getByText("Saved project deleted.").waitFor();
 }
