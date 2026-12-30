@@ -5,7 +5,7 @@ export default async function similar(page, base) {
   const main = page.locator("main");
   await main.getByLabel("Reference season").selectOption("2026");
   await main.getByLabel("Reference team").selectOption("MIA");
-  await main.getByLabel("Profile", { exact:true }).selectOption("scoring");
+  await main.getByRole("combobox", { name: "Profile", exact: true }).selectOption("scoring");
   await main.getByRole("button", { name:"Find matches" }).press("Enter");
   await main.getByText(/29 matches in 2025/).waitFor();
   await main.getByRole("heading", { name:/Memphis Grizzlies/ }).waitFor();
