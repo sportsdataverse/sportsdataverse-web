@@ -22,7 +22,7 @@ export default function PublicDataPage({ current, title, intro, children }: {
   current: keyof typeof destinations; title: string; intro: string; children: React.ReactNode;
 }) {
   // Keep the first controls close to the heading on small screens.
-  const compact = ["catalog", "quality", "availability", "lookup", "releases", "tutorial", "models"].includes(current);
+  const compact = ["catalog", "quality", "availability", "lookup", "releases", "tutorial", "models", "guide"].includes(current);
   return <div className={"mx-auto max-w-6xl space-y-6 px-4 pb-20" +
     (compact ? " max-sm:space-y-3 max-sm:[&_[data-page-header]]:pt-5 max-sm:[&_h1]:text-4xl" : "")}>
     <PageHeader title={title}>{intro}</PageHeader>
