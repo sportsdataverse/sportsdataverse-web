@@ -57,3 +57,13 @@ test('columns are interpolated bare, safe only because the caller enforces COLUM
   const sql = buildSql('src', [{ column: 'week', op: '>=', value: '3' }], 10);
   assert.ok(sql.includes('"week" >= 3'), sql);
 });
+
+test('"one of" builds an IN list, read as the Data API reads col__in', () => {
+  const where = (value: string) => /WHERE (.*)/.exec(buildSql('src', [{ column: 'team', op: 'one of', value }], 10))?.[1];
+  assert.equal(where('BUF, KC,BUF'), `"team" IN ('BUF', 'KC')`);
+  assert.equal(where('2022,2025'), `"team" IN (2022, 2025)`);
+  assert.equal(where('"Smith, Jr.", O\'Brien, "say ""hi"""'), `"team" IN ('Smith, Jr.', 'O''Brien', 'say "hi"')`);
+  assert.equal(where('49, TBD'), `"team" IN ('49', 'TBD')`); // never a number beside a string
+  assert.equal(where('BUF, '), `"team" IN ('BUF')`); // half typed
+  assert.equal(where(','), `"team" IN (NULL)`); // no value matches no row
+});

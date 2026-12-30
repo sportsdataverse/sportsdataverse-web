@@ -250,3 +250,11 @@ test('Shots round-trips league, season, player, mode and min; defaults stay off 
   const bad = parseShotsView(sp('league=nope&season=20x6&player=a%20b;drop&mode=3d'));
   assert.deepEqual(bad, { league: 'nba_stats', season: '', player: '', mode: 'raw', minN: 2 });
 });
+
+test('a "one of" list keeps every value the Data API takes', () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `4${String(i).padStart(9, '0')}`).join(',');
+  const link = `schema=nfl&table=passing&athlete_id__in=${encodeURIComponent(ids)}`;
+  const v = parseQueryView(new URLSearchParams(link), ['nfl']);
+  assert.deepEqual(v.filters, [{ column: 'athlete_id', op: '__in', value: ids }]);
+  assert.equal(queryViewParams(v).get('athlete_id__in'), ids);
+});

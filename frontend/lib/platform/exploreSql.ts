@@ -34,13 +34,28 @@ export function sqlLiteral(value: string): string {
   return `'${escapeSqlString(value)}'`;
 }
 
+/** The values of a "one of" filter, as the Data API reads `col__in`: commas part them, and one that holds a comma
+ *  goes in double quotes ("" is a quote inside). Empty ones are dropped: here a half-typed list still builds SQL. */
+export function listValues(value: string): string[] {
+  const found = [...value.matchAll(/\s*(?:"((?:[^"]|"")*)"|([^,]*))\s*(?:,|$)/g)];
+  return [...new Set(found.map(([, quoted, bare]) => (quoted === undefined ? bare.trim() : quoted.replace(/""/g, '"'))))].filter(Boolean);
+}
+
+/** Numbers bare only when every value is one: DuckDB will not mix the two in one list. */
+function sqlList(values: string[]): string {
+  const bare = values.map(sqlLiteral);
+  return (bare.some((v) => v.startsWith("'")) ? values.map((v) => `'${escapeSqlString(v)}'`) : bare).join(", ") || "NULL";
+}
+
 export function buildSql(source: string, filters: Filter[], limit: number): string {
   const where = filters
     .filter((f) => f.column && f.value !== "")
     .map((f) =>
       f.op === "contains"
         ? `CAST("${f.column}" AS VARCHAR) ILIKE '%${escapeSqlString(escapeLikeWildcards(f.value))}%' ESCAPE '\\'`
-        : `"${f.column}" ${f.op} ${sqlLiteral(f.value)}`
+        : f.op === "one of"
+          ? `"${f.column}" IN (${sqlList(listValues(f.value))})`
+          : `"${f.column}" ${f.op} ${sqlLiteral(f.value)}`
     )
     .join("\n  AND ");
   return [

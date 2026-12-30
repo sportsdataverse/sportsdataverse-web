@@ -8,11 +8,12 @@ Ask is the question box on `/platform/query`, for signed-in org members only.
 Ask turns a question into the Query page's URL, so it can say only what that URL can hold (`viewState.ts`):
 
 - Filters are ANDed: a row is kept when every filter holds.
-- A column takes one value per operator: `=`, `≠`, `>`, `≥`, `<`, `≤`, contains. There is no "one of" and no "or".
+- A column takes one value per operator: `=`, `≠`, `>`, `≥`, `<`, `≤`, contains. The exception is "one of" (`col__in=a,b`),
+  which takes a list. There is no "or" across columns and no "none of".
 - The tables with metrics (passing, rushing, receiving, defense and the like) are one row a player or team **a season**.
   They have `season`, and no week, date or game column.
 
-So a question is in scope when it is one value per operator on columns the table has. For anything else, Ask drops the
+So a question is in scope when it is one value per operator, or one list, on columns the table has. For anything else, Ask drops the
 filters the words change and lists the words after "ignored:" under the box ("refused" below). It never keeps half of a
 condition.
 
@@ -26,10 +27,15 @@ condition.
 | "2024 and before the playoffs", "2018 or before Mahomes" | `season =` that year: the bound counts only where the phrase ends, at the end, at punctuation or at another filter |
 | "2018 or since 2022", "2020 and before 2023" | refused: two spans |
 | "2024 or 2025", "2022, 2023 and 2024" | `season` from the first to the last, because no year is skipped |
-| "2022 or 2025", "2020 and 2024" | refused: a range would add 2023 and 2024 |
-| "Bills or Chiefs", "Bills and Chiefs", "Bills/Chiefs", "QBs or RBs" | refused, both sides |
-| "on Alabama and on Georgia", "on Alabama or not on Georgia" | refused, both sides: small words between two teams don't part them |
-| "WRs and TEs" | the receiving table, which holds both; the position is refused |
+| "2022 or 2025", "2020 and 2024" | `season` one of the two: a range would add the years between |
+| "2022 or 2025 or last season", "since 2020 or 2022" | refused, all of it |
+| "Bills or Chiefs", "Bills and Chiefs", "Bills/Chiefs", "Bills, Chiefs or Jets" | team one of them: "and" lists rows of each, since no row has two teams |
+| "on Alabama and on Georgia" | the same: small words between two teams don't part them |
+| "on Alabama or not on Georgia" | refused, both sides |
+| "Chiefs or Alabama" | refused: two leagues have two tables |
+| "Chiefs QBs or Bills QBs" | refused: words other than small ones part the teams |
+| "WRs and TEs" | the receiving table, position one of the two |
+| "QBs or RBs" | refused: they are in two tables |
 | "on the Chiefs or in 2024" | refused, both sides |
 | "EPA/play over 0.2 or success rate over 50%" | refused, both filters: keeping them would mean "and" |
 | "at least 10 games or 200 dropbacks" | refused: half of it would leave out rows the question asks for |
@@ -45,7 +51,7 @@ condition.
 | "no more than 10 games" | the comparator (`≤ 10`) |
 | "not over 10 games", "not QBs", "aren't qualified" | refused, with the filter it denies |
 | "not in 2020 or 2021", "not between 2020 and 2022" | refused: `≠` holds one year |
-| "neither the Chiefs nor the Bills" | refused, both: `≠` holds one team |
+| "neither the Chiefs nor the Bills", "not on the Chiefs or Bills" | refused, both: `≠` holds one team |
 | "did not play for the Chiefs in 2024" | the Chiefs are refused; 2024 stays |
 | "no drops in 2023", "never sacked", "no-huddle QBs" | the words are listed; every filter stays, because the "no" is about a word Ask doesn't know |
 | "No. 1 RBs", "No. Chiefs QBs", "yes or no: Chiefs QBs", "whether or not", "why not", "not only the Chiefs" | not a negation |
@@ -58,7 +64,7 @@ condition.
 | "this season", "last season", "since last season" | that season, by the calendar below |
 | "last season or this season", "2023 and last season" | refused, both: one of them alone is half the condition |
 | "since 2020 and before last season" | one span: `season ≥ 2020`, `season <` last season |
-| "Chiefs or Bills this season" on a college basketball page | the teams are refused, and the season is college basketball's |
+| "Chiefs or Bills this season" on a college basketball page | both teams, and the NFL's season |
 | "last 3 seasons" | refused: it could count the season in progress or not |
 | "last week", "week 5", "last 5 games", "since January", "10/12/2025" | refused: no such column in a season table |
 | "this year", "last year" | refused: in January, a year and a season are different things |
@@ -88,8 +94,7 @@ A school is a common surname when at least five NFL players have had it as a las
 
 ## What it would take to go further
 
-- **A list of teams or years:** the Data API and `viewState.ts` would need an "in" operator. That is the one change that
-  would cover most of the refusals above ("Bills or Chiefs", "2022 or 2025").
+- **"None of" a list:** a `col__notin` in the Data API and `viewState.ts` ("not on the Chiefs or Bills").
 - **"Or" across columns:** filter groups in the URL and the builder. Not planned.
 - **Weeks and last N games:** a game-level table with metrics, and a sum over the chosen rows. The season rates can't be
   averaged into one.

@@ -33,13 +33,13 @@ export function toSearchParams(record: Record<string, string | string[] | undefi
   return p;
 }
 
-export const SUFFIXES = ["", "__ne", "__gt", "__gte", "__lt", "__lte", "__like"] as const;
+export const SUFFIXES = ["", "__ne", "__gt", "__gte", "__lt", "__lte", "__like", "__in"] as const;
 export type Suffix = (typeof SUFFIXES)[number];
 export type ApiFilter = { column: string; op: Suffix; value: string };
 
 /** Explore builds SQL; its operator strings map 1:1 onto the URL suffixes. */
 export const SQL_OP_BY_SUFFIX: Record<Suffix, string> = {
-  "": "=", __ne: "!=", __gt: ">", __gte: ">=", __lt: "<", __lte: "<=", __like: "contains",
+  "": "=", __ne: "!=", __gt: ">", __gte: ">=", __lt: "<", __lte: "<=", __like: "contains", __in: "one of",
 };
 export const SUFFIX_BY_SQL_OP: Record<string, Suffix> = Object.fromEntries(
   Object.entries(SQL_OP_BY_SUFFIX).map(([s, op]) => [op, s as Suffix])
@@ -62,13 +62,14 @@ function splitKey(key: string): { column: string; op: Suffix } | null {
 }
 
 export const MAX_LEN = 200; // uniform cap for every parsed token/value; sql keeps its own 10k cap
+const MAX_LIST_LEN = 4000; // a "one of" value is a list (the Data API takes 100 values)
 
 function readFilters(sp: URLSearchParams, keep: (key: string) => string | null): ApiFilter[] {
   const out: ApiFilter[] = [];
   sp.forEach((value, key) => {
     const bare = keep(key);
     const parsed = bare === null ? null : splitKey(bare);
-    if (parsed) out.push({ ...parsed, value: value.slice(0, MAX_LEN) });
+    if (parsed) out.push({ ...parsed, value: value.slice(0, parsed.op === "__in" ? MAX_LIST_LEN : MAX_LEN) });
   });
   return out;
 }

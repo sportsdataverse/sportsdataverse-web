@@ -12,7 +12,7 @@ import {
 } from "@lib/platform/viewState";
 import useUrlMirror from "@hooks/useUrlMirror";
 
-const OPS = ["=", "!=", ">", ">=", "<", "<=", "contains"] as const;
+const OPS = ["=", "!=", ">", ">=", "<", "<=", "contains", "one of"] as const;
 
 type Props = {
   repo: string;
@@ -261,8 +261,8 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
                   onChange={(e) =>
                     setFilters(filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
                   }
-                  placeholder="value"
-                  maxLength={200}
+                  placeholder={f.op === "one of" ? "BUF, KC" : "value"}
+                  maxLength={f.op === "one of" ? 4000 : 200}
                   className="w-44 rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
                 />
                 <Button
