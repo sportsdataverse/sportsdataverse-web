@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PublicDataPage, { control, panel, textLink } from "@components/site/PublicDataPage";
+import { sqlTeams } from "@lib/sqlTeams";
 import { datasets, license } from "@lib/publicData";
 import {
   gameFilterIssue, teamReport, hasScore, leagues, lookup, lookupFilters,
@@ -102,6 +103,15 @@ export default async function LookupPage({ searchParams }: {
   const gameCount = results.reduce((n, r) => n + Number(r.kind === "Game"), 0);
   const download = "/data/lookup/games.csv" + (params.size ? "?" + params : "");
   const summaryDownload = "/data/lookup/summary.csv?" + params;
+  const rest = new URLSearchParams();
+  const restSeason = params.get("season");
+  if (restSeason && seasons.includes(restSeason)) rest.set("season", restSeason);
+  if (summary && sqlTeams.some(t => t.name === summary.name)) {
+    rest.set("team", summary.name);
+    const opponent = params.get("opponent");
+    if (opponent && sqlTeams.some(t => t.name === opponent)) rest.set("opponent", opponent);
+    if (params.has("side")) rest.set("side", params.get("side")!);
+  }
   const size = 20;
   const requested = Array.isArray(search.page) ? search.page[0] : search.page;
   const page = Math.min(Math.max(1, Math.floor(Number(requested)) || 1), Math.ceil(results.length / size) || 1);
@@ -172,6 +182,7 @@ export default async function LookupPage({ searchParams }: {
       <h2 className="font-semibold">{results.length.toLocaleString("en-US")} {results.length === 1 ? "record" : "records"}</h2>
       {(params.size > 0 || gameCount > 0) && <div className="flex flex-wrap gap-x-4 text-sm">
         <a className={action} href={href()}>Link to these results</a>
+        {gameCount > 0 && <a className={action} href={"/data/rest" + (rest.size ? "?" + rest : "")}>NBA rest and workload</a>}
         {gameCount > 0 && <a className={action} href={download} download>
           Download {gameCount.toLocaleString("en-US")} {gameCount === 1 ? "game" : "games"} (CSV)
         </a>}
