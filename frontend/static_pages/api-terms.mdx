@@ -56,13 +56,13 @@ Game data can still include a game's betting line. Some schedules, matchups and 
 
 ## 5. Billing
 
-1. **Monthly only.** Paid plans bill monthly, in advance, through Stripe, and renew each month until you cancel. A billing period runs from the day you subscribed; your call quota still resets on the first of each calendar month (UTC). We don't offer annual plans. Stripe handles your card; we never see or store the card number.
-2. **Cancel any time** from your [account page](/account), or by writing to us (Section 9). You keep access until the end of the billing period you paid for. We don't refund or credit partial months. {/* LEGAL-REVIEW: auto-renewal and cancellation disclosures (state automatic-renewal laws, the EU 14-day withdrawal right) and the no-partial-refund rule. */}
+1. **Monthly only.** Paid plans bill monthly, in advance, and renew each month until you cancel. A billing period runs from the day you subscribed; your call quota still resets on the first of each calendar month (UTC). We don't offer annual plans. The plan comes from us; the merchant of record for the payment is Sold through Link, LLC, a Stripe company, so checkout and receipts say "Sold through Link". It takes the payment and sends the receipts. We never see or store your card number.
+2. **Cancel any time** from your [account page](/account), or by writing to us (Section 9). You keep access until the end of the billing period you paid for. We don't refund or credit partial months. Sold through Link can still refund a payment within 60 days under [its own refund policy](https://support.link.com/questions/sold-through-link-refunds), which wins where ours is stricter. {/* LEGAL-REVIEW: auto-renewal and cancellation disclosures (state automatic-renewal laws, the EU 14-day withdrawal right) and the no-partial-refund rule. */}
 3. **Billing errors.** Tell us within 30 days and we'll refund a charge we made in error. {/* LEGAL-REVIEW: whether the 30-day window can limit billing-error claims. */}
 4. **Plan changes.** An upgrade or downgrade applies at once, against the calls you've already made that month. {/* LEGAL-REVIEW: proration on upgrade and downgrade, to match what checkout does once it's built (L5). */}
 5. **Failed payments.** If a payment fails, Stripe retries it. If it still hasn't gone through when the retries end, the subscription is cancelled and your account moves to a free plan (Free, or Academic for an academic email address); subscribe again to get the paid plan back. {/* LEGAL-REVIEW: the dunning window and failed-payment emails. Neither is in code today: the webhook handles only checkout and subscription events, and past_due keeps the paid plan (sdv-db billing_routes.py). Match whatever the L5 billing build does. */}
 6. **Price changes.** We email you at least 30 days before a new price applies to your subscription. {/* LEGAL-REVIEW: the notice period for price changes. */}
-7. **Taxes** are added where the law requires. {/* LEGAL-REVIEW: sales-tax collection, and whether Stripe Tax is on. */}
+7. **Taxes** are added where the law requires. Sold through Link adds and pays the sales taxes it is responsible for. {/* LEGAL-REVIEW: sales-tax collection, and whether Stripe Tax is on. */}
 
 ## 6. Redistribution, Enterprise and data licenses
 
