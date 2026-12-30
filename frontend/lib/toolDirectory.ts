@@ -19,6 +19,13 @@ export const tools: Tool[] = [
   { id: "reconcile", title: "Compare CSV versions", use: "Reconcile records by key and review changed fields.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
   { id: "joins", title: "Plan a CSV join", use: "Estimate the size of a merge and identify risky keys.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
   { id: "summarize", title: "Summarize a CSV", use: "Group local data by one or two fields and compare statistics.", task: "Check files", input: "Local files", results: ["CSV", "Chart"] },
+  { id: "validate", title: "Validate a CSV", use: "Apply reusable checks and review errors in a delivery.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "merge", title: "Merge two CSVs", use: "Join local files on shared keys, inspect the preview and download chosen columns.", task: "Check files", input: "Local files", results: ["CSV"] },
+  { id: "opponents", title: "Common opponents", use: "Compare two NBA teams against shared opponents.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart"] },
+  { id: "splits", title: "Scoring splits", use: "Compare NBA results before and after a cutoff.", task: "Compare teams", input: "Public data", results: ["CSV", "Report"] },
+  { id: "similar", title: "Similar teams", use: "Find NBA team profiles that match within or across seasons.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart"] },
+  { id: "weights", title: "Custom rankings", use: "Rank NBA teams with your own metric weights.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart"] },
+  { id: "budget", title: "API job budget", use: "Compare monthly quota and rate limits for recurring API jobs.", task: "Learn", input: "Practice data", results: ["CSV", "Chart"] },
   { id: "standings", title: "Historical standings", use: "Reconstruct NBA records through a specific date.", task: "Compare teams", input: "Public data", results: ["CSV", "Report"] },
   { id: "streaks", title: "Team streaks", use: "Find consecutive NBA wins and losses.", task: "Compare teams", input: "Public data", results: ["CSV", "Report"] },
   { id: "rest", title: "Rest and workload", use: "Compare NBA outcomes by days off and schedule density.", task: "Compare teams", input: "Public data", results: ["CSV", "Report"] },
@@ -37,8 +44,10 @@ export const tools: Tool[] = [
 ];
 
 export const starters = [
-  { name: "Check a delivery", ids: ["quality", "profile", "reconcile", "joins", "summarize"] },
+  { name: "Check a delivery", ids: ["quality", "profile", "validate", "reconcile", "joins", "merge", "summarize"] },
   { name: "Study a team", ids: ["standings", "rest", "streaks", "benchmarks", "research"] },
+  { name: "Compare peers", ids: ["similar", "opponents", "splits", "weights", "relationships"] },
+  { name: "Plan an API job", ids: ["catalog", "fields", "tutorial", "practice", "budget"] },
   { name: "Learn SQL", ids: ["releases", "fields", "recipes", "sql"] },
 ];
 
@@ -53,7 +62,7 @@ export function findTools(query: string, task: string, input: string, result: st
   });
 }
 
-// Shared links and local storage carry only ordered, known directory IDs.
+// No saved state or arbitrary URLs belong in a shared link.
 export function readKit(value: string | string[] | undefined) {
   if (value === undefined || value === "") return [];
   if (typeof value !== "string" || value.length > 512) return null;
@@ -70,4 +79,35 @@ export function kitNotes(ids: string[]) {
     const tool = byId.get(id)!;
     return (i + 1) + ". [" + tool.title + "](" + SITE + "/data/" + id + ") — " + tool.use;
   }), "", "Reopen this toolkit at " + SITE + kitLink(ids), ""].join("\n");
+}
+
+export type Progress = { ids: string[]; done: string[] };
+
+export function projectFile({ ids, done }: Progress) {
+  return JSON.stringify({ version: 1, ids, done }, null, 2);
+}
+
+function validList(ids: unknown): ids is string[] {
+  return Array.isArray(ids) && ids.length <= tools.length &&
+    ids.every(id => typeof id === "string" && byId.has(id)) && new Set(ids).size === ids.length;
+}
+
+export function parseProject(raw: string): Progress | null {
+  if (raw.length > 8192) return null;
+  // The original local slot was a comma-separated list of tool IDs.
+  const legacy = readKit(raw);
+  if (legacy?.length) return { ids: legacy, done: [] };
+  try {
+    const p: unknown = JSON.parse(raw);
+    if (!p || typeof p !== "object" || !("version" in p) || p.version !== 1 ||
+      !("ids" in p) || !("done" in p) || !validList(p.ids) || !validList(p.done)) return null;
+    const { ids, done } = p;
+    return ids.length && done.every(id => ids.includes(id)) ? { ids, done } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function changeSteps(project: Progress, ids: string[]): Progress {
+  return { ids, done: project.done.filter(id => ids.includes(id)) };
 }
