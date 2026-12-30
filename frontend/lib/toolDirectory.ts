@@ -21,6 +21,13 @@ export const tools: Tool[] = [
   { id: "summarize", title: "Summarize a CSV", use: "Group local data by one or two fields and compare statistics.", task: "Check files", input: "Local files", results: ["CSV", "Chart"] },
   { id: "validate", title: "Validate a CSV", use: "Apply reusable checks and review errors in a delivery.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
   { id: "merge", title: "Merge two CSVs", use: "Join local files on shared keys, inspect the preview and download chosen columns.", task: "Check files", input: "Local files", results: ["CSV"] },
+  { id: "reshape", title: "Reshape a CSV", use: "Turn repeated columns into individual measurements and keep IDs.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "stack", title: "Stack two CSVs", use: "Append local deliveries by column name and review repeated rows.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "gaps", title: "Find missing dates", use: "Audit calendar gaps in a CSV by group and export dates for recovery.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "series", title: "Head-to-head history", use: "Review NBA meetings across seasons and follow the series record.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "margins", title: "Scoring margins", use: "Compare close NBA games and blowouts with your own cutoffs.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "form", title: "Rolling form", use: "Compare NBA results over consecutive windows of games.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "difficulty", title: "Schedule difficulty", use: "Compare NBA schedules using opponents’ results against other teams.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
   { id: "opponents", title: "Common opponents", use: "Compare two NBA teams against shared opponents.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart"] },
   { id: "splits", title: "Scoring splits", use: "Compare NBA results before and after a cutoff.", task: "Compare teams", input: "Public data", results: ["CSV", "Report"] },
   { id: "similar", title: "Similar teams", use: "Find NBA team profiles that match within or across seasons.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart"] },
@@ -48,6 +55,8 @@ export const starters = [
   { name: "Study a team", ids: ["standings", "rest", "streaks", "benchmarks", "research"] },
   { name: "Compare peers", ids: ["similar", "opponents", "splits", "weights", "relationships"] },
   { name: "Plan an API job", ids: ["catalog", "fields", "tutorial", "practice", "budget"] },
+  { name: "Prepare a season file", ids: ["profile", "reshape", "stack", "gaps", "validate", "summarize"] },
+  { name: "Preview a matchup", ids: ["series", "form", "difficulty", "margins", "opponents", "research"] },
   { name: "Learn SQL", ids: ["releases", "fields", "recipes", "sql"] },
 ];
 

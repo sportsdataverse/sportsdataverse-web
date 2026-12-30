@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { type Progress, changeSteps, parseProject, projectFile, byId, findTools, inputs, kitLink, kitNotes, outputs, starters, tasks } from "@lib/toolDirectory";
+import ProjectShelf from "./ProjectShelf";
 import { control, panel, textLink } from "./PublicDataPage";
 
 const storageKey = "sdv:public-tools:v1";
@@ -133,6 +134,7 @@ export default function ToolDirectory({ initial }: { initial: string[] | null })
               disabled={mode === "Save" && !kit.length} onClick={() => local(mode)}>{mode}</button>)}
           </div>
         </details>
+        <ProjectShelf project={project} open={next => { load(next); say(""); }} />
         <details className="min-w-0 basis-full text-sm">
           <summary className="cursor-pointer py-3 font-medium">Restore a project file</summary>
           <p>Review the steps and completion count before replacing the current list. A restore leaves the browser save unchanged.</p>

@@ -4,7 +4,7 @@ import { byId, parseProject, projectFile, changeSteps, findTools, kitLink, kitNo
 
 test("directory ids are unique and all tools fit one portable list", () => {
   const ids = tools.map(t => t.id);
-  assert.equal(ids.length, 32);
+  assert.equal(ids.length, 39);
   assert.equal(byId.size, ids.length);
   assert.ok(ids.every(id => /^[a-z]+$/.test(id)));
   assert.deepEqual(readKit(new URL(kitLink(ids), "https://example.org").searchParams.get("kit")!), ids);
@@ -22,7 +22,7 @@ test("search intersects keywords, task, source and result", () => {
   assert.equal(findTools("", "", "", "").length, tools.length);
   assert.deepEqual(findTools("  csv   GrOuP ", "Check files", "Local files", "Chart").map(t => t.id), ["summarize"]);
   assert.equal(findTools("nba", "Publish", "", "SQL").length, 0);
-  assert.equal(findTools("", "", "Local files", "").length, 7);
+  assert.equal(findTools("", "", "Local files", "").length, 10);
 });
 
 test("download retains order and points to canonical URLs", () => {
