@@ -74,6 +74,7 @@ function Comparison({ report }: { report: Report }) {
       <summary className="cursor-pointer py-3 font-semibold">Head-to-head · {head.length} games · {first.code} {record(direct)}</summary>
       <p>All direct meetings through {through}, shown once from {first.code}’s perspective.
         These games are separate from the common sample, regardless of filters.</p>
+      <a className={link} href={"/data/series?" + new URLSearchParams({ team: first.code, other: second.code, through }) + "#results"}>Series history through {through}</a>
       <Games games={head}/>
     </details>
     {selected && <>
