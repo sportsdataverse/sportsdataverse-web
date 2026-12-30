@@ -33,6 +33,7 @@ import { invalidFilterKeys } from "@lib/platform/queryKeys";
 import ResultsGrid from "@components/platform/ResultsGrid";
 import { columnTip, tableTip } from "@lib/platform/glossary";
 import {
+  maxValueLength,
   EMPTY_GRID,
   gridViewParams,
   queryViewParams,
@@ -477,6 +478,7 @@ export default function QueryBuilder({
                       aria-invalid={f.value !== "" && invalid.has(f.column + f.op)}
                       aria-describedby={f.value !== "" && invalid.has(f.column + f.op) ? filterErrorId : undefined}
                       placeholder={f.op === "__in" ? "BUF, KC" : "value"}
+                      maxLength={maxValueLength(f.op)}
                       value={f.value}
                       onChange={(e) =>
                         setFilters((fs) =>

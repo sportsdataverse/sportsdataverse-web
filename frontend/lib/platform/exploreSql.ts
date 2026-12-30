@@ -41,10 +41,10 @@ export function listValues(value: string): string[] {
   return [...new Set(found.map(([, quoted, bare]) => (quoted === undefined ? bare.trim() : quoted.replace(/""/g, '"'))))].filter(Boolean);
 }
 
-/** Numbers bare only when every value is one: DuckDB will not mix the two in one list. */
+/** Every value quoted: DuckDB casts a quoted number for a number column, and a bare one would cast a text column
+ *  ("00" would match "0"). */
 function sqlList(values: string[]): string {
-  const bare = values.map(sqlLiteral);
-  return (bare.some((v) => v.startsWith("'")) ? values.map((v) => `'${escapeSqlString(v)}'`) : bare).join(", ") || "NULL";
+  return values.map((v) => `'${escapeSqlString(v)}'`).join(", ") || "NULL";
 }
 
 export function buildSql(source: string, filters: Filter[], limit: number): string {

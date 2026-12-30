@@ -7,7 +7,7 @@ import { Button } from "@components/ui/button";
 import { buildSql, type Filter } from "@lib/platform/exploreSql";
 import { exploreSource } from "@lib/platform/gridQualifier";
 import {
-  exploreViewParams, gridViewParams, SQL_OP_BY_SUFFIX, SUFFIX_BY_SQL_OP,
+  exploreViewParams, gridViewParams, SQL_OP_BY_SUFFIX, SUFFIX_BY_SQL_OP, maxValueLength,
   type ExploreView, type GridView,
 } from "@lib/platform/viewState";
 import useUrlMirror from "@hooks/useUrlMirror";
@@ -262,7 +262,7 @@ function FileQuery({ repo, picked, initial, setLimit, draft }: Props & { draft: 
                     setFilters(filters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
                   }
                   placeholder={f.op === "one of" ? "BUF, KC" : "value"}
-                  maxLength={f.op === "one of" ? 4000 : 200}
+                  maxLength={maxValueLength(SUFFIX_BY_SQL_OP[f.op] ?? "")}
                   className="w-44 rounded-md border border-input bg-card px-2 py-1 font-mono text-xs"
                 />
                 <Button

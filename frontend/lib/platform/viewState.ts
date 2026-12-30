@@ -62,14 +62,16 @@ function splitKey(key: string): { column: string; op: Suffix } | null {
 }
 
 export const MAX_LEN = 200; // uniform cap for every parsed token/value; sql keeps its own 10k cap
-const MAX_LIST_LEN = 4000; // a "one of" value is a list (the Data API takes 100 values)
+/** The longest filter value a link keeps; the inputs stop there too, so a link never holds less than the page. A "one of"
+ *  value is a list (the Data API takes 100 values). */
+export const maxValueLength = (op: Suffix): number => (op === "__in" ? 4000 : MAX_LEN);
 
 function readFilters(sp: URLSearchParams, keep: (key: string) => string | null): ApiFilter[] {
   const out: ApiFilter[] = [];
   sp.forEach((value, key) => {
     const bare = keep(key);
     const parsed = bare === null ? null : splitKey(bare);
-    if (parsed) out.push({ ...parsed, value: value.slice(0, parsed.op === "__in" ? MAX_LIST_LEN : MAX_LEN) });
+    if (parsed) out.push({ ...parsed, value: value.slice(0, maxValueLength(parsed.op)) });
   });
   return out;
 }
