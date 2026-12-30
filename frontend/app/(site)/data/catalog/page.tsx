@@ -17,5 +17,6 @@ export default async function CatalogPage({ searchParams }: {
         <p>Choose a dataset and season from the public catalog to get an updated link.</p>
         <Link prefetch={false} className={textLink} href="/data/catalog">Browse all datasets</Link>
       </section>}
+    <a className={textLink + " inline-flex min-h-11 items-center"} href="/data/rosters">Compare basketball rosters</a>
   </PublicDataPage>;
 }
