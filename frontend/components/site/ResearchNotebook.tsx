@@ -49,8 +49,10 @@ export default function ResearchNotebook({ owner }: { owner: string }) {
               cache: "no-store",
             })
           ).status === 204,
-        async (sql, file) =>
-          (await import("@lib/runPublicSql")).runPublicSql(sql, file),
+        async (sql, file) => {
+          const { runPublicSql } = await import("@lib/runPublicSql");
+          return (await runPublicSql(sql, file)).rows;
+        },
       );
       set((old) => old.map((c) => (c === entry ? { ...c, result } : c)));
     } catch {

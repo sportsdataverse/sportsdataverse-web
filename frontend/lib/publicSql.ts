@@ -20,7 +20,7 @@ export const fields = "season, team_abbreviation, team_display_name, category, s
 
 // The browser also disables DuckDB external access after loading the tables.
 // Accept one short SELECT, with plain identifiers and simple string literals.
-export function previewSql(sql: string) {
+export function previewSql(sql: string, detectOverflow = false) {
   const text = sql.trim().replace(/;$/, "");
   const plain = text.replace(/'[A-Za-z0-9 ._-]{0,80}'/g, "?");
   if (text.length > 2000 || !/^select\s/i.test(plain) || !/\bfrom\s+stats\b/i.test(plain) ||
@@ -31,5 +31,11 @@ export function previewSql(sql: string) {
         !/^(sum|avg|count|min|max|round|abs|nullif|coalesce|in|where|and|or|select|by)$/i.test(m[1]))) {
     throw new Error("Use one SELECT from stats with simple column names, filters and aggregates.");
   }
-  return "SELECT * FROM (" + text + ") AS preview LIMIT 250";
+  return "SELECT * FROM (" + text + ") AS preview LIMIT " + (previewLimit + Number(detectOverflow));
+}
+
+export const previewLimit = 250;
+
+export function limitPreview<T>(rows: T[]) {
+  return { rows: rows.slice(0, previewLimit), truncated: rows.length > previewLimit };
 }

@@ -1,30 +1,31 @@
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import ReleasePlan from "@components/site/ReleasePlan";
 import { releases } from "@lib/publicQuality";
-import { parsePlan } from "@lib/releasePlan";
+import { parsePlan, planFile } from "@lib/releasePlan";
 import { archive, license } from "@lib/publicData";
 import { packages } from "@lib/publicPackages";
 
 export const metadata = { title: "Open packages and season releases" };
+const files = releases.map(planFile);
 
 export default async function ArchivePage({ searchParams }: {
   searchParams: Promise<{ files?: string | string[] }>;
 }) {
-  const initial = parsePlan((await searchParams).files, releases);
+  const initial = parsePlan((await searchParams).files, files);
   return <PublicDataPage current="releases" title="Open releases"
     intro="Download season files or install the open-source packages. Both work without a SportsDataverse account or API key.">
     <section className={panel}>
-      <h2 className="text-xl font-bold">Basketball season files</h2>
+      <h2 className="font-headline text-xl font-bold">Basketball season files</h2>
       <p className="text-sm">ESPN via <a className={textLink} href={archive}>SportsDataverse</a>
         {" "}· <a href={license} className={textLink}>CC BY 4.0</a>. Credit the source and describe your changes.</p>
-      <ReleasePlan key={JSON.stringify(initial)} initial={initial} releases={releases} license={license} />
+      <ReleasePlan key={JSON.stringify(initial)} initial={initial} releases={files} license={license} />
       <a className={textLink + " block text-sm"} href={archive + "/releases"}>Browse all public releases on GitHub</a>
     </section>
-    <h2 className="text-2xl font-bold">Read a season in code</h2>
+    <h2 className="font-headline text-2xl font-bold">Read a season in code</h2>
     <p>These examples download a full NBA season. Install once, then run the example in R, Python or a Node.js module.</p>
     {packages.map(p => <article key={p.language} className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-lg font-bold">{p.language}</h3>
+        <h3 className="font-headline text-lg font-bold">{p.language}</h3>
         <div className="flex flex-wrap gap-4 text-sm">
           <a href={p.repo} className={textLink}>Repository</a>
           <a href={p.source} className={textLink}>{p.version}</a>

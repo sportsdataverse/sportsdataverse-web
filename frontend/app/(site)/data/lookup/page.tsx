@@ -1,12 +1,17 @@
 import Link from "next/link";
 import PublicDataPage, { control, panel, textLink } from "@components/site/PublicDataPage";
 import { datasets, license } from "@lib/publicData";
-import { gameSummary, hasScore, leagues, lookup, opponents, records, type LookupRecord } from "@lib/publicLookup";
+import {
+  gameFilterIssue, gameSummary, hasScore, leagues, lookup, lookupFilters,
+  opponents, records, scoringRates, type LookupRecord,
+} from "@lib/publicLookup";
 
 export const metadata = { title: "Basketball lookup" };
 
 const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const action = textLink + " inline-flex min-h-11 items-center";
+const seasons = ["2026", "2025", "2024"];
+const signed = new Intl.NumberFormat("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 1 });
 
 function gameLink(record: LookupRecord, team: string, opponent?: string) {
   const query = new URLSearchParams({
@@ -53,25 +58,24 @@ function RecordPanel({ record, back, team }: { record: LookupRecord; back: strin
 export default async function LookupPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = new URLSearchParams();
   const search = await searchParams;
-  for (const key of ["q", "league", "team", "season", "date", "kind", "exact", "opponent", "sort", "page", "record"]) {
-    const raw = search[key];
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    if (typeof value === "string" && value) params.set(key, value.slice(0, 120));
-  }
-  const ref = params.get("record");
+  const params = lookupFilters(search);
+  const issue = gameFilterIssue(params);
+  const ref = Array.isArray(search.record) ? search.record[0] : search.record;
   const selected = ref && records.find(r => r.ref === ref);
-  params.delete("record");
   const results = lookup(params);
   const summary = gameSummary(results, params);
+  const rates = scoringRates(summary);
+  const gameCount = results.reduce((n, r) => n + Number(r.kind === "Game"), 0);
+  const download = "/data/lookup/games.csv" + (params.size ? "?" + params : "");
   const size = 20;
-  const page = Math.min(Math.max(1, Math.floor(Number(params.get("page"))) || 1), Math.ceil(results.length / size) || 1);
+  const requested = Array.isArray(search.page) ? search.page[0] : search.page;
+  const page = Math.min(Math.max(1, Math.floor(Number(requested)) || 1), Math.ceil(results.length / size) || 1);
   if (page > 1) params.set("page", String(page));
-  else params.delete("page");
   function href(key?: string, value = "") {
     const next = new URLSearchParams(params);
     if (key) next.set(key, value);
+    if (next.get("page") === "1" || key === "season") next.delete("page");
     return "/data/lookup" + (next.size ? "?" + next : "") + (key === "record" ? "#record" : "#results");
   }
   function filter(name: string, label: string, choices: string[]) {
@@ -96,7 +100,7 @@ export default async function LookupPage({ searchParams }: {
           Exact team
         </label>
         {filter("opponent", "Opponent (games only)", opponents)}
-        {filter("season", "Season", ["2026", "2025", "2024"])}
+        {filter("season", "Season", seasons)}
         <label className="grid min-w-0 gap-1">Game date · finals only<input name="date" type="date" className={input}
           defaultValue={params.get("date") ?? ""}/></label>
         <label className="grid min-w-0 gap-1">Date order
@@ -107,6 +111,19 @@ export default async function LookupPage({ searchParams }: {
           </select>
         </label>
       </div>
+      <details open={params.has("side") || params.has("result") || params.has("close")}>
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold">Game filters</summary>
+        <p className="text-muted-foreground">Designation and result require an exact team. Home and away follow the schedule, even at neutral sites.
+          Result and margin filters exclude missing scores.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {filter("side", "Designation", ["Home", "Away"])}
+          {filter("result", "Team result", ["Win", "Loss", "Tie"])}
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end">
+            <input type="checkbox" name="close" value="1" defaultChecked={params.get("close") === "1"} />
+            Margin of 3 points or fewer
+          </label>
+        </div>
+      </details>
       <p className="text-muted-foreground">Enter a full NBA team name and choose Exact team for a scoring summary. Date sorting places rosters last.</p>
       <div className="flex items-center gap-4">
         <button type="submit" className="min-h-11 rounded-md bg-primary px-5 py-2 font-semibold text-primary-foreground">Search</button>
@@ -119,14 +136,27 @@ export default async function LookupPage({ searchParams }: {
     {search.record && !selected && <p role="alert">Record unavailable in this public snapshot.</p>}
     <section id="results" className={panel + " scroll-mt-24"}>
       <h2 className="font-semibold">{results.length.toLocaleString("en-US")} {results.length === 1 ? "record" : "records"}</h2>
+      {(params.size > 0 || gameCount > 0) && <div className="flex flex-wrap gap-x-4 text-sm">
+        <a className={action} href={href()}>Link to these results</a>
+        {gameCount > 0 && <a className={action} href={download} download>
+          Download {gameCount.toLocaleString("en-US")} {gameCount === 1 ? "game" : "games"} (CSV)
+        </a>}
+      </div>}
       {summary && <div className="space-y-1 text-sm tabular-nums">
         <h3 className="font-semibold">{summary.name} · {summary.games} scored {summary.games === 1 ? "game" : "games"}</h3>
         {summary.games > 0 && <p>Wins {summary.wins} · Losses {summary.losses} · Ties {summary.ties}
           {" "}· Points for {summary.scored.toLocaleString("en-US")} · Against {summary.allowed.toLocaleString("en-US")}</p>}
+        {rates && <p>Net points {signed.format(rates.net)} · Per game {rates.points.toFixed(1)} for,
+          {" "}{rates.against.toFixed(1)} against · Average margin {signed.format(rates.margin)}</p>}
         <p className="text-muted-foreground">Totals cover every page of matching completed games, including playoffs when present.
           {summary.unavailable > 0 && ` Excluded ${summary.unavailable} ${summary.unavailable === 1 ? "game" : "games"} without scores.`}</p>
+        {!params.has("date") && <div className="flex flex-wrap items-center gap-x-4">
+          Season {seasons.map(year => year === params.get("season")
+            ? <strong key={year}>{year}</strong>
+            : <Link key={year} href={href("season", year)} prefetch={false} className={action}>{year}</Link>)}
+        </div>}
       </div>}
-      {!results.length && <p>Check the exact team name, try another season or clear the date and opponent to include rosters.</p>}
+      {issue ? <p role="alert">{issue}</p> : !results.length && <p>Check the exact team name, try another season or clear the game filters.</p>}
       <ul className="divide-y">{results.slice((page-1)*size, page*size).map(r => <li key={r.ref}>
         <Link className="flex flex-wrap items-center justify-between gap-1 py-3 hover:text-primary" prefetch={false}
           href={href("record", r.ref)}>
