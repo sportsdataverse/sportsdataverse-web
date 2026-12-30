@@ -58,6 +58,7 @@ function ReportView({ report, page }: { report: Report; page: number }) {
         </>}
         <a className={link} href={"/data/rest?" + params + "#report"}>Link to report</a>
         <a className={link} href={teamGames(source.year + ".csv", team) + "#results"}>Full schedule</a>
+        <a className={link} href={"/data/streaks?" + new URLSearchParams({ season: String(source.year), team, outcome: "Both", min: "1" })}>Season streaks</a>
       </div>
       {peak ? <>
         <Outcomes rows={rows}/>
