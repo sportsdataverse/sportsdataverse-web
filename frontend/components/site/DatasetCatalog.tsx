@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { catalogView, changeSeason, emptyFilters, fields, matchingFields, seasons, type Selection } from "@lib/catalogView";
 import CatalogRelease from "./CatalogRelease";
-import { control, panel } from "./PublicDataPage";
+import { control, panel, textLink } from "./PublicDataPage";
 
 const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const label = "grid min-w-0 gap-1.5 text-sm font-medium";
@@ -114,6 +114,10 @@ export default function DatasetCatalog({ initial }: { initial: Selection }) {
               </select>
             </label>
           </div>
+          <a className={textLink + " inline-flex min-h-11 items-center text-sm"}
+            href={"/data/fields?" + new URLSearchParams({ dataset: dataset.slug, season: String(release.year), ...(field && { field }) })}>
+            Explore field definitions and compare datasets
+          </a>
           <CatalogRelease key={release.year} dataset={dataset} release={release} />
         </article>}
     </div>
