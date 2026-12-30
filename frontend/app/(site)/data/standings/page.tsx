@@ -110,6 +110,9 @@ export default async function StandingsPage({ searchParams }: {
         <div className="flex flex-wrap gap-x-5 text-sm">
           {rows.length > 0 && <a className={action} download href={"/data/standings/table.csv?" + query()}>Download standings CSV</a>}
           <a className={action} href={"/data/standings?" + query() + "#results"}>Link to standings</a>
+          <a className={action} href={"/data/opponents?" + new URLSearchParams({
+            season: String(source.year), team: focus.code, through, sample,
+          })}>Compare common opponents</a>
         </div>
         <p className="text-sm">Win percentage counts a tie as half a win. Equal rates share rank before rounding.
           Home and away follow schedule designations, including neutral sites. All dates include the cutoff.</p>
