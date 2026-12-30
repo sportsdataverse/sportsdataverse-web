@@ -33,6 +33,9 @@ function Run({ report }: { report: Report }) {
       <a className={link} href={"/data/streaks?" + query({ pick: r.id }) + "#run"}>Link to this streak</a>
       <a className={link} href={"/data/streaks/runs.csv?" + query({ pick: r.id, detail: "games" })} download>Download games CSV</a>
       <a className={link} href={"/data/rest?" + new URLSearchParams({ season: String(source.year), team: r.team }) + "#games"}>Season workload</a>
+      <a className={link} href={"/data/splits?" + new URLSearchParams({
+        season: String(source.year), team: r.team, pivot: r.first,
+      })}>Compare before this streak</a>
     </div>
     <SquareSeries metric="Point margin" label="day" rows={r.games.map(g => ({ day: g.date, "Point margin": g.margin }))}/>
     <details>
