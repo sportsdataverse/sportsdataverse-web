@@ -31,7 +31,7 @@ function selection(search: RestSearch | URLSearchParams) {
   return params.get("team") === params.get("opponent") ? null : params;
 }
 
-const games = records.flatMap(r => r.kind === "Game" && r.date && hasScore(r.scores) && r.teams.every(t => clubs.includes(t))
+export const clubGames = records.flatMap(r => r.kind === "Game" && r.date && hasScore(r.scores) && r.teams.every(t => clubs.includes(t))
   ? [{ ...r, date: r.date, scores: r.scores }] : []).sort((a, b) => a.date.localeCompare(b.date));
 
 type History = { days: number[]; lastSide: string; run: number };
@@ -40,7 +40,7 @@ type History = { days: number[]; lastSide: string; run: number };
 // opener has no prior sample. Only the club schedule contributes to its workload.
 function seasonLoad(team: string, year: number) {
   const history = new Map<string, History>();
-  const season = games.filter(g => g.season === year);
+  const season = clubGames.filter(g => g.season === year);
   return season.flatMap(game => {
     const date = game.date;
     const day = Date.parse(date + "T00:00:00Z") / 86_400_000;
