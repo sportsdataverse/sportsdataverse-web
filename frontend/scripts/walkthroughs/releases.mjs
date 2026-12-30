@@ -42,4 +42,16 @@ export default async function releases(page, base) {
   assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 0);
   assert.equal(new URL(page.url()).searchParams.has("files"), false);
   assert.ok(await button("Copy plan link").isDisabled());
+  await button("Add 2025").click();
+  await main.getByText("4 datasets · 1 season", { exact: true }).waitFor();
+  await button("Remove 2025").click();
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 0);
+  await button("Undo change").click();
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 4);
+  await main.getByText("Restore a saved plan").click();
+  await main.getByLabel(/Plan file/).setInputFiles({
+    name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}"),
+  });
+  await main.getByRole("alert").waitFor();
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 4);
 }
