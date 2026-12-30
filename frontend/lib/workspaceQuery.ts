@@ -57,7 +57,7 @@ export function resultColumns(rows: Row[], includeLater = true) {
   return { keys: [...seen], source };
 }
 
-function csvCell(v: unknown) {
+export function csvCell(v: unknown) {
   const value = displayCell(v);
   // Guard text (including headers) without changing negative numbers.
   const safe = typeof v === "string" && /^[\s\p{Cc}]*[=+@-]/u.test(value) ? "'" + value : value;

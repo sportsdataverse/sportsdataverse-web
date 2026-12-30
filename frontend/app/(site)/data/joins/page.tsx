@@ -11,6 +11,9 @@ export default function JoinPage() {
       Check how many rows two files would produce together. This estimate uses key counts and leaves both files intact.
     </PageHeader>
     <JoinPlanner />
+    <p><Link href="/data/merge" prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}>
+      Merge two CSV files and download the result
+    </Link></p>
     <Link href="/data/profile" prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}>
       Inspect a single file for repeats
     </Link>
