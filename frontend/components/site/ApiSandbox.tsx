@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { sandboxExport, sandboxPage, type SandboxDraft } from "@lib/apiSandbox";
-import { resultTable } from "@lib/resultTable";
-import DataTable from "@components/DataTable";
+import TutorialTable from "./TutorialTable";
 import { Button } from "@components/ui/button";
 
 const actions = "grid grid-cols-2 gap-2 max-sm:[&_button]:px-1 sm:flex sm:flex-wrap";
@@ -30,7 +29,6 @@ export default function ApiSandbox() {
   const preview = sandboxPage(draft, mode === "limited");
   const page = mode === "edited" ? null : preview;
   const response = page?.response;
-  const table = page?.scores?.length ? resultTable(page.scores) : null;
 
   function run(request: SandboxDraft) {
     change(request);
@@ -39,8 +37,8 @@ export default function ApiSandbox() {
 
   return (
     <section
-      className="min-w-0 space-y-3 rounded-lg border p-3 sm:p-4 [&_button]:min-h-11"
-      aria-label="Synthetic API sandbox"
+      className="min-w-0 scroll-mt-24 space-y-3 rounded-lg border p-3 sm:p-4 [&_button]:min-h-11"
+      id="practice" tabIndex={-1} aria-label="Synthetic API sandbox"
     >
       <h2 className="font-headline text-xl font-bold">API sandbox · Synthetic data</h2>
       <p>Practice with six fictional games from 2025. Everything runs in this browser without an API key,
@@ -86,9 +84,9 @@ export default function ApiSandbox() {
           <Button variant="outline" disabled={response.next == null}
             onClick={() => run({ ...draft, offset: String(response.next) })}>Next page</Button>
         </div>
-        {table && <>
+        {!!page.scores?.length && <>
           <p className="text-sm">Home margin is the home score minus the away score.</p>
-          <DataTable label="Synthetic scores and home margins" spec={table.spec} rows={table.rows} />
+          <TutorialTable key={page.url} label="Synthetic scores and home margins" rows={page.scores} />
         </>}
       </>}
       {page && <>
