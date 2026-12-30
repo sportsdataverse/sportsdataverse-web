@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 
-type Props = { code: string; label: string; format: string; rows?: number };
+/** `wrap="off"` keeps each line of code whole and scrolls sideways instead. */
+type Props = { code: string; label: string; format: string; rows?: number; wrap?: "off" };
 
-export default function CodeSnippet({ code, label, format, rows = 8 }: Props) {
+export default function CodeSnippet({ code, label, format, rows = 8, wrap }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState("");
 
@@ -21,7 +22,7 @@ export default function CodeSnippet({ code, label, format, rows = 8 }: Props) {
   }
 
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-    <textarea ref={field} aria-label={label} readOnly value={code} rows={rows}
+    <textarea ref={field} aria-label={label} readOnly value={code} rows={rows} wrap={wrap}
       className="w-full min-w-0 rounded-md border bg-muted p-3 font-mono text-xs" />
     <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11" })}
       onClick={copy}>Copy {format}</button>

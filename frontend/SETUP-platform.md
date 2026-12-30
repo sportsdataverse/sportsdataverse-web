@@ -42,6 +42,7 @@ Design doc: `docs/superpowers/specs/2026-07-11-platform-design.md` (repo root).
 | page | who | spec |
 |---|---|---|
 | `/api-docs` | the `api_docs` flag's audience (`SDV_FLAG_API_DOCS`; off until set, `on` at paid launch; while off the page forwards to `/platform/api-docs`). At the next deploy after `on`, the page also drops its noindex and joins the sitemap and the footer; `/pricing` and `/account` link it for whoever the flag is on for | sdv-db `/openapi.json`: the public cut, customer routes only, through `/api/openapi` with `SDV_DATA_READ_KEY` (else `SDV_DATA_ADMIN_KEY`: sdv-db serves the same cut to every scope) |
+| `/api-docs/graphql` | the `graphql_docs` flag's audience (`SDV_FLAG_GRAPHQL_DOCS`; off until set; a 404 while off). `/api-docs` links it for whoever the flag is on for. At `on` it drops its noindex and joins the sitemap | none: the text, examples and limits are in `lib/graphqlGuide.ts` |
 | `/platform/api-docs` | org members | sdv-db `/openapi/internal.json`: every route, through `/api/platform/openapi` with `SDV_DATA_ADMIN_KEY` (else `SDV_KEYS_ADMIN_KEY`) |
 
 ### Data API keys
@@ -81,6 +82,7 @@ SDV_DATA_ADMIN_KEY=     # admin-scoped Data API key — /v1/admin observability 
 SDV_DATA_READ_KEY=      # read-scoped Data API key — the public API spec on /api-docs
 SDV_STAFF_LOGINS=       # comma-separated GitHub logins holding the staff role (org owners always do)
 SDV_FLAG_API_DOCS=      # who sees /api-docs: off (default), admin, member, plan names, or on (lib/flags.ts)
+SDV_FLAG_GRAPHQL_DOCS=  # who sees the GraphQL guide, /api-docs/graphql (same values)
 SDV_FLAG_PRICING=       # the plans launch switch: on opens /pricing, /pricing/compare and /products/api to everyone, with their nav, footer, /account and sitemap links. Short of on, org members only; member or admin adds the tabs, /pricing/compare and /products/api for them.
 SDV_FLAG_PACKS=         # who sees the pack and AI kit pages: /products/data-packs, /products/ai-kit (same values)
 SDV_TRIGGER_KEY=        # trigger-scoped Data API key — sdv-orch pipeline runs
