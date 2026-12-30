@@ -2,19 +2,23 @@
 
 Run from frontend with:
 
-    uv run --with sdvplot==0.4.0 python scripts/ask_college_teams.py [--check]
+    uv run --with sdvplot==0.4.0 python scripts/ask_college_teams.py [--check] [players.parquet]
 
 The list is sdvplot's bundled team index (MIT, https://github.com/sportsdataverse/sdvplot), whose team
-ids are ESPN's: the `team_id` the Data API's cfb, mbb and wbb tables carry. No network, no hand-typed team.
+ids are ESPN's: the `team_id` the Data API's cfb, mbb and wbb tables carry. No hand-typed team.
 
 - Football: FBS, plus the FCS teams the cfb tables also hold (CFB_ALSO). Basketball: Division I.
 - A name two schools share is left out, so it stays "didn't understand": "Miami" (Florida and Ohio).
 - COLLEGE_SHARED: names that are also a pro team's city or nickname ("Washington", "Memphis", "Tigers").
+- COLLEGE_SURNAMES: names that are also the last name of at least SURNAME_MIN players in nflverse's players file
+  (CC BY 4.0, 26,514 NFL players; downloaded unless a path is given): "Rice receiving" is Jerry.
 - COLLEGE_NEIGHBORS: words that turn a listed name into another school or city ("Michigan" Tech, "Kansas" City).
 """
+import io
 import re
 import sys
 import unicodedata
+import urllib.request
 from pathlib import Path
 
 import polars as pl
@@ -25,6 +29,9 @@ LEAGUES = {"cfb": "c", "mbb": "m", "wbb": "w"}
 PRO = ("nfl", "nba", "wnba", "mlb", "nhl")
 # FCS teams with rows in cfb.passing (the espn_cfb_passing release, 2004-2026): Florida A&M and Idaho
 CFB_ALSO = {"50", "70"}
+PLAYERS = "https://github.com/nflverse/nflverse-data/releases/download/players/players.parquet"
+# Drake has 5 (Marshall 39, Rice 18); Baylor, the next school down, has 4 and Duke 3, which read as the schools
+SURNAME_MIN = 5
 STATES = {"FL": "Florida", "OH": "Ohio", "NY": "New York", "PA": "Pennsylvania", "CA": "California", "MD": "Maryland", "IL": "Illinois"}
 
 
@@ -35,6 +42,14 @@ def tokens(name: str) -> tuple[str, ...]:
 
 def fold(name: str | None) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", name or "") if not unicodedata.combining(c)).replace("ʻ", "'")
+
+
+def last_names() -> pl.DataFrame:
+    path = next((a for a in sys.argv[1:] if not a.startswith("-")), None)
+    if path is None:
+        with urllib.request.urlopen(PLAYERS, timeout=60) as r:  # noqa: S310
+            path = io.BytesIO(r.read())
+    return pl.read_parquet(path, columns=["last_name"]).drop_nulls().group_by("last_name").len()
 
 
 def main() -> int:
@@ -91,7 +106,10 @@ def main() -> int:
         for r in sdvplot.teams(lg).iter_rows(named=True):
             if place := fold(r["location"]):
                 pro_places.add(tokens(place))
-                pro |= {tokens(place), tokens(fold(r["name"])[len(place):])}
+                nick = tokens(fold(r["name"])[len(place):])
+                pro |= {tokens(place), nick}
+                if lg in ("nba", "wnba"):
+                    pro.add(nick[-1:])  # "Blazers" is Portland's too, beside UAB's
 
     names = {p for s in listed.values() for p in [tokens(s["place"]), *s["phrases"]] if p not in shared}
     neighbours: set[str] = set()
@@ -114,6 +132,10 @@ def main() -> int:
         lines.append(f"{i}|{s['flags']}|{s['place'] if place not in shared else '-' + s['place']}|{';'.join(nick)}|{';'.join(own)}".rstrip("|"))
     said = {p for p in names | {tokens(m) for s in listed.values() for m in s["mascots"]} if p in pro}
     twice = {tokens(m) for s in listed.values() for m in s["mascots"]} & shared
+    players: dict[tuple[str, ...], int] = {}
+    for name, n in last_names().iter_rows():
+        players[tokens(fold(name))] = players.get(tokens(fold(name)), 0) + n
+    surnames = {p for p in names | {tokens(m) for s in listed.values() for m in s["mascots"]} if players.get(p, 0) >= SURNAME_MIN}
     count = {lg: sum(f in s["flags"] for s in listed.values()) for lg, f in LEAGUES.items()}
     v = sdvplot.versions()
     words = lambda ps: "|".join(sorted(" ".join(p) for p in ps))  # noqa: E731
@@ -131,6 +153,9 @@ export const COLLEGE_NICKNAMES_TWICE = `{words(twice)}`;
 
 /** School names and nicknames that are also a pro team's city or nickname (NFL, NBA, WNBA, MLB, NHL). */
 export const COLLEGE_SHARED = `{words(said)}`;
+
+/** School names that are also the last name of {SURNAME_MIN} or more NFL players (nflverse's players file, CC BY 4.0). */
+export const COLLEGE_SURNAMES = `{words(surnames)}`;
 
 /** Words that, right beside a school's name, make another school or a city: "Michigan Tech", "Kansas City".
  *  The words of every nickname above count too: "Florida Panthers" is not the Gators. */

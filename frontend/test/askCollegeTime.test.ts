@@ -119,11 +119,30 @@ test('every school on the list is read back as itself on its own sport’s page'
     for (const [words, name] of COLLEGE_NAMES) {
       if (!name.sports.includes(sport)) continue;
       const got = ask(schema, `${words.join(' ')} 2025`).state.query.filters.find((f) => f.column === 'team_id')?.value;
-      const pro = got === undefined && url(schema, `${words.join(' ')} 2025`).includes('pos_team='); // "Cardinals" with football's page open
-      assert.ok(got === name.id || (pro && name.how === 'nickname'), `${schema} ${words.join(' ')}: ${got}`);
+      // a nickname a pro team shares ("Cardinals", "Lakers") may stay the pro team's or go unread, but is never another school's
+      assert.ok(got === name.id || (got === undefined && name.how === 'nickname' && name.shared), `${schema} ${words.join(' ')}: ${got}`);
     }
   }
 });
+
+check([
+  // a school that is also a common last name in the NFL needs a college word, a college page or its nickname
+  ['nfl', 'Rice receiving 2024', 'schema=nfl&table=receiving&season=2024', ['Rice']],
+  ['nfl', 'Marshall receiving 2012', 'schema=nfl&table=receiving&season=2012', ['Marshall']],
+  ['nfl', 'WRs named Rice', 'schema=nfl&table=receiving&position_group=WR', ['named Rice']],
+  ['nfl', 'WRs named Alabama', 'schema=nfl&table=receiving&position_group=WR', ['named Alabama']],
+  ['nfl', 'college Rice QBs', `${CFB}&team_id=242`, []],
+  ['nfl', 'Rice Owls QBs', `${CFB}&team_id=242`, []],
+  ['cfb', 'Rice receiving 2024', 'schema=cfb&table=receiving&team_id=242&season=2024', []],
+  ['nfl', 'cfb Marshall RBs', 'schema=cfb&table=rushing&position_group=RB&team_id=276', []],
+  // a pro team's nickname names no school on the basketball pages without the school or a college word
+  ['mbb', 'Lakers 2025', 'schema=mbb&table=player_box&season=2025', ['Lakers']],
+  ['mbb', 'Warriors 2025', 'schema=mbb&table=player_box&season=2025', ['Warriors']],
+  ['wbb', 'Warriors 2025', 'schema=wbb&table=player_box&season=2025', ['Warriors']],
+  ['mbb', 'Blazers 2025', 'schema=mbb&table=player_box&season=2025', ['Blazers']],
+  ['mbb', 'Mercyhurst Lakers 2025', 'schema=mbb&table=player_box&team_id=2385&season=2025', []],
+  ['mbb', 'college basketball Cavaliers 2025', 'schema=mbb&table=player_box&team_id=258&season=2025', []],
+]);
 
 test('a table numbered by stats.ncaa.org never takes an ESPN team id', () => {
   const r = parseAsk('Duke 2025', { schemas: SCHEMAS, base: { schema: 'mbb', table: 'ncaa_player_box' }, now: NOW });
@@ -158,6 +177,59 @@ check([
   ['nfl', 'QBs not in 2020 or 2021', NFL, ['not', '2020 or 2021']],
   ['nfl', 'QBs not between 2020 and 2022', NFL, ['not', '2020', '2022']],
   ['nfl', 'QBs with no more than 10 games', `${NFL}&games__lte=10`, []], // a comparator, not a negation
+  // both positions are in one table: the table stays, the position can't
+  ['nfl', 'WRs and TEs with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024', ['WRs', 'TEs']],
+  ['nfl', 'WR or TE with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024', ['WR or TE']],
+  ['nfl', 'not WRs or TEs 2024', 'schema=nfl&table=passing&season=2024', ['not WRs or TEs']],
+  ['nfl', 'WRs, TEs and RBs 2024', 'schema=nfl&table=passing&season=2024', ['WRs, TEs', 'RBs']],
+  ['nfl', 'Bills/Chiefs QBs', NFL, ['Bills/Chiefs']],
+  ['nfl', 'QBs 2024/2025', `${NFL}&season__gte=2024&season__lte=2025`, []],
+  // "or" with a word no filter holds changes nothing; with a number or a metric it is half of a condition
+  ['nfl', 'Chiefs QBs home or away 2024', `${NFL}&pos_team=KC&season=2024`, ['home or away']],
+  ['nfl', 'QBs EPA/play over 0.1 home or away 2024', `${NFL}&EPAplay__gt=0.1&season=2024`, ['home or away']],
+  ['nfl', 'QBs or kickers 2024', `${NFL}&season=2024`, ['or kickers']],
+  ['nfl', 'kickers or QBs 2024', `${NFL}&season=2024`, ['kickers or']],
+  ['nfl', 'QBs with 10+ games home or away 200+ dropbacks', `${NFL}&games__gte=10&dropbacks__gte=200`, ['home or away']],
+  ['nfl', 'QBs on the Chiefs or in 2024', NFL, ['Chiefs or', '2024']],
+  ['nfl', 'QBs with 10+ games or with 200 dropbacks', NFL, ['10+ games or', '200 dropbacks']],
+  ['nfl', 'QBs with 10+ games, or 200+ dropbacks', NFL, ['10+ games, or 200+ dropbacks']],
+  ['nfl', 'QBs on the Chiefs or so, in 2024', `${NFL}&pos_team=KC&season=2024`, ['or so']],
+  ['nfl', 'Chiefs QBs home or away against the Bills 2024', `${NFL}&pos_team=KC&season=2024`, ['home or away against', 'Bills']],
+  ['nfl', 'QBs who are on the Chiefs or who are on the Bills', NFL, ['Chiefs or', 'Bills']],
+  ['nfl', 'Chiefs QBs with or without 200+ dropbacks', `${NFL}&pos_team=KC`, ['or without 200+ dropbacks']],
+  ['nfl', 'QBs, Chiefs or 2024', NFL, ['Chiefs or 2024']],
+  ['nfl', 'QBs with 10 games or 200 dropbacks or more', NFL, ['10 games or 200 dropbacks or more']],
+  // a threshold after the metric's name
+  ['nfl', 'QBs with 300+ dropbacks or more', `${NFL}&dropbacks__gte=300`, []],
+  ['nfl', 'QBs with 300 dropbacks or more', `${NFL}&dropbacks__gte=300`, []],
+  ['nfl', 'QBs with 300 dropbacks or fewer', `${NFL}&dropbacks__lte=300`, []],
+  ['nfl', 'QBs with over 300 dropbacks or fewer', `${NFL}&dropbacks__gt=300`, ['or fewer']],
+  // a season with an open end
+  ['nfl', 'Chiefs QBs 2024 or later', `${NFL}&pos_team=KC&season__gte=2024`, []],
+  ['nfl', 'Chiefs QBs 2024 or earlier', `${NFL}&pos_team=KC&season__lte=2024`, []],
+  ['nfl', 'QBs 2024 or before', `${NFL}&season__lte=2024`, []],
+  ['nfl', 'QBs since 2020 or later', `${NFL}&season__gte=2020`, []],
+  ['nfl', 'QBs before 2020 or later', `${NFL}&season__lt=2020`, ['or later']],
+  ['nfl', 'QBs not 2020 or later', NFL, ['not 2020 or later']],
+
+  // "No. 1", "no-huddle" and "whether or not" deny nothing
+  ['nfl', 'No. 1 RBs with 200+ carries', 'schema=nfl&table=rushing&position_group=RB&plays__gte=200', ['No. 1']],
+  ['nfl', 'No. 1 QBs by EPA/play', NFL, ['No. 1', 'EPA/play']],
+  ['nfl', 'No.1 RBs 2023', 'schema=nfl&table=rushing&position_group=RB&season=2023', ['No']],
+  ['nfl', 'no-huddle QBs 2024', `${NFL}&season=2024`, ['no-huddle']],
+  ['nfl', 'no 49ers QBs 2024', `${NFL}&pos_team__ne=SF&season=2024`, []],
+  ['nfl', 'whether or not QBs 2024', `${NFL}&season=2024`, ['whether or not']],
+  ['nfl', 'no 2020 QBs', `${NFL}&season__ne=2020`, []],
+  // a denied word Ask doesn't know is reported, and the filters after it stay
+  ['nfl', 'Chiefs WRs with no drops in 2023', 'schema=nfl&table=receiving&position_group=WR&pos_team=KC&season=2023', ['no drops']],
+  ['nfl', 'RBs with no fumbles 2024', 'schema=nfl&table=rushing&position_group=RB&season=2024', ['no fumbles']],
+  ['nfl', 'QBs never sacked 2024', `${NFL}&season=2024`, ['never sacked']],
+  ['nfl', 'QBs not including playoffs 2024', `${NFL}&season=2024`, ['not including playoffs']],
+  ['nfl', 'QBs not including 2020', `${NFL}&season__ne=2020`, []],
+  // playing or starting for a team is about the team
+  ['nfl', 'QBs who did not play for the Chiefs in 2024', `${NFL}&season=2024`, ['did not play', 'Chiefs']],
+  ['nfl', 'QBs who never started for the Chiefs in 2024', `${NFL}&season=2024`, ['never started', 'Chiefs']],
+  ['nfl', 'QBs who did not start in 2022', `${NFL}&season=2022`, ['did not start']],
   // an opponent is not the player's team
   ['nfl', 'QBs against the Chiefs', NFL, ['against', 'Chiefs']],
 
@@ -199,4 +271,9 @@ test('"this season" turns over at midnight in New York, and has no answer betwee
   const july = { now: new Date('2026-07-04T12:00:00Z') };
   assert.deepEqual(ask('nfl', 'QBs this season', july).ignored, ['this season']);
   assert.equal(url('nfl', 'QBs last season', july), `${NFL}&season=2025`);
+});
+
+test('a table kept for two positions says which words it came from', () => {
+  const chips = ask('cfb', 'WRs and TEs 2024').chips.filter((c) => c.kind === 'table');
+  assert.deepEqual(chips.map((c) => [c.display, c.implied]), [['receiving', 'from WRs and TEs']]);
 });

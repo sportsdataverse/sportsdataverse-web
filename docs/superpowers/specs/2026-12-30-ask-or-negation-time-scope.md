@@ -20,22 +20,29 @@ condition.
 
 | Question | Answer |
 |---|---|
-| "200 or more dropbacks" | the comparator (`≥ 200`) |
+| "200 or more dropbacks", "200 dropbacks or more" | the comparator (`≥ 200`) |
+| "2024 or later", "2024 or earlier" | `season ≥ 2024`, `season ≤ 2024` |
 | "2024 or 2025", "2022, 2023 and 2024" | `season` from the first to the last, because no year is skipped |
 | "2022 or 2025", "2020 and 2024" | refused: a range would add 2023 and 2024 |
-| "Bills or Chiefs", "Bills and Chiefs", "QBs or kickers" | refused, both sides |
+| "Bills or Chiefs", "Bills and Chiefs", "Bills/Chiefs", "QBs or RBs" | refused, both sides |
+| "WRs and TEs" | the receiving table, which holds both; the position is refused |
+| "on the Chiefs or in 2024" | refused, both sides |
 | "EPA/play over 0.2 or success rate over 50%" | refused, both filters: keeping them would mean "and" |
 | "at least 10 games or 200 dropbacks" | refused: half of it would leave out rows the question asks for |
+| "Chiefs QBs home or away 2024", "QBs or kickers" | the words Ask doesn't know are listed; every filter it read stays |
 
 ## Not
 
 | Question | Answer |
 |---|---|
 | "not on the Chiefs", "except the Bills", "other than Alabama" | team `≠` |
-| "excluding 2020", "not in 2020" | `season ≠ 2020` |
+| "excluding 2020", "not in 2020", "not counting 2020" | `season ≠ 2020` |
 | "no more than 10 games" | the comparator (`≤ 10`) |
 | "not over 10 games", "not QBs", "aren't qualified" | refused, with the filter it denies |
 | "not in 2020 or 2021", "not between 2020 and 2022" | refused: `≠` holds one year |
+| "did not play for the Chiefs in 2024" | the Chiefs are refused; 2024 stays |
+| "no drops in 2023", "never sacked", "no-huddle QBs" | the words are listed; every filter stays, because the "no" is about a word Ask doesn't know |
+| "No. 1 RBs", "whether or not" | not a negation |
 | "against the Chiefs", "vs Michigan" | refused: the tables hold a player's own team, not opponents |
 
 ## Relative time
@@ -57,6 +64,17 @@ at one moment gets one answer. Tests pass the time in as `ctx.now`.
 | other leagues | | | both refused: no calendar here yet |
 
 Whole months, not kickoff dates: "this season" on 1 September can name a season with no rows yet.
+
+## School names
+
+| Question | Answer |
+|---|---|
+| "Alabama QBs", "college football Rice receiving" | the school |
+| "Rice receiving", "Marshall receiving" with no college word and no college page open | not the school: the name is also a common surname |
+| "Lakers", "Warriors" on a college basketball page | not a school: a nickname a pro team also has needs the school's name or a college word |
+
+A school is a common surname when at least five NFL players have had it as a last name, counted by
+`frontend/scripts/ask_college_teams.py` in nflverse's players file.
 
 ## What it would take to go further
 

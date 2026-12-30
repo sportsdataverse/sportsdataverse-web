@@ -4,7 +4,7 @@
  * A team is filtered by `team_id`, ESPN's id: the cfb, mbb and wbb tables all carry it, while the school's
  * spelling in `pos_team` changes between seasons.
  */
-import { COLLEGE_NEIGHBORS, COLLEGE_NICKNAMES_TWICE, COLLEGE_SHARED, COLLEGE_TEAMS } from "./collegeTeams.ts";
+import { COLLEGE_NEIGHBORS, COLLEGE_NICKNAMES_TWICE, COLLEGE_SHARED, COLLEGE_SURNAMES, COLLEGE_TEAMS } from "./collegeTeams.ts";
 
 /** c football, m men's basketball, w women's basketball. */
 export type Sport = "c" | "m" | "w";
@@ -18,6 +18,8 @@ export type CollegeName = {
   how: "full" | "school" | "nickname";
   /** Also a pro team's city or nickname, so it names a college team only when college is said or on screen. */
   shared: boolean;
+  /** Also a common last name in the NFL ("Rice", "Marshall"), so off the college pages it needs a college word. */
+  surname: boolean;
 };
 
 /** A name's words as parse.ts reads them. */
@@ -29,13 +31,14 @@ const set = (s: string) => new Set(s.split("|"));
 function build(): { names: [string[], CollegeName][]; neighbors: Set<string> } {
   const twice = set(COLLEGE_NICKNAMES_TWICE);
   const shared = set(COLLEGE_SHARED);
+  const surnames = set(COLLEGE_SURNAMES);
   const neighbors = new Set(COLLEGE_NEIGHBORS.split(" "));
   const names: [string[], CollegeName][] = [];
   for (const line of COLLEGE_TEAMS.trim().split("\n")) {
     const [id, sports, listed, nicks = "", others = ""] = line.split("|");
     const school = listed.replace(/^-/, "");
     const put = (w: string[], how: CollegeName["how"]) =>
-      names.push([w, { id, school, sports, how, shared: how !== "full" && shared.has(w.join(" ")) }]);
+      names.push([w, { id, school, sports, how, shared: how !== "full" && shared.has(w.join(" ")), surname: how !== "full" && surnames.has(w.join(" ")) }]);
     const schools = [nameWords(school), ...others.split(";").filter(Boolean).map((o) => o.split(" "))];
     schools.forEach((w, i) => (i > 0 || school === listed) && put(w, "school"));
     for (const nick of nicks.split(";").filter(Boolean).map(nameWords)) {
