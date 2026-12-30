@@ -2,7 +2,8 @@ import { SITE } from "./metadata.ts";
 import type { PublicRelease } from "./publicQuality.ts";
 
 export const fileLimitMiB = 32;
-export type CheckMethod = "file" | "paste";
+export const sidecarLimitKiB = 4;
+export type CheckMethod = "file" | "paste" | "sidecar";
 
 export function releaseLinks({ slug, year }: Pick<PublicRelease, "slug" | "year">) {
   const params = new URLSearchParams({ dataset: slug, season: String(year) });
