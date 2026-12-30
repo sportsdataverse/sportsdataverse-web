@@ -1,4 +1,5 @@
 import { assets, example } from "./publicSql.ts";
+import { recipes } from "./sqlRecipes.ts";
 import { measures, teamExample, type TeamExample } from "./sqlTeams.ts";
 
 export type SqlExample = { id: string; name: string; sql: string; pair?: TeamExample["pair"] };
@@ -14,6 +15,7 @@ ORDER BY ${column} DESC, team`,
 FROM stats
 GROUP BY stat_name, stat_display_name
 ORDER BY stat_name, stat_display_name` },
+  ...recipes,
 ];
 
 // Never accept SQL text or arbitrary data sources from a shared URL.
