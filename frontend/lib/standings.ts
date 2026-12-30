@@ -21,9 +21,9 @@ const lines = records.flatMap(g => {
     opponent: codes.get(teams[1-i])!, scored: scores[i], allowed: scores[1-i],
   }));
 }).sort((a, b) => a.date.localeCompare(b.date));
-type Line = typeof lines[number];
+export type Line = typeof lines[number];
 
-function tally(games: Line[]) {
+export function tally(games: Line[]) {
   let wins = 0, losses = 0, scored = 0, allowed = 0;
   for (const g of games) {
     if (g.scored > g.allowed) wins++;
@@ -54,6 +54,22 @@ function ranking(games: Line[], through: string, min: number) {
   };
 }
 
+export function leagueSample(season: string, sample: string, cutoff: string) {
+  const source = schedules.find(r => String(r.year) === season);
+  if (!source || !samples.includes(sample)) return null;
+
+  const all = lines.filter(g => g.season === source.year);
+  const dates = [...new Set(all.map(g => g.date))];
+  const first = dates[0], end = dates.at(-1);
+  if (!end) return null;
+  const through = cutoff === "" ? end : cutoff;
+  if (!through || !/^\d{4}-\d\d-\d\d$/.test(through) || through < first || through > end
+    || !Number.isFinite(Date.parse(through)) || new Date(through).toISOString().slice(0,10) !== through) return null;
+  const games = all.filter(g => sample === "All" || g.side === sample ||
+    (sample === "Within 5" && Math.abs(g.scored - g.allowed) <= 5));
+  return { source, first, end, through, dates, games, all };
+}
+
 export function standings(search: Search | URLSearchParams) {
   function value(key: string, fallback: string) {
     const raw = search instanceof URLSearchParams ? search.getAll(key) : search[key];
@@ -62,21 +78,13 @@ export function standings(search: Search | URLSearchParams) {
   }
   const season = value("season", "2025"), sample = value("sample", "All");
   const min = value("min", "1"), team = value("team", "BOS");
-  const source = schedules.find(r => String(r.year) === season);
-  if (!source || !team || !sqlTeams.some(t => t.code === team)
-    || !sample || !samples.includes(sample) || !min || !minimums.includes(min)) return null;
-
-  const all = lines.filter(g => g.season === source.year);
-  const dates = [...new Set(all.map(g => g.date))];
-  const first = dates[0], end = dates.at(-1);
-  if (!end) return null;
   const cutoff = value("through", "");
-  const through = cutoff === "" ? end : cutoff;
-  if (!through || !/^\d{4}-\d\d-\d\d$/.test(through) || through < first || through > end
-    || !Number.isFinite(Date.parse(through)) || new Date(through).toISOString().slice(0,10) !== through) return null;
+  if (!season || !sample || cutoff === null || !team || !sqlTeams.some(t => t.code === team)
+    || !min || !minimums.includes(min)) return null;
+  const window = leagueSample(season, sample, cutoff);
+  if (!window) return null;
+  const { source, first, end, through, dates, games } = window;
   const prior = new Date(Date.parse(through) - 7 * 86_400_000).toISOString().slice(0,10);
-  const games = all.filter(g => sample === "All" || g.side === sample ||
-    (sample === "Within 5" && Math.abs(g.scored - g.allowed) <= 5));
   const current = ranking(games, through, Number(min));
   const previous = ranking(games, prior, Number(min));
   const rows = current.rows.map(row => {
