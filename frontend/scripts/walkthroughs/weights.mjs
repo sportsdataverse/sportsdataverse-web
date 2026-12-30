@@ -8,9 +8,9 @@ export default async function weights(page, base) {
   await page.waitForURL(/avgAssists=2&avgTurnovers=-3/);
   await main.getByLabel("Season ending").selectOption("2026");
   await main.getByLabel("Focus team").selectOption("MIA");
-  await main.getByLabel("Points per game", {exact:true}).selectOption("3");
-  await main.getByLabel("Assists per game", {exact:true}).selectOption("0");
-  await main.getByLabel("Turnovers per game", {exact:true}).selectOption("-2");
+  await main.getByRole("combobox", { name: "Points per game", exact: true }).selectOption("3");
+  await main.getByRole("combobox", { name: "Assists per game", exact: true }).selectOption("0");
+  await main.getByRole("combobox", { name: "Turnovers per game", exact: true }).selectOption("-2");
   await main.getByRole("button", {name:"Calculate scores"}).press("Enter");
   await main.getByText(/Rank 1 · 100.00/).waitFor();
   assert.equal(await main.locator("tbody tr").count(),14);
