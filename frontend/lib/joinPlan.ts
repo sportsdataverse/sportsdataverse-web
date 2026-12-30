@@ -13,11 +13,16 @@ export const contracts = ["Many to one", "One to one", "One to many", "Allow rep
 export type Contract = typeof contracts[number];
 type Group = { values: string[]; left: number; right: number; leftRow: number | null; rightRow: number | null };
 
+export function joinValues(row: string[], columns: number[], marker: string) {
+  const values = columns.map(k => row[k]);
+  return values.some(x => !x.trim() || x === marker) ? null : values;
+}
+
 function index(sheet: Sheet, columns: Key, marker: string, side: "left" | "right", groups: Map<string, Group>) {
   const missing: number[] = [];
   sheet.rows.forEach((row, i) => {
-    const values = columns.map(k => row[k]);
-    if (values.some(x => !x.trim() || x === marker)) {
+    const values = joinValues(row, columns, marker);
+    if (!values) {
       missing.push(i + 1);
       return;
     }
