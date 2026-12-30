@@ -80,5 +80,6 @@ export default function ModelsPage() {
       <p className="text-sm">Adapted from the <a className={textLink} href={model.report}>SportsDataverse validation results</a>
         {" "}· <a href={license} className={textLink}>CC BY 4.0</a></p>
     </section>
+    <a className={link} href="/data/relationships">Explore associations between NBA team measures</a>
   </PublicDataPage>;
 }
