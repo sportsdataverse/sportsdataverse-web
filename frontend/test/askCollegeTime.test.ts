@@ -1,0 +1,202 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { COLLEGE_NAMES, SPORT_OF } from '../lib/platform/ask/college.ts';
+import { askHref, parseAsk, type AskContext } from '../lib/platform/ask/parse.ts';
+import { seasonsAt } from '../lib/platform/ask/season.ts';
+
+const SCHEMAS = ['cfb', 'nfl', 'nba', 'mbb', 'wbb'];
+const BASE: Record<string, { schema: string; table: string }> = {
+  nfl: { schema: 'nfl', table: 'passing' },
+  cfb: { schema: 'cfb', table: 'passing' },
+  mbb: { schema: 'mbb', table: 'player_box' },
+  wbb: { schema: 'wbb', table: 'player_box' },
+  nba: { schema: 'nba', table: 'player_box' },
+};
+const NOW = new Date('2026-12-30T17:00:00Z');
+const ask = (page: string, question: string, more: Partial<AskContext> = {}) => parseAsk(question, { schemas: SCHEMAS, base: BASE[page], now: NOW, ...more });
+/** The URL a question writes, without the row limit every one of them carries. */
+const url = (page: string, question: string, more: Partial<AskContext> = {}) =>
+  askHref(ask(page, question, more).state).replace('/platform/query?', '').replace('&limit=100', '');
+
+const QB = 'table=passing&position_group=QB';
+const NFL = `schema=nfl&${QB}`;
+const CFB = `schema=cfb&${QB}`;
+
+// A question that places nothing writes `schema=cfb&table=`, the empty state; the box shows it as not understood.
+// [the page asked on, the question, the URL, words left over]
+const check = (rows: [string, string, string, string[]][]) =>
+  rows.forEach(([page, question, want, ignored]) =>
+    test(`ask on ${page}: ${question}`, () => {
+      assert.equal(url(page, question), want);
+      assert.deepEqual(ask(page, question).ignored, ignored);
+    })
+  );
+
+// --- college teams: `team_id` is ESPN's id -----------------------------------------------------------
+
+check([
+  // a school no pro team shares names a college team on any football page
+  ['nfl', 'Alabama QBs', `${CFB}&team_id=333`, []],
+  ['nfl', 'Ohio State QBs with EPA/play over 0.2 in 2025', `${CFB}&team_id=194&EPAplay__gt=0.2&season=2025`, []],
+  ['nfl', 'top 10 QBs by EPA/play for Texas Tech since 2021', `${CFB}&team_id=2641&season__gte=2021&order=-EPAplay&limit=10`, []],
+  ['nfl', 'San José State QBs', `${CFB}&team_id=23`, []],
+  ["nfl", "Hawai'i QBs", `${CFB}&team_id=62`, []],
+  // the longest name wins
+  ['nfl', 'Georgia QBs', `${CFB}&team_id=61`, []],
+  ['nfl', 'Georgia Tech QBs', `${CFB}&team_id=59`, []],
+  ['nfl', 'Georgia Southern QBs', `${CFB}&team_id=290`, []],
+  ['nfl', 'Georgia State QBs', `${CFB}&team_id=2247`, []],
+  ['nfl', 'South Carolina QBs', `${CFB}&team_id=2579`, []],
+  ['nfl', 'Boston College Eagles QBs', `${CFB}&team_id=103`, []], // the "college" is the school's, not the league's
+  ['nfl', 'Kansas City Chiefs QBs', `${NFL}&pos_team=KC`, []],
+  // Miami is two college teams and a pro one: only a fuller name settles it
+  ['nfl', 'Miami Hurricanes QBs', `${CFB}&team_id=2390`, []],
+  ['nfl', 'Miami (OH) QBs', `${CFB}&team_id=193`, []],
+  ['cfb', 'Miami Ohio QBs', `${CFB}&team_id=193`, []],
+  ['nfl', 'Miami QBs', NFL, ['Miami']],
+  ['cfb', 'Miami QBs', CFB, ['Miami']],
+  ['nfl', 'cfb Miami QBs', CFB, ['Miami']],
+  // a name a pro team shares, in any league, needs college said or on screen
+  ['nfl', 'Washington QBs', NFL, ['Washington']],
+  ['cfb', 'Washington QBs', `${CFB}&team_id=264`, []],
+  ['nfl', 'cfb Washington QBs', `${CFB}&team_id=264`, []],
+  ['nfl', 'NFL Washington QBs', `${NFL}&pos_team=WAS`, []],
+  ['nfl', 'Washington Huskies QBs', `${CFB}&team_id=264`, []],
+  ['nfl', 'Indiana QBs', NFL, ['Indiana']],
+  ['nfl', 'college QBs at Indiana', `${CFB}&team_id=84`, ['at']],
+  ['nfl', 'Memphis QBs', NFL, ['Memphis']],
+  ['cfb', 'Memphis QBs', `${CFB}&team_id=235`, []],
+  // nicknames shared with a pro team stay the pro team's, unless the school is there or college is said
+  ['nfl', 'Cardinals QBs', `${NFL}&pos_team=ARI`, []],
+  ['nfl', 'Louisville Cardinals QBs', `${CFB}&team_id=97`, []],
+  ['nfl', 'Lions QBs', `${NFL}&pos_team=DET`, []],
+  ['nfl', 'Nittany Lions QBs', `${CFB}&team_id=213`, []],
+  ['nfl', 'cfb Cardinals QBs', CFB, ['Cardinals']],
+  ['cfb', 'Tigers QBs', CFB, ['Tigers']], // Auburn, Clemson, LSU, Memphis, Missouri
+  ['nfl', 'LSU Tigers QBs in 2019', `${CFB}&team_id=99&season=2019`, []],
+  // USC the school; South Carolina goes by its name
+  ['nfl', 'USC QBs', `${CFB}&team_id=30`, []],
+
+  // must not match: another school, another sport's team, a surname, a state, an NFL player's college
+  ['nfl', 'Michigan Tech QBs', NFL, ['Michigan Tech']],
+  ['nfl', 'Kansas Chiefs QBs', NFL, ['Kansas Chiefs']],
+  ['nfl', 'NFL QBs from Arizona State', NFL, ['Arizona State']],
+  ['nfl', 'QBs from Alabama', NFL, ['Alabama']],
+  ['nfl', 'Jerry Rice receiving', 'schema=nfl&table=receiving', ['Jerry Rice']],
+  ['nfl', 'Marshall Faulk rushing', 'schema=nfl&table=rushing', ['Marshall Faulk']],
+  ['nfl', 'QBs who played in the state of Washington', NFL, ['played', 'state', 'Washington']],
+  ['nfl', 'QBs in army games', NFL, ['army games']],
+  ['nfl', 'college basketball Duke QBs', NFL, ['college basketball Duke']],
+  // two teams are not one filter
+  ['nfl', 'Ohio State vs Michigan QBs', `${CFB}&team_id=194`, ['vs Michigan']],
+
+  // basketball pages: the page says which sport, and its own ids apply
+  ['mbb', 'Kansas 2025', 'schema=mbb&table=player_box&team_id=2305&season=2025', []],
+  ['mbb', 'Memphis', 'schema=mbb&table=player_box&team_id=235', []],
+  ['mbb', 'Miami', 'schema=cfb&table=', ['Miami']],
+  ['wbb', 'UConn last season', 'schema=wbb&table=player_box&team_id=41&season=2026', []],
+  ['wbb', 'South Carolina', 'schema=wbb&table=player_box&team_id=2579', []],
+  ['nba', 'Duke', 'schema=cfb&table=', ['Duke']], // no pro basketball team, and the question names no sport
+]);
+
+test('one college name is one team in a sport, and a clash is left out of the list', () => {
+  const teams = new Map<string, Set<string>>();
+  for (const [words, { id, sports }] of COLLEGE_NAMES) {
+    for (const sport of sports) {
+      const at = `${sport} ${words.join(' ')}`;
+      teams.set(at, (teams.get(at) ?? new Set()).add(id));
+    }
+  }
+  assert.deepEqual([...teams].filter(([, ids]) => ids.size > 1), []);
+  for (const sport of Object.values(SPORT_OF)) assert.ok(!teams.has(`${sport} miami`), sport);
+  // FBS football, and Division I on each side of basketball
+  const count = (sport: string) => new Set(COLLEGE_NAMES.filter(([, n]) => n.sports.includes(sport)).map(([, n]) => n.id)).size;
+  assert.deepEqual(['c', 'm', 'w'].map(count), [140, 366, 364]);
+});
+
+test('every school on the list is read back as itself on its own sport’s page', () => {
+  for (const [schema, sport] of Object.entries(SPORT_OF)) {
+    for (const [words, name] of COLLEGE_NAMES) {
+      if (!name.sports.includes(sport)) continue;
+      const got = ask(schema, `${words.join(' ')} 2025`).state.query.filters.find((f) => f.column === 'team_id')?.value;
+      const pro = got === undefined && url(schema, `${words.join(' ')} 2025`).includes('pos_team='); // "Cardinals" with football's page open
+      assert.ok(got === name.id || (pro && name.how === 'nickname'), `${schema} ${words.join(' ')}: ${got}`);
+    }
+  }
+});
+
+test('a table numbered by stats.ncaa.org never takes an ESPN team id', () => {
+  const r = parseAsk('Duke 2025', { schemas: SCHEMAS, base: { schema: 'mbb', table: 'ncaa_player_box' }, now: NOW });
+  assert.ok(r.chips.every((c) => c.kind !== 'team'));
+  assert.deepEqual(r.ignored, ['Duke']);
+});
+
+// --- or, not, time ------------------------------------------------------------------------------------
+
+check([
+  // "or" inside one filter, or over years with none skipped
+  ['nfl', 'QBs with 200 or more dropbacks', `${NFL}&dropbacks__gte=200`, []],
+  ['nfl', 'QBs in 2024 or 2025', `${NFL}&season__gte=2024&season__lte=2025`, []],
+  ['nfl', 'QBs in 2022, 2023 and 2024', `${NFL}&season__gte=2022&season__lte=2024`, []],
+  // the rest of "or": both sides go, none is picked
+  ['nfl', 'QBs in 2022 or 2025', NFL, ['2022 or 2025']],
+  ['nfl', 'Bills or Chiefs QBs', NFL, ['Bills or Chiefs']],
+  ['nfl', 'Bills and Chiefs QBs', NFL, ['Bills', 'Chiefs']],
+  ['nfl', 'QBs with EPA/play over 0.2 or success rate over 50%', NFL, ['EPA/play over 0.2 or success rate over 50%']],
+  ['nfl', 'QBs with at least 10 games or 200 dropbacks', NFL, ['at least 10 games or 200 dropbacks']],
+  // "and" between thresholds is what every filter already does
+  ['nfl', 'QBs with 200+ dropbacks and EPA/play over 0.1', `${NFL}&dropbacks__gte=200&EPAplay__gt=0.1`, []],
+
+  // "not" a team or a season is a filter
+  ['nfl', 'QBs not on the Chiefs', `${NFL}&pos_team__ne=KC`, []],
+  ['nfl', 'QBs except the Bills in 2025', `${NFL}&pos_team__ne=BUF&season=2025`, []],
+  ['nfl', 'QBs excluding 2020', `${NFL}&season__ne=2020`, []],
+  ['cfb', 'QBs other than Alabama', `${CFB}&team_id__ne=333`, []],
+  // "not" anything else drops what it denies
+  ['nfl', 'QBs not over 10 games', NFL, ['not over 10 games']],
+  ['nfl', "QBs who aren't qualified", NFL, ["aren't qualified"]],
+  ['nfl', 'QBs not in 2020 or 2021', NFL, ['not', '2020 or 2021']],
+  ['nfl', 'QBs not between 2020 and 2022', NFL, ['not', '2020', '2022']],
+  ['nfl', 'QBs with no more than 10 games', `${NFL}&games__lte=10`, []], // a comparator, not a negation
+  // an opponent is not the player's team
+  ['nfl', 'QBs against the Chiefs', NFL, ['against', 'Chiefs']],
+
+  // seasons by the calendar
+  ['nfl', 'QBs this season', `${NFL}&season=2026`, []],
+  ['nfl', 'QBs last season', `${NFL}&season=2025`, []],
+  ['nfl', 'QBs since last season', `${NFL}&season__gte=2025`, []],
+  ['nfl', 'Alabama QBs this season', `${CFB}&team_id=333&season=2026`, []],
+  ['mbb', 'Kansas this season', 'schema=mbb&table=player_box&team_id=2305&season=2027', []],
+  // shorter stretches: the tables are one row a season
+  ['nfl', 'QBs last week', NFL, ['last week']],
+  ['nfl', 'QBs in week 5', NFL, ['week 5']],
+  ['nfl', 'QBs over the last 5 games', NFL, ['over', 'last 5 games']],
+  ['nfl', 'QBs in the last 5+ games', NFL, ['last 5+ games']],
+  ['nfl', 'QBs in the last 3 seasons', NFL, ['last 3 seasons']],
+  ['nfl', 'QBs since January', NFL, ['since January']],
+  ['nfl', 'QBs since January 2025', NFL, ['since January 2025']],
+  ['nfl', 'QBs this year', NFL, ['this year']],
+  ['nfl', 'QBs on 10/12/2025', NFL, ['10/12/2025']],
+  ['nba', 'players last season', 'schema=cfb&table=', ['last season']], // no calendar for that league here
+  ['nfl', 'QBs who may be qualified', `${NFL}&grid.q=1`, ['may']], // not the month
+]);
+
+test('"this season" turns over at midnight in New York, and has no answer between seasons', () => {
+  const at = (schema: string, iso: string) => seasonsAt(schema, new Date(iso));
+  // 2026-09-01 00:00 EDT is 04:00 UTC
+  assert.deepEqual(at('nfl', '2026-09-01T03:59:59Z'), { current: null, last: 2025 });
+  assert.deepEqual(at('nfl', '2026-09-01T04:00:00Z'), { current: 2026, last: 2025 });
+  // the season keeps its name through February; 2027-03-01 00:00 EST is 05:00 UTC
+  assert.deepEqual(at('cfb', '2027-01-15T12:00:00Z'), { current: 2026, last: 2025 });
+  assert.deepEqual(at('cfb', '2027-03-01T04:59:59Z'), { current: 2026, last: 2025 });
+  assert.deepEqual(at('cfb', '2027-03-01T05:00:00Z'), { current: null, last: 2026 });
+  // basketball is named by the year it ends
+  assert.deepEqual(at('mbb', '2026-11-01T04:00:00Z'), { current: 2027, last: 2026 });
+  assert.deepEqual(at('wbb', '2026-04-30T12:00:00Z'), { current: 2026, last: 2025 });
+  assert.deepEqual(at('wbb', '2026-07-04T12:00:00Z'), { current: null, last: 2026 });
+  assert.equal(at('nba', '2026-12-30T12:00:00Z'), null);
+
+  const july = { now: new Date('2026-07-04T12:00:00Z') };
+  assert.deepEqual(ask('nfl', 'QBs this season', july).ignored, ['this season']);
+  assert.equal(url('nfl', 'QBs last season', july), `${NFL}&season=2025`);
+});

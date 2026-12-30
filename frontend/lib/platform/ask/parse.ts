@@ -1,5 +1,5 @@
 /**
- * Ask: a football question → the Query page's URL state, by rules alone (spec D3, v1 has no LLM).
+ * Ask: a sports question → the Query page's URL state, by rules alone (spec D3, v1 has no LLM).
  *
  * "QBs with EPA/play over 0.2 in 2025, min 200 dropbacks" →
  * `schema=nfl&table=passing&position_group=QB&EPAplay__gt=0.2&season=2025&dropbacks__gte=200`.
@@ -11,10 +11,17 @@
  *   `ignored` (filler like "with", "the" excepted), never silently dropped.
  * - With a catalog (`ctx.columns`), a filter on a column the table does not have is dropped and
  *   its words go back to `ignored`.
+ * - College teams come from a generated list (college.ts) and filter on `team_id`. A name two teams share
+ *   ("Miami", "Washington" with no league said) is never guessed.
+ * - Filters are ANDed and hold one value each, so "or" between two teams, a negated threshold, "last 5 games" and
+ *   the like can't be a filter: they go to `ignored` with the filters they touch. What the grammar covers and why
+ *   is in docs/superpowers/specs/2026-12-30-ask-or-negation-time-scope.md.
  * - The state is read back through the page's own codec (parseQueryView / parseGridView), so the
  *   Ask box can never write a URL the page would not accept from a shared link.
  */
 import { METRICS, type MetricEntry } from "../metricRegistry.ts";
+import { COLLEGE_NAMES, isNeighbor, SPORT_OF, type CollegeName, type Sport } from "./college.ts";
+import { seasonsAt } from "./season.ts";
 import {
   gridViewParams,
   parseGridView,
@@ -53,6 +60,8 @@ export type AskContext = {
   base?: { schema: string; table: string };
   /** A table's columns when known; filters on a missing column are dropped. */
   columns?: (schema: string, table: string) => readonly string[] | undefined;
+  /** The moment "this season" is read at; the clock when absent. */
+  now?: Date;
 };
 
 // --- tokens ------------------------------------------------------------------------------------
@@ -64,8 +73,11 @@ type Tok = { raw: string; w: string; start: number; end: number; num?: Num; used
 const TOKEN_RE = /\d+[a-z]+|(?<![\w.])-?(?:\d+(?:\.\d+)?|\.\d+)%?\+?|[a-z][a-z0-9']*|>=|<=|[<>/%+]/gi;
 const NUM_RE = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(%?)(\+?)$/;
 
+/** "José" as "Jose" and ’ as ', one character for one, so spans still index the question. */
+const plain = (q: string) => q.replace(/[’ʻ]/g, "'").replace(/[\u00c0-\u024f]/g, (c) => c.normalize("NFD")[0]);
+
 function tokenize(q: string): Tok[] {
-  return [...q.matchAll(TOKEN_RE)].map((m) => {
+  return [...plain(q).matchAll(TOKEN_RE)].map((m) => {
     const raw = m[0];
     const n = NUM_RE.exec(raw);
     const w = raw === "/" ? "per" : raw.toLowerCase().replace(/'s?$/, "");
@@ -82,7 +94,7 @@ function tokenize(q: string): Tok[] {
 
 /** Words that carry no filter: consumed silently, never reported as ignored. */
 const FILLER = new Set(
-  ("a an the and or with who whose that which what is are was were be had has have in on of for by to from " +
+  ("a an the and with who whose that which what is are was were be had has have in on of for by to from " +
     "only all show me find list give get players player guys season seasons stats during between per % + / , than")
     .split(" ")
 );
@@ -91,7 +103,7 @@ const SKIP = new Set(["of", "is", "are", "was", "were", "a", "an"]);
 
 /** Phrase match at `i` over unused tokens; returns the end index (exclusive) or -1. */
 function matchAt(toks: Tok[], i: number, phrase: readonly string[]): number {
-  if (i + phrase.length > toks.length) return -1;
+  if (i < 0 || i + phrase.length > toks.length) return -1;
   for (let k = 0; k < phrase.length; k++) if (toks[i + k].used || toks[i + k].w !== phrase[k]) return -1;
   return i + phrase.length;
 }
@@ -123,6 +135,28 @@ const LEAGUES: [string[], string][] = [
   [["ncaa"], "cfb"],
   [["college"], "cfb"],
   [["college", "football"], "cfb"],
+];
+const FOOTBALL = new Set(["nfl", "cfb"]);
+/** Other sports' names. College basketball's count only on that sport's page; the rest are never understood, and
+ *  either way a team beside one is not a football team. */
+const mens = ["men", "mens"];
+const womens = ["women", "womens"];
+const HOOPS: [string[], string][] = [
+  [["mbb"], "mbb"], [["ncaam"], "mbb"], [["wbb"], "wbb"], [["ncaaw"], "wbb"],
+  ...([[mens, "mbb"], [womens, "wbb"], [[""], "mbb"], [[""], "wbb"]] as [string[], string][]).flatMap(([who, schema]) =>
+    who.flatMap((m) =>
+      ["", "ncaa", "college"].flatMap((c): [string[], string][] => [
+        [[m, c, "basketball"].filter(Boolean), schema],
+        [[c, m, "basketball"].filter(Boolean), schema],
+      ])
+    )
+  ),
+];
+const OTHER_SPORTS: [string[], string][] = [
+  ...HOOPS,
+  ...["nba", "wnba", "mlb", "nhl", "pwhl", "mls", "nwsl", "baseball", "softball", "hockey", "soccer", "lacrosse", "volleyball"].flatMap(
+    (w): [string[], string][] => [[[w], ""], [["college", w], ""], [["ncaa", w], ""]]
+  ),
 ];
 
 /** Position words → the player table (and `position_group`, where the word names one). */
@@ -198,7 +232,7 @@ const SAMPLE_ALIASES: [string[], { key: string; table?: string }][] = [
 
 // --- comparators -----------------------------------------------------------------------------------
 
-type Op = "" | "__gt" | "__gte" | "__lt" | "__lte";
+type Op = "" | "__ne" | "__gt" | "__gte" | "__lt" | "__lte";
 type Cmp = Op | "better" | "worse";
 /** `prefix`: the number usually leads its metric ("min 200 dropbacks"), else it follows one ("EPA over 0.2"). */
 const CMPS: [string[], { op: Cmp; prefix: boolean }][] = (
@@ -216,7 +250,28 @@ const POSTFIX: [string[], Op][] = [
   [["or", "more"], "__gte"], [["or", "higher"], "__gte"], [["or", "better"], "__gte"],
   [["or", "less"], "__lte"], [["or", "fewer"], "__lte"], [["or", "lower"], "__lte"],
 ];
-const OP_SYMBOL: Record<Op, string> = { "": "=", __gt: ">", __gte: "≥", __lt: "<", __lte: "≤" };
+const OP_SYMBOL: Record<Op, string> = { "": "=", __ne: "≠", __gt: ">", __gte: "≥", __lt: "<", __lte: "≤" };
+
+// --- or, not, time ------------------------------------------------------------------------------
+
+const NEGATORS: [string[], true][] = (
+  ["not", "but not", "except", "except for", "excluding", "exclude", "other than", "without", "non", "never", "no",
+    "isn't", "aren't", "don't", "doesn't", "didn't", "wasn't", "weren't"] as const
+).map((p) => [words(p), true]);
+const COLLEGE_IN_NAME = COLLEGE_NAMES.filter(([p]) => p.length > 1 && p.includes("college"));
+const NCAA_IDS = /^(ncaa_|rapm_within_team$)/;
+const OPPONENT = new Set(["vs", "versus", "against", "facing"]);
+/** Small words that don't end one side of an "or". */
+const LINK = new Set([...SKIP, "and", "or", "the", "only", "all"]);
+const NUMBER_WORDS = new Set("couple few several two three four five six seven eight nine ten".split(" "));
+const TIME_UNITS = new Set("day days week weeks game games month months season seasons year years start starts".split(" "));
+const MONTHS = new Set(
+  "january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec".split(" ")
+);
+const RELATIVE: [string[], "current" | "last"][] = [
+  [["this", "season"], "current"], [["current", "season"], "current"],
+  [["last", "season"], "last"], [["previous", "season"], "last"],
+];
 
 type SortWord = "best" | "worst" | "desc" | "asc";
 const SORTS: [string[], { dir: SortWord; by: boolean; limit: boolean }][] = (
@@ -232,7 +287,7 @@ const SORTS: [string[], { dir: SortWord; by: boolean; limit: boolean }][] = (
 // --- the parser ------------------------------------------------------------------------------------
 
 /** A chip while parsing: the tokens it holds and what the catalog check needs. */
-type Draft = { chip: Chip; toks: number[]; column?: string; onlyTable?: string };
+type Draft = { chip: Chip; toks: number[]; column?: string; onlyTable?: string; schema?: string };
 type Mention = { key: string; from: number; to: number; onlyTable?: string; bound: boolean };
 
 const metricOf = (key: string) => METRICS[key];
@@ -268,24 +323,94 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   // an empty list means the Data API did not answer: no league is known to be missing
   const known = (s: string) => !ctx.schemas?.length || ctx.schemas.includes(s);
   const drafts: Draft[] = [];
+  const repeats: Draft[] = []; // a second team, table, season… : not a filter, but "or" and "and" need to know of it
   const take = (ids: number[]) => ids.forEach((i) => (toks[i].used = true));
   const add = (chip: Chip, ids: number[], extra: Partial<Draft> = {}): boolean => {
-    if (drafts.some((d) => d.chip.id === chip.id)) return false; // a second "2024" or a repeated filter stays ignored
+    // a second "2024", another team or a repeated filter stays ignored
+    if (drafts.some((d) => d.chip.id === chip.id || (chip.kind === "team" && d.chip.kind === "team"))) {
+      repeats.push({ chip, toks: ids, ...extra });
+      return false;
+    }
     take(ids);
     drafts.push({ chip: { ...chip, span: ids.length ? spanOf(toks, ids) : chip.span }, toks: ids, ...extra });
     return true;
   };
+  // words no rule may use, reported whole: "last 5+ games" is not `games ≥ 5`
+  const refused = new Set<number>();
+  const refuse = (ids: number[]) => {
+    take(ids);
+    ids.forEach((i) => refused.add(i));
+  };
+  const withdraw = (d: Draft) => {
+    const at = drafts.indexOf(d);
+    if (at < 0) return;
+    drafts.splice(at, 1);
+    d.toks.forEach((i) => (toks[i].used = false));
+    if (d.chip.kind === "sort") drafts.filter((x) => x.chip.kind === "limit").forEach(withdraw);
+  };
+  /** Nothing but space or a hyphen between two tokens. */
+  const beside = (i: number, j: number) => !!toks[i] && !!toks[j] && /^[\s-]*$/.test(question.slice(toks[i].end, toks[j].start));
   const scan = <T>(table: readonly (readonly [readonly string[], T])[], f: (val: T, ids: number[]) => void) => {
     for (let i = 0; i < toks.length; i++) {
       const hit = longest(toks, i, table);
-      if (hit) f(hit.val, range(i, hit.end));
+      if (!hit) continue;
+      f(hit.val, range(i, hit.end));
+      i = hit.end - 1;
     }
   };
 
+  // 0. dates and stretches of games: the tables are one row a season, so none of these is a filter
+  const isMonth = (t?: Tok) => !!t && MONTHS.has(t.w) && (t.w !== "may" || t.raw === "May") && (t.w !== "mar" || t.raw === "Mar");
+  for (const m of question.matchAll(/\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g)) {
+    refuse(toks.flatMap((t, i) => (t.start >= m.index && t.end <= m.index + m[0].length ? [i] : [])));
+  }
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].used) continue;
+    let j = i;
+    if (["last", "past", "previous", "recent", "first", "final", "next"].includes(toks[i].w)) {
+      j = i + 1;
+      if (toks[j]?.num || NUMBER_WORDS.has(toks[j]?.w ?? "")) {
+        j++;
+        if (toks[j]?.w === "or" && ["more", "so", "fewer"].includes(toks[j + 1]?.w)) j += 2;
+        while (["of", "nfl", "home", "road", "away"].includes(toks[j]?.w)) j++;
+        if (TIME_UNITS.has(toks[j]?.w ?? "")) refuse(range(i, ++j));
+        else j = i;
+      } else if (TIME_UNITS.has(toks[j]?.w ?? "") && toks[j].w !== "season") refuse(range(i, ++j));
+      else j = i;
+    } else if ((toks[i].w === "this" || toks[i].w === "current") && TIME_UNITS.has(toks[i + 1]?.w ?? "") && toks[i + 1].w !== "season") {
+      refuse(range(i, (j = i + 2)));
+    } else if (toks[i].w === "week" || toks[i].w === "weeks") {
+      j = i + 1;
+      while (toks[j]?.num && !/^(19|20)\d\d$/.test(toks[j].raw)) j++;
+      refuse(range(i, j));
+    } else if (isMonth(toks[i])) {
+      j = i + 1;
+      if (toks[j] && (toks[j].num ? toks[j].num!.v <= 31 : /^\d+(st|nd|rd|th)$/.test(toks[j].w))) j++;
+      if (toks[j]?.num && /^(19|20)\d\d$/.test(toks[j].raw)) j++;
+      refuse(range(i, j));
+    }
+    if (j > i) i = j - 1;
+  }
+
   // 1. league, position, qualified
   let league: string | null = null;
+  let otherSport = false;
+  // the "college" of "Boston College" is the school's, not the league
+  const inName = (i: number) =>
+    toks[i].w === "college" && COLLEGE_IN_NAME.some(([p]) => matchAt(toks, i - p.indexOf("college"), p) > 0);
+  scan(OTHER_SPORTS, (_, ids) => {
+    const said = ids.map((i) => toks[i].w).join(" ");
+    const here = HOOPS.find(([p, schema]) => p.join(" ") === said && schema === ctx.base?.schema);
+    if (here && league === null) {
+      league = here[1];
+      add({ id: "schema", kind: "league", label: "League", display: LEAGUE_NAME(league), params: [["schema", league]], span: null }, ids);
+    } else {
+      otherSport = true;
+      refuse(ids);
+    }
+  });
   scan(LEAGUES, (val, ids) => {
-    if (league !== null || !known(val)) return;
+    if (league !== null || !known(val) || (ids.length === 1 && inName(ids[0]))) return;
     league = val;
     add({ id: "schema", kind: "league", label: "League", display: LEAGUE_NAME(val), params: [["schema", val]], span: null }, ids);
   });
@@ -298,20 +423,61 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     add({ id: "grid.q", kind: "qualified", label: "", display: "Qualified only", params: [["grid.q", "1"]], span: null }, ids);
   });
 
-  // 2. NFL team: a nickname, full name or upper-case abbreviation implies the NFL; a city needs it said
-  if (league !== "cfb") {
-    const team = (abbr: string, ids: number[]) =>
-      add({ id: "pos_team", kind: "team", label: "Team", display: abbr, params: [["pos_team", abbr]], span: null }, ids, { column: "pos_team" });
-    scan(TEAM_NAMES, (abbr, ids) => void team(abbr, ids));
-    if (league === "nfl") scan(TEAM_CITIES, (abbr, ids) => {
-      if (!SHARED_CITY(ids.map((i) => toks[i].w))) team(abbr, ids);
-    });
+  // 2. teams. An NFL nickname, full name or upper-case abbreviation implies the NFL; a city needs it said.
+  // A college name counts when college is said or on screen; else only one no pro team shares, capitalised, in a
+  // football question. The longest name wins, so "Louisville Cardinals" is not Arizona nor "Kansas City" Kansas.
+  const page = ctx.base?.schema;
+  const football = drafts.some((d) => d.chip.kind === "table") || !page || FOOTBALL.has(page);
+  const said: string | null = league;
+  const here = said ?? (otherSport || (page && page !== "cfb" && drafts.some((d) => d.chip.kind === "table")) ? null : page ?? null);
+  const collegeSchema = here && here in SPORT_OF ? here : null;
+  const sport: Sport | null = collegeSchema ? SPORT_OF[collegeSchema] : said === null && !otherSport && football ? "c" : null;
+  const nfl = (abbr: string, ids: number[]) =>
+    add({ id: "pos_team", kind: "team", label: "Team", display: abbr, params: [["pos_team", abbr]], span: null }, ids, { column: "pos_team", schema: "nfl" });
+  const nflOpen = said === "nfl" || (said === null && !otherSport);
+  const oneSchool = (name: CollegeName, i: number, end: number) => {
+    if (!sport || !name.sports.includes(sport)) return false;
+    // "NFL QBs from Alabama" can mean where they played or grew up, and no column says either
+    const from = !collegeSchema && page !== undefined && toks[i - 1]?.w === "from";
+    if (!collegeSchema && name.how !== "full" && (name.shared || from || !/^[A-Z]/.test(toks[i].raw))) return false;
+    if (name.how === "full") return true;
+    const apart = (j: number, k: number) => {
+      const t = toks[j < i ? j : k];
+      // "Alabama A&M", and "Jerry Rice" or "Rice Smith": a capitalised word nothing else reads
+      return !t || t.used || !beside(j, k) || !(isNeighbor(t.w) || /^\s*A\s?&\s?M\b/i.test(question.slice(t.start)) || (end - i === 1 && isName(j < i ? j : k)));
+    };
+    return apart(i - 1, i) && apart(end - 1, end);
+  };
+  const isName = (i: number) =>
+    /^[A-Z][a-z']+$/.test(toks[i].raw) && !FILLER.has(toks[i].w) && !LINK.has(toks[i].w) && !OPPONENT.has(toks[i].w) &&
+    ![ALIASES, SAMPLE_ALIASES, CMPS, SORTS, RELATIVE, NEGATORS].some((table) => longest<unknown>(toks, i, table));
+  for (let i = 0; i < toks.length; i++) {
+    const pro = nflOpen ? longest(toks, i, said === "nfl" ? [...TEAM_NAMES, ...TEAM_CITIES] : TEAM_NAMES) : null;
+    // with the NFL said a longer school name still keeps "Arizona State" from being Arizona
+    const college = sport || pro ? longest(toks, i, COLLEGE_NAMES.filter(([, n]) => n.how !== "nickname" || (sport && n.sports.includes(sport)))) : null;
+    if (college && (!pro || college.end > pro.end)) {
+      if (oneSchool(college.val, i, college.end)) {
+        const { id, school } = college.val;
+        add({ id: "team_id", kind: "team", label: "Team", display: school, params: [["team_id", id]], span: null }, range(i, college.end), { column: "team_id", schema: collegeSchema ?? "cfb" });
+      } else if (nflOpen && college.val.how === "school" && beside(college.end - 1, college.end)) {
+        // "Florida Panthers" is a hockey team, not Florida and not Carolina
+        const next = longest(toks, college.end, TEAM_NAMES);
+        if (next && !college.val.shared) college.end = next.end;
+      }
+      i = college.end - 1;
+    } else if (pro) {
+      const ids = range(i, pro.end);
+      if (!SHARED_CITY(ids.map((k) => toks[k].w))) nfl(pro.val, ids);
+      i = pro.end - 1;
+    }
+  }
+  if (nflOpen) {
     toks.forEach((t, i) => {
       if (t.used || !/^[A-Z]{2,3}$/.test(t.raw) || !NFL_TEAMS.some(([a]) => a === t.raw)) return;
       // MIN and NO also open comparators: "MIN 200 dropbacks", "NO more than 10 games" are thresholds, "MIN QBs" is Minnesota
       const cmp = longest(toks, i, CMPS);
       if (cmp && toks[cmp.end]?.num) return;
-      team(t.raw, [i]);
+      nfl(t.raw, [i]);
     });
   }
 
@@ -419,14 +585,29 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     if (limit !== null) add({ id: "limit", kind: "limit", label: "Top", display: String(limit), params: [["limit", String(limit)]], span: null }, [limitIdx], { column: target.key, onlyTable: target.onlyTable });
   }
 
-  // 6. seasons: "2025", "since 2020", "2020-2024", "from 2019 to 2021"; a year right before a metric is not one
+  // 6. seasons: "2025", "since 2020", "2020-2024", "from 2019 to 2021", "last season"; a year right before a metric is not one
   const isYear = (t?: Tok) => !!t && !t.used && !!t.num && /^(19|20)\d\d$/.test(t.raw);
   const season = (op: Op, ids: number[], year: string) =>
     add({ id: `season${op}`, kind: "season", label: op ? `Season ${OP_SYMBOL[op]}` : "Season", display: year, params: [[`season${op}`, year]], span: null }, ids);
+  const SINCE: Record<string, Op> = { since: "__gte", after: "__gt", before: "__lt", until: "__lte", through: "__lte", thru: "__lte" };
+  const denied = (at: number) => {
+    let k = at - 1;
+    while (k >= 0 && !toks[k].used && FILLER.has(toks[k].w)) k--;
+    return k >= 0 && NEGATORS.some(([p]) => matchAt(toks, k - p.length + 1, p) > 0);
+  };
+  const prevOp = (i: number): Op => (toks[i - 1] && !toks[i - 1].used && SINCE[toks[i - 1].w]) || "";
+  const seasonSchema = league ?? drafts.find((d) => d.chip.kind === "team")?.schema ?? ctx.base?.schema ?? "";
+  const seasonsNow = seasonsAt(seasonSchema, ctx.now ?? new Date());
+  scan(RELATIVE, (which, ids) => {
+    const year = seasonsNow?.[which];
+    const op = prevOp(ids[0]);
+    if (!year || !season(op, op ? [ids[0] - 1, ...ids] : ids, String(year))) refuse(ids);
+  });
   for (let i = 0; i < toks.length; i++) {
     if (!isYear(toks[i]) || mentionAt(nextIdx(i + 1))) continue;
     const gap = question.slice(toks[i].end, toks[i + 1]?.start ?? toks[i].end);
-    const joiner = toks[i + 1] && ["to", "through", "thru", "and"].includes(toks[i + 1].w) ? i + 1 : -1;
+    const between = toks[i + 1]?.w === "and" && ["between", "from"].includes(toks[i - 1]?.w);
+    const joiner = between || (toks[i + 1] && ["to", "through", "thru"].includes(toks[i + 1].w)) ? i + 1 : -1;
     const second = joiner > 0 ? i + 2 : /^\s*[-–]\s*$/.test(gap) ? i + 1 : -1;
     if (second > 0 && isYear(toks[second])) {
       season("__gte", range(i, second), toks[i].raw);
@@ -434,9 +615,96 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
       i = second;
       continue;
     }
-    const prev = toks[i - 1] && !toks[i - 1].used ? toks[i - 1].w : "";
-    const op: Op | null = { since: "__gte", after: "__gt", before: "__lt", until: "__lte", through: "__lte", thru: "__lte" }[prev] as Op ?? "";
+    // "2022, 2023 and 2024" or "2024 or 2025": a range when no year is skipped, else more than one filter can hold
+    const years = [i];
+    for (let k = i; ; ) {
+      const next = ["and", "or"].includes(toks[k + 1]?.w) ? k + 2 : k + 1;
+      if (!isYear(toks[next]) || mentionAt(nextIdx(next + 1)) || (next === k + 1 && !/^\s*[,/&]\s*$/.test(question.slice(toks[k].end, toks[next].start)))) break;
+      years.push((k = next));
+    }
+    const op = prevOp(i);
+    if (years.length > 1) {
+      const end = years[years.length - 1];
+      const ys = years.map((k) => Number(toks[k].raw)).sort((x, y) => x - y);
+      if (op || denied(i) || ys.some((y, n) => n > 0 && y !== ys[n - 1] + 1)) refuse(range(op ? i - 1 : i, end + 1));
+      else {
+        season("__gte", range(i, end), String(ys[0]));
+        season("__lte", [end], String(ys[ys.length - 1]));
+      }
+      i = end;
+      continue;
+    }
     season(op, op ? [i - 1, i] : [i], toks[i].raw);
+  }
+
+  // 6b. "or", "and" between two teams or two positions, and "not". One filter holds one value and every filter must
+  // hold, so a filter one of these words changes is dropped and its words are reported.
+  const filterAt = (i: number) => drafts.find((d) => d.toks.includes(i));
+  const stops = (i: number) => !toks[i] || (!toks[i].used && !refused.has(i) && FILLER.has(toks[i].w) && !LINK.has(toks[i].w));
+  const punct = (i: number, j: number) => /[,;.?!()]/.test(question.slice(toks[i].end, toks[j].start));
+  const same = (a: Draft, b: Draft) => String(a.chip.params) === String(b.chip.params);
+  for (const kind of ["team", "table"] as const) {
+    const all = [...drafts, ...repeats].filter((d) => d.chip.kind === kind).sort((a, b) => a.toks[0] - b.toks[0]);
+    const clash = all.some((d, n) => {
+      const next = all[n + 1];
+      if (!next || same(d, next)) return false;
+      const [from, to] = [d.toks[d.toks.length - 1], next.toks[0]];
+      const gap = range(from + 1, to);
+      if (gap.some((i) => stops(i) || OPPONENT.has(toks[i].w))) return false;
+      return gap.some((i) => ["and", "or"].includes(toks[i].w)) || /^\s*[,/&]\s*$/.test(question.slice(toks[from].end, toks[to].start));
+    });
+    if (clash) drafts.filter((d) => d.chip.kind === kind).forEach(withdraw);
+  }
+  toks.forEach((t, i) => {
+    if (t.w !== "or" || t.used) return;
+    const side = (step: 1 | -1) => {
+      const found = new Set<Draft>();
+      for (let k = i + step; !stops(k); k += step) {
+        if (step === 1 ? punct(k - 1, k) : punct(k, k + 1)) break;
+        const d = filterAt(k);
+        if (d) found.add(d);
+      }
+      return [...found];
+    };
+    const [left, right] = [side(-1), side(1)];
+    if (!left.length || !right.length) {
+      // "at least 10 games or 200 dropbacks": half of an "or" alone would leave out rows the question asks for
+      const near = filterAt(i - 1) ?? filterAt(i + 1);
+      if (near && !stops(filterAt(i - 1) ? i + 1 : i - 1)) withdraw(near);
+      return;
+    }
+    const shared = left.filter((d) => right.some((e) => e.chip.kind === d.chip.kind)).map((d) => d.chip.kind);
+    [...left, ...right].filter((d) => !shared.length || shared.includes(d.chip.kind)).forEach(withdraw);
+  });
+  for (let i = 0; i < toks.length; i++) {
+    const not = longest(toks, i, NEGATORS);
+    const opponent = !not && !toks[i].used && OPPONENT.has(toks[i].w);
+    if (!not && !opponent) continue;
+    let k = not ? not.end : i + 1;
+    while (toks[k] && !toks[k].used && FILLER.has(toks[k].w) && toks[k].w !== "and") k++;
+    const d = filterAt(k);
+    const plainTeam = d?.chip.kind === "team";
+    if (not && d && d.toks[0] === k && (plainTeam || d.chip.id === "season")) {
+      const [[key, value]] = d.chip.params;
+      d.chip = { ...d.chip, id: `${key}__ne`, label: `${d.chip.label} ≠`, params: [[`${key}__ne`, value]] };
+      d.toks = [...range(i, not.end), ...d.toks];
+      take(d.toks);
+    } else if (opponent) {
+      if (plainTeam) withdraw(d);
+    } else {
+      // "not over 5 games", "not QBs", "not playing for the Chiefs": what it denies is the next filter in the clause
+      for (let n = k; toks[n] && (n === k || !punct(n - 1, n)) && !["and", "or", "but"].includes(toks[n].w); n++) {
+        const next = filterAt(n);
+        if (!next) continue;
+        const last = next.toks[next.toks.length - 1];
+        withdraw(next);
+        // the other end of "not between 2020 and 2022"
+        const pair = next.chip.kind === "season" ? filterAt(last + 1) : undefined;
+        if (pair?.chip.kind === "season") withdraw(pair);
+        break;
+      }
+    }
+    i = k - 1 > i ? k - 1 : i;
   }
 
   // 7. schema and table: said, implied by a team, or the page's; then the catalog check
@@ -444,7 +712,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   if (drafts.length) {
     const team = drafts.find((d) => d.chip.kind === "team");
     if (!has("league")) {
-      const schema = team ? "nfl" : ctx.base?.schema;
+      const schema = team ? team.schema : ctx.base?.schema;
       if (schema && known(schema)) {
         const implied = team ? `from ${question.slice(...team.chip.span!)}` : "this page";
         drafts.unshift({ chip: { id: "schema", kind: "league", label: "League", display: LEAGUE_NAME(schema), params: [["schema", schema]], span: null, implied }, toks: [] });
@@ -464,7 +732,8 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   }
   // a sort or limit carries its metric's column, so it goes when that column is missing
   const kept = drafts.filter((d) => {
-    const ok = (!d.onlyTable || d.onlyTable === table) && (!cols || !d.column || cols.includes(d.column));
+    // the stats.ncaa.org tables number teams the NCAA's way, not ESPN's
+    const ok = !(d.chip.params[0]?.[0].startsWith("team_id") && NCAA_IDS.test(table)) && (!d.onlyTable || d.onlyTable === table) && (!cols || !d.column || cols.includes(d.column));
     if (!ok) d.toks.forEach((i) => (toks[i].used = false));
     return ok;
   });
@@ -473,14 +742,16 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   // 8. what is left: runs of unused, meaningful words (a filler word ends a run; a stray `/` or `%` does not)
   const ignored: string[] = [];
   let run: Tok[] = [];
+  const keep = new Set([...refused].map((i) => toks[i]));
   const flush = () => {
-    while (run.length && FILLER.has(run[run.length - 1].w)) run.pop();
+    while (run.length && FILLER.has(run[run.length - 1].w) && !keep.has(run[run.length - 1])) run.pop();
     if (run.length) ignored.push(question.slice(run[0].start, run[run.length - 1].end));
     run = [];
   };
   for (const t of toks) {
     const symbol = !/[a-z0-9]/i.test(t.raw);
-    if (!t.used && !FILLER.has(t.w)) run.push(t);
+    if (keep.has(t)) run.push(t);
+    else if (!t.used && !FILLER.has(t.w)) run.push(t);
     else if (!t.used && symbol && run.length) run.push(t);
     else flush();
   }
