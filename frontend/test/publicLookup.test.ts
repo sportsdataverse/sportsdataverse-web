@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gameSummary, leagues, lookup, opponents, records } from "../lib/publicLookup.ts";
+import {
+  gameFilterIssue, gameResult, gameSummary, hasScore, leagues, lookup, lookupFilters, opponents, records, scoringRates,
+} from "../lib/publicLookup.ts";
+import { gameExport } from "../lib/publicLookupCsv.ts";
 
 test("duplicate player names stay separate by team and season", () => {
   const matches = lookup(new URLSearchParams("q=AJ+Smith&league=MBB&season=2025&kind=Player"));
@@ -24,6 +27,61 @@ test("only played games appear, date filters exclude rosters and same-date games
 
 const thunder = "Oklahoma City Thunder", pacers = "Indiana Pacers";
 const matchup = { team: thunder, opponent: pacers, season: "2025", exact: "1" };
+
+test("designation and outcome follow the exact team even when the same game is reversed", () => {
+  const params = new URLSearchParams({ ...matchup, side: "Home", result: "Loss", close: "1" });
+  const narrow = lookup(params);
+  assert.deepEqual(narrow.map(g => g.date), ["2025-06-05"]);
+  assert.deepEqual(lookup(new URLSearchParams({
+    ...matchup, team: pacers, opponent: thunder, side: "Away", result: "Win", close: "1",
+  })), narrow);
+  assert.equal(gameResult([0, 0], 1), "Tie");
+  assert.equal(lookup(new URLSearchParams({ ...matchup, result: "Tie" })).length, 0);
+  const close = lookup(new URLSearchParams("close=1"));
+  const margin = (g: typeof close[number]) => Math.abs(g.scores![0] - g.scores![1]);
+  assert.ok(close.every(r => r.kind === "Game" && margin(r) <= 3));
+  assert.ok(close.some(r => margin(r) === 3));
+});
+
+test("invalid designations, partial team scopes and incompatible filters fail closed", () => {
+  for (const query of ["side=Home", "team=Thunder&exact=1&result=Win", "team=Indiana+Pacers&side=Away",
+    "close=0", "close=1&kind=Team", "close=1&league=MBB", "side=Unknown", "result=Wrong"]) {
+    const params = new URLSearchParams(query);
+    assert.ok(gameFilterIssue(params));
+    assert.deepEqual(lookup(params), []);
+    assert.equal(gameExport(params), null);
+  }
+});
+
+test("per-game rates use only scored games and keep unrounded margins", () => {
+  const params = new URLSearchParams(matchup);
+  const games = lookup(params);
+  const missing = { ...games[0], scores: undefined };
+  assert.equal(hasScore(new Array(2)), false);
+  assert.equal(scoringRates(gameSummary([missing], params)), null);
+  assert.deepEqual(scoringRates(gameSummary([...games, missing], params)),
+    { net: 46, points: 1017 / 9, against: 971 / 9, margin: 46 / 9 });
+});
+
+test("filtered exports span pages, match order and cite the public source only", () => {
+  const params = new URLSearchParams("token=SECRET&page=2&record=invalid&season=2025&season=2024&sort=oldest&side=Home");
+  params.set("team", thunder);
+  params.set("exact", "1");
+  const query = lookupFilters(params);
+  assert.deepEqual(query, lookupFilters({ team: thunder, exact: "1", season: ["2025", "2024"], sort: "oldest", side: "Home" }));
+  assert.equal(query.toString(), "team=Oklahoma+City+Thunder&season=2025&exact=1&side=Home&sort=oldest");
+  const games = lookup(query);
+  const text = gameExport(params)!;
+  assert.doesNotMatch(text, /SECRET|invalid|page=|undefined/);
+  const rows = text.split("\r\n").slice(1);
+  assert.ok(rows.length > 20);
+  assert.equal(rows.length, games.length);
+  for (const [i, row] of rows.entries()) {
+    assert.ok(row.includes("record=" + games[i].ref + "#record"));
+    assert.match(row, /schedule_2025\.csv","ESPN via SportsDataverse","https:\/\/creativecommons.org/);
+  }
+  assert.equal(gameExport(new URLSearchParams("kind=Player")), null);
+});
 
 test("exact scope respects existing case and accent folding without changing record links", () => {
   const player = new URLSearchParams({ q: "  ÁJ Smíth ", team: "charleston cougars", exact: "1", kind: "Player" });

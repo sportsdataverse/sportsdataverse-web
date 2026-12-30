@@ -2,10 +2,16 @@ import { SITE } from "./metadata.ts";
 import type { PublicRelease } from "./publicQuality.ts";
 import { releaseLinks } from "./qualityView.ts";
 
-export const releaseId = (r: PublicRelease) => r.slug + "." + r.year;
+// Send only the metadata used by the planner and its exports.
+export function planFile({ slug, year, file, name, rows, updated, url, sha256 }: PublicRelease) {
+  return { slug, year, file, name, rows, updated, url, sha256 };
+}
+export type PlanFile = ReturnType<typeof planFile>;
+
+export const releaseId = (r: PlanFile) => r.slug + "." + r.year;
 
 // Accept complete plans only. Never silently drop files from a shared selection.
-export function parsePlan(files: string | string[] | undefined, releases: PublicRelease[]) {
+export function parsePlan(files: string | string[] | undefined, releases: PlanFile[]) {
   if (files === undefined) return [];
   if (!files || typeof files !== "string") return null;
   const ids = files.split(",");
@@ -18,7 +24,7 @@ export function toggleFiles(ids: string[], group: string[]) {
   return group.every(id => ids.includes(id)) ? other : [...other, ...group];
 }
 
-export function releasePlan(releases: PublicRelease[], ids: string[]) {
+export function releasePlan(releases: PlanFile[], ids: string[]) {
   // Archive order makes the manifest independent of click order and URL parameters.
   const selected = releases.filter(r => ids.includes(releaseId(r)));
   const path = "/data/releases" + (selected.length
@@ -27,6 +33,8 @@ export function releasePlan(releases: PublicRelease[], ids: string[]) {
     path, link: SITE + path,
     urls: selected.map(r => r.url).join("\n"),
     rows: selected.reduce((total, r) => total + r.rows, 0),
+    datasets: new Set(selected.map(r => r.slug)).size,
+    seasons: new Set(selected.map(r => r.year)).size,
     selected,
   };
 }

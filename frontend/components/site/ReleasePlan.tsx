@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
-import type { PublicRelease } from "@lib/publicQuality";
 import { releaseLinks } from "@lib/qualityView";
-import { releaseId, releaseManifest, releasePlan, toggleFiles } from "@lib/releasePlan";
+import { type PlanFile, releaseId, releaseManifest, releasePlan, toggleFiles } from "@lib/releasePlan";
 import { control, textLink } from "./PublicDataPage";
 
 const action = buttonVariants({ variant: "outline", className: "min-h-11" });
-const secondary = buttonVariants({ variant: "ghost", className: "min-h-11" });
+const secondary = buttonVariants({ variant: "ghost", size: "sm", className: "min-h-11 max-sm:px-2" });
 
 function PlanActions({ plan, license }: { plan: ReturnType<typeof releasePlan>; license: string }) {
   const [message, report] = useState("");
@@ -68,7 +67,7 @@ function PlanActions({ plan, license }: { plan: ReturnType<typeof releasePlan>; 
   </>;
 }
 
-type Props = { releases: PublicRelease[]; initial: string[] | null; license: string };
+type Props = { releases: PlanFile[]; initial: string[] | null; license: string };
 
 export default function ReleasePlan({ releases, initial, license }: Props) {
   const [selection, setSelection] = useState(initial);
@@ -83,17 +82,22 @@ export default function ReleasePlan({ releases, initial, license }: Props) {
 
   return <>
     <div className="scroll-mt-24 space-y-2 rounded-lg bg-muted p-3" id="download-plan">
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h3 className="font-headline text-lg font-bold uppercase">Download plan</h3>
+      <div className="flex flex-wrap items-center">
+        <h3 className="mr-auto font-headline text-lg font-bold uppercase max-sm:w-full">Download plan</h3>
+        <button className={secondary} disabled={count === releases.length}
+          onClick={() => select(releases.map(releaseId))}>Select archive</button>
         <button className={secondary} disabled={!count && selection !== null}
           onClick={() => select([])}>Clear selection</button>
       </div>
-      <p className="text-sm">Choose seasons below, then save a JSON manifest or CSV inventory with source URLs and checksums.
-        Download each dataset using its CSV link.</p>
+      <p className="text-sm">Select all {releases.length} files or choose seasons below. Export URLs and checksums as JSON or CSV.
+        Use each file’s CSV link to download its data.</p>
       <noscript>Enable JavaScript for plan controls. Individual CSV links work without it.</noscript>
       {selection === null && <p role="alert">This plan contains unavailable or repeated files. Choose the seasons again.</p>}
       <p role="status" className="font-semibold tabular-nums">
         {count} {count === 1 ? "file" : "files"} · {plan.rows.toLocaleString("en-US")} rows
+        <span className="block text-sm font-normal">
+          {plan.datasets} {plan.datasets === 1 ? "dataset" : "datasets"} · {plan.seasons} {plan.seasons === 1 ? "season" : "seasons"}
+        </span>
       </p>
       <PlanActions key={plan.path} plan={plan} license={license} />
     </div>
@@ -101,10 +105,9 @@ export default function ReleasePlan({ releases, initial, license }: Props) {
       const group = releases.filter(r => r.slug === slug);
       const name = group[0].name;
       const keys = group.map(releaseId);
-      return <fieldset id={slug} key={slug} className="min-w-0 scroll-mt-24">
-        <legend className="sr-only">{name}</legend>
+      return <fieldset id={slug} key={slug} aria-labelledby={slug + "-title"} className="min-w-0 scroll-mt-24">
         <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <h3 className="font-semibold">{name}</h3>
+          <h3 id={slug + "-title"} className="font-headline text-lg font-bold">{name}</h3>
           {group.length > 1 && <button className={secondary} onClick={() => select(toggleFiles(ids, keys))}>
             {keys.every(id => ids.includes(id)) ? "Deselect all" : "Select all"}
           </button>}
@@ -112,19 +115,21 @@ export default function ReleasePlan({ releases, initial, license }: Props) {
         {group.map(r => {
           const id = releaseId(r);
           const links = releaseLinks(r);
+          const description = name + " " + r.year;
           return <div key={id} className="flex flex-wrap items-center gap-x-4 border-t py-1 text-sm">
             <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-              <input type="checkbox" className="size-5 accent-primary" checked={ids.includes(id)}
+              <input type="checkbox" aria-label={description} className="size-5 accent-primary" checked={ids.includes(id)}
                 onChange={() => select(toggleFiles(ids, [id]))} />
-              <span className="sr-only">{name} </span>{r.year}
+              {r.year}
             </label>
             <span className="tabular-nums">{r.rows.toLocaleString("en-US")} rows</span>
-            <span className="text-muted-foreground">Published <time dateTime={r.updated}>{r.updated.slice(0, 10)}</time></span>
-            <div className="flex flex-wrap gap-x-4 sm:ml-auto">
-              <a className={textLink + " py-3"} title={r.file} href={r.url}>{r.year} CSV<span className="sr-only"> · {name}</span></a>
-              <Link className={textLink + " py-3"} prefetch={false} href={links.catalog}>Catalog<span className="sr-only"> · {name} {r.year}</span></Link>
-              <Link className={textLink + " py-3"} prefetch={false} href={links.path}>Verify<span className="sr-only"> · {name} {r.year}</span></Link>
-            </div>
+            <time className="text-muted-foreground max-sm:w-full" dateTime={r.updated}>Published {r.updated.slice(0, 10)}</time>
+            <a className={textLink + " py-3 sm:ml-auto"} title={r.file} href={r.url}
+              aria-label={r.year + " CSV · " + name}>{r.year} CSV</a>
+            <Link className={textLink + " py-3"} prefetch={false} href={links.catalog}
+              aria-label={"Catalog · " + description}>Catalog</Link>
+            <Link className={textLink + " py-3"} prefetch={false} href={links.path}
+              aria-label={"Verify · " + description}>Verify</Link>
           </div>;
         })}
       </fieldset>;

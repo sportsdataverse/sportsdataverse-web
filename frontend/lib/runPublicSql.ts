@@ -1,9 +1,10 @@
 import { initDb } from "./platform/duckdb.ts";
-import { assets, fields, previewSql } from "./publicSql.ts";
+import { assets, fields, limitPreview, previewSql } from "./publicSql.ts";
 import type { Row } from "./workspaceQuery.ts";
 
-export async function runPublicSql(sql: string, file: string, comparison?: string): Promise<Row[]> {
-  const query = previewSql(sql);
+export async function runPublicSql(sql: string, file: string, comparison?: string) {
+  // One extra row distinguishes an exact fit from an incomplete preview.
+  const query = previewSql(sql, true);
   const sources = comparison ? {stats: file, comparison} : {stats: file};
   for (const name of Object.values(sources)) {
     if (!assets.some(asset => asset.file === name)) throw new Error("Choose a listed season.");
@@ -21,10 +22,11 @@ export async function runPublicSql(sql: string, file: string, comparison?: strin
     await connection.query("SET enable_external_access = false");
     await connection.query("SET lock_configuration = true");
     const result = await connection.query(query);
-    return result.toArray().map(row => Object.fromEntries(
+    const rows: Row[] = result.toArray().map(row => Object.fromEntries(
       Object.entries(row.toJSON()).map(([key, value]) =>
         [key, typeof value !== "bigint" ? value : Number.isSafeInteger(Number(value)) ? Number(value) : String(value)])
     ));
+    return limitPreview(rows);
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

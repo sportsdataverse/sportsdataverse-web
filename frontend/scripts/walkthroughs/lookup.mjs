@@ -15,6 +15,7 @@ export default async function lookup(page, base) {
   await main.getByRole("button", { name: "Search", exact: true }).press("Enter");
   await results.getByText(/Wins 6 · Losses 3/).waitFor();
   assert.match(await results.innerText(), /Points for 1,017 · Against 971/);
+  assert.match(await results.innerText(), /Net points \+46 · Per game 113.0 for, 107.9 against · Average margin \+5.1/);
   const first = results.locator("li a").first();
   assert.match(await first.innerText(), /2024-12-26/);
   await first.click();
@@ -37,4 +38,18 @@ export default async function lookup(page, base) {
   assert.equal(query.get("exact"), "1");
   assert.equal(query.has("record"), false);
   assert.equal(query.has("opponent"), false);
+  const link = label => results.getByRole("link", { name: label }).getAttribute("href");
+  assert.match(await link("Link to these results"), /page=2#results$/);
+  assert.doesNotMatch(await link("2024"), /page=|record=/);
+  assert.doesNotMatch(await link(/Download .*games \(CSV\)/), /page=|record=/);
+  await main.getByText("Game filters", { exact: true }).click();
+  await main.getByLabel("Opponent (games only)").selectOption(opponent);
+  await main.getByRole("combobox", { name: "Designation" }).selectOption("Home");
+  await main.getByLabel("Team result").selectOption("Loss");
+  await main.getByLabel("Margin of 3 points or fewer").check();
+  await main.getByRole("button", { name: "Search", exact: true }).click();
+  await results.getByText("1 record", { exact: true }).waitFor();
+  assert.match(await first.innerText(), /2025-06-05/);
+  const csv = await link("Download 1 game (CSV)");
+  assert.match(csv, /side=Home&result=Loss&close=1/);
 }

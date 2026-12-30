@@ -7,6 +7,15 @@ export default async function releases(page, base) {
   const roster = main.getByRole("group", { name: "NBA · Player rosters" });
   const season = roster.getByRole("checkbox", { name: /2025/ });
   const college = main.getByRole("checkbox", { name: "MBB · Player rosters 2025" });
+  // Budget three header elements per group and eight elements per file,
+  // including the checkbox, CSV download and both release shortcuts.
+  const groups = main.locator("fieldset");
+  const count = await groups.getByRole("checkbox").count();
+  const budget = 3 * (await groups.count()) + 8 * count;
+  assert.ok((await groups.locator("*").count()) <= budget);
+  assert.equal(await groups.getByRole("link", { name: /CSV · / }).count(), count);
+  assert.equal(await groups.getByRole("link", { name: /^Catalog · / }).count(), count);
+  assert.equal(await groups.getByRole("link", { name: /^Verify · / }).count(), count);
   assert.ok(await button("Download JSON").isDisabled());
   await season.press("Space");
   await college.check();
@@ -15,6 +24,7 @@ export default async function releases(page, base) {
   assert.ok(await season.isChecked());
   assert.ok(await college.isChecked());
   await main.getByText("2 files · 15,895 rows").scrollIntoViewIfNeeded();
+  await main.getByText("2 datasets · 1 season", { exact: true }).waitFor();
   assert.ok(await button("Download inventory").isEnabled());
   await page.waitForTimeout(700);
   await roster.getByRole("button", { name: "Select all" }).click();
@@ -24,6 +34,12 @@ export default async function releases(page, base) {
   assert.equal(await roster.getByRole("link", { name: /Verify.*2025/ }).getAttribute("href"),
     "/data/quality?dataset=nba-rosters&season=2025");
   await page.waitForTimeout(700);
+  await button("Select archive").press("Enter");
+  await main.getByText("4 datasets · 3 seasons", { exact: true }).waitFor();
+  assert.ok(await button("Select archive").isDisabled());
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), count);
   await button("Clear selection").click();
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 0);
+  assert.equal(new URL(page.url()).searchParams.has("files"), false);
   assert.ok(await button("Copy plan link").isDisabled());
 }

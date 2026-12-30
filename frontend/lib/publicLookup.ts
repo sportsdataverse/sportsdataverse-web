@@ -35,7 +35,41 @@ const index = records.map(record => ({
 }));
 export const opponents = [...new Set(records.filter(r => r.kind === "Game").flatMap(r => r.teams))].sort();
 
+// The page and download must apply the same bounds, key order and handling
+// of duplicate parameters. A record or page never limits an export.
+type Search = Record<string, string | string[] | undefined>;
+export function lookupFilters(search: Search | URLSearchParams) {
+  const params = new URLSearchParams();
+  for (const key of ["q", "league", "team", "season", "date", "kind", "exact", "opponent", "side", "result", "close", "sort"]) {
+    const raw = search instanceof URLSearchParams ? search.get(key) : search[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (value) params.set(key, value.slice(0, 120));
+  }
+  return params;
+}
+
+export function gameFilterIssue(params: URLSearchParams) {
+  const side = params.get("side"), result = params.get("result"), close = params.get("close");
+  if (!side && !result && !close) return null;
+  if ((side && !["Home", "Away"].includes(side)) || (result && !["Win", "Loss", "Tie"].includes(result))
+    || (close && close !== "1")) return "Choose a listed game filter or clear filters.";
+  if ((params.get("kind") && params.get("kind") !== "Game") || (params.get("league") && params.get("league") !== "NBA"))
+    return "Game filters require NBA games. Clear the record type and league or choose Game and NBA.";
+  if (side || result) {
+    const team = fold(params.get("team") ?? "");
+    if (params.get("exact") !== "1" || !opponents.some(name => fold(name) === team))
+      return "Enter a full NBA team name and check Exact team to filter by designation or result.";
+  }
+  return null;
+}
+
+export function gameResult(scores: [number, number], side: number) {
+  const diff = scores[side] - scores[1 - side];
+  return diff > 0 ? "Win" : diff < 0 ? "Loss" : "Tie";
+}
+
 export function lookup(params: URLSearchParams) {
+  if (gameFilterIssue(params)) return [];
   const term = fold(params.get("q") ?? "");
   const team = fold(params.get("team") ?? "");
   const exact = params.get("exact") === "1";
@@ -45,16 +79,24 @@ export function lookup(params: URLSearchParams) {
   const season = params.get("season");
   const league = params.get("league");
   const sort = params.get("sort");
+  const side = params.get("side"), result = params.get("result"), close = params.get("close");
 
   const matches: LookupRecord[] = [];
   for (const { record: r, name, teams } of index) {
     if ((league && r.league !== league) || (season && String(r.season) !== season)
       || (kind && kind !== r.kind) || (date && date !== r.date) || (term && !name.includes(term))) continue;
     // Team and opponent must match opposite sides, regardless of venue.
-    if (opponent && r.kind !== "Game") continue;
+    if ((opponent || side || result || close) && r.kind !== "Game") continue;
     if ((team || opponent) && !teams.some((value, i) =>
       (!team || (exact ? value === team : value.includes(team))) &&
       (!opponent || r.teams[1 - i] === opponent))) continue;
+    // Away is always the first side in the public schedule, even at neutral sites.
+    if (side && teams[side === "Home" ? 1 : 0] !== team) continue;
+    if (result || close) {
+      if (!hasScore(r.scores)) continue;
+      if (close && Math.abs(r.scores[0] - r.scores[1]) > 3) continue;
+      if (result && gameResult(r.scores, teams.indexOf(team)) !== result) continue;
+    }
     matches.push(r);
   }
   if (sort === "oldest" || sort === "newest") {
@@ -67,7 +109,8 @@ export function lookup(params: URLSearchParams) {
 }
 
 export function hasScore(scores: number[] | undefined): scores is [number, number] {
-  return !!scores && scores.length === 2 && scores.every(n => Number.isSafeInteger(n) && n >= 0);
+  return !!scores && scores.length === 2 && Number.isSafeInteger(scores[0]) && scores[0] >= 0
+    && Number.isSafeInteger(scores[1]) && scores[1] >= 0;
 }
 
 // Attribute scores only for exact matches. A partial name can span multiple teams.
@@ -92,4 +135,11 @@ export function gameSummary(matches: Item[], params: URLSearchParams) {
     else ties++;
   }
   return name ? { name, games: wins + losses + ties, wins, losses, ties, scored, allowed, unavailable } : null;
+}
+
+export function scoringRates(summary: ReturnType<typeof gameSummary>) {
+  if (!summary?.games) return null;
+  const { scored, allowed, games } = summary;
+  const net = scored - allowed;
+  return { net, points: scored / games, against: allowed / games, margin: net / games };
 }

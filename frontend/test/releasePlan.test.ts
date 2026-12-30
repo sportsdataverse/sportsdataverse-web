@@ -3,7 +3,7 @@ import test from "node:test";
 import { SITE } from "../lib/metadata.ts";
 import { datasets, license } from "../lib/publicData.ts";
 import { releases } from "../lib/publicQuality.ts";
-import { parsePlan, releaseId, releaseManifest, releasePlan, toggleFiles } from "../lib/releasePlan.ts";
+import { parsePlan, planFile, releaseId, releaseManifest, releasePlan, toggleFiles } from "../lib/releasePlan.ts";
 import { csv } from "../lib/workspaceQuery.ts";
 
 test("only exact archive entries can be shared, with no partial selection on invalid input", () => {
@@ -36,14 +36,28 @@ test("plan links, totals and URLs are deterministic across click order and repea
   assert.deepEqual(parsePlan(searchParams.get("files")!, releases), ids);
   assert.deepEqual(plan, releasePlan(releases, [...ids, ids[0], "unapproved"]));
   assert.equal(plan.rows, 15895);
+  assert.equal(plan.datasets, 2);
+  assert.equal(plan.seasons, 1);
   assert.equal(new Set(plan.urls.split("\n")).size, 2);
   assert.deepEqual(plan.urls.split("\n"), plan.selected.map(r => r.url));
   assert.equal(releasePlan(releases, []).path, "/data/releases");
 });
 
+test("selecting the archive counts distinct datasets and years, including shared seasons", () => {
+  const files = releases.map(planFile);
+  assert.ok(files.every(file => !("checked" in file) && !("status" in file)));
+  const all = releasePlan(files, files.map(releaseId));
+  assert.equal(all.datasets, datasets.length);
+  assert.equal(all.seasons, 3);
+  assert.equal(all.rows, 24553);
+  assert.deepEqual(parsePlan(new URL(all.link).searchParams.get("files")!, files), files.map(releaseId));
+  const empty = releasePlan(files, []);
+  assert.deepEqual([empty.seasons, empty.datasets, empty.rows], [0, 0, 0]);
+});
+
 test("manifest includes the exact published digests, attribution and release-specific destinations", () => {
   const ids = releases.map(releaseId);
-  const plan = releasePlan(releases, ids);
+  const plan = releasePlan(releases.map(planFile), ids);
   const manifest = releaseManifest(plan, license);
   assert.deepEqual(releaseManifest(releasePlan(releases, ids.reverse()), license), manifest);
   assert.equal(manifest.files.length, datasets.flatMap(d => d.releases).length);
