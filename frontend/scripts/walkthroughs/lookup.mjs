@@ -16,6 +16,21 @@ export default async function lookup(page, base) {
   await results.getByText(/Wins 6 · Losses 3/).waitFor();
   assert.match(await results.innerText(), /Points for 1,017 · Against 971/);
   assert.match(await results.innerText(), /Net points \+46 · Per game 113.0 for, 107.9 against · Average margin \+5.1/);
+  const form = results.getByText("Recent form and splits", { exact: true });
+  await form.press("Enter");
+  const splits = results.getByRole("table", { name: /Results by sample/ });
+  await splits.waitFor();
+  assert.match(await results.innerText(), /Loss · Win · Win · Loss · Win/);
+  assert.match(await results.innerText(), /Current streak · 1 win/);
+  assert.deepEqual(await splits.getByRole("rowheader").allTextContents(), ["All", "Last 5", "Home", "Away"]);
+  assert.deepEqual(await splits.getByRole("cell").allTextContents(),
+    ["6–3–0", "+5.1", "3–2–0", "+0.8", "4–1–0", "+11.8", "2–2–0", "-3.3"]);
+  const loss = results.getByRole("link", { name: /Biggest loss · -17/ });
+  assert.match(await loss.getAttribute("href"), /record=[a-f0-9]{16}#record$/);
+  await results.getByRole("link", { name: /Biggest win · \+21/ }).click();
+  await record.getByText(/2025-03-29/).waitFor();
+  await record.getByRole("link", { name: "Back to results" }).click();
+  await record.waitFor({ state: "detached" });
   const first = results.locator("li a").first();
   assert.match(await first.innerText(), /2024-12-26/);
   await first.click();
@@ -42,6 +57,9 @@ export default async function lookup(page, base) {
   assert.match(await link("Link to these results"), /page=2#results$/);
   assert.doesNotMatch(await link("2024"), /page=|record=/);
   assert.doesNotMatch(await link(/Download .*games \(CSV\)/), /page=|record=/);
+  const summary = await link("Download team summary (CSV)");
+  assert.match(summary, /^\/data\/lookup\/summary\.csv\?/);
+  assert.doesNotMatch(summary, /page=|record=/);
   await main.getByText("Game filters", { exact: true }).click();
   await main.getByLabel("Opponent (games only)").selectOption(opponent);
   await main.getByRole("combobox", { name: "Designation" }).selectOption("Home");

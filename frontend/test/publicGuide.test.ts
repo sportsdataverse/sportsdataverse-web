@@ -6,7 +6,7 @@ test("the guide labels inaccessible examples and preserves available public rout
   const closed = guideExamples(false);
   assert.equal(closed.length, 8);
   assert.deepEqual(closed.filter(e => e.href).map(e => e.href), [
-    "https://gameonpaper.com/cfb", "/data/sql", "/data/embeds",
+    "https://gameonpaper.com/cfb", "/data/guide?team=BOS&opponent=MIA&season=2025#compare", "/data/embeds",
   ]);
   assert.ok(closed.every(e => e.href || e.label.startsWith("Planned")));
   assert.ok(guideExamples(true).every(e => e.href && !e.label.includes("Buy")));

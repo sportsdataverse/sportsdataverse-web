@@ -2,7 +2,7 @@ import Link from "next/link";
 import PublicDataPage, { control, panel, textLink } from "@components/site/PublicDataPage";
 import { datasets, license } from "@lib/publicData";
 import {
-  gameFilterIssue, gameSummary, hasScore, leagues, lookup, lookupFilters,
+  gameFilterIssue, teamReport, hasScore, leagues, lookup, lookupFilters,
   opponents, records, scoringRates, type LookupRecord,
 } from "@lib/publicLookup";
 
@@ -55,6 +55,38 @@ function RecordPanel({ record, back, team }: { record: LookupRecord; back: strin
   </section>;
 }
 
+function TeamForm({ report, href }: {
+  report: NonNullable<ReturnType<typeof teamReport>>; href: (key: string, value: string) => string;
+}) {
+  const { windows, form, result, streak, biggestWin, biggestLoss } = report;
+  function highlight(label: string, item: typeof biggestWin) {
+    return item && <Link prefetch={false} className={action} href={href("record", item.game.ref)}>
+      {label} · {signed.format(item.margin)} vs {item.opponent} · {item.game.date}
+    </Link>;
+  }
+  return <details className="border-y py-1">
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold">Recent form and splits</summary>
+    {result && <p>Oldest to newest<br/>{form.join(" · ")}<br/>
+      Current streak · {streak} {result.toLowerCase()}{streak === 1 ? "" : result === "Loss" ? "es" : "s"}
+    </p>}
+    <table className="my-3 w-full max-w-lg text-right">
+      <caption className="sr-only">Results by sample with average point margin</caption>
+      <thead><tr><th className="text-left" scope="col">Sample</th>
+        <th scope="col">W–L–T</th><th scope="col">Avg margin</th></tr></thead>
+      <tbody>{windows.map(({ label, totals, margin }) => <tr key={label} className="border-t">
+        <th scope="row" className="py-1.5 text-left font-medium">{label}</th>
+        <td>{totals.wins}–{totals.losses}–{totals.ties}</td><td>{signed.format(margin)}</td>
+      </tr>)}</tbody>
+    </table>
+    <p className="text-muted-foreground">Wins, losses and ties across matching scores only. Streaks count only filtered games.
+      The most recent game breaks ties for biggest margin.</p>
+    <div className="flex flex-col items-start">
+      {highlight("Biggest win", biggestWin)}
+      {highlight("Biggest loss", biggestLoss)}
+    </div>
+  </details>;
+}
+
 export default async function LookupPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
@@ -64,10 +96,12 @@ export default async function LookupPage({ searchParams }: {
   const ref = Array.isArray(search.record) ? search.record[0] : search.record;
   const selected = ref && records.find(r => r.ref === ref);
   const results = lookup(params);
-  const summary = gameSummary(results, params);
+  const report = teamReport(results, params);
+  const summary = report?.summary ?? null;
   const rates = scoringRates(summary);
   const gameCount = results.reduce((n, r) => n + Number(r.kind === "Game"), 0);
   const download = "/data/lookup/games.csv" + (params.size ? "?" + params : "");
+  const summaryDownload = "/data/lookup/summary.csv?" + params;
   const size = 20;
   const requested = Array.isArray(search.page) ? search.page[0] : search.page;
   const page = Math.min(Math.max(1, Math.floor(Number(requested)) || 1), Math.ceil(results.length / size) || 1);
@@ -141,6 +175,7 @@ export default async function LookupPage({ searchParams }: {
         {gameCount > 0 && <a className={action} href={download} download>
           Download {gameCount.toLocaleString("en-US")} {gameCount === 1 ? "game" : "games"} (CSV)
         </a>}
+        {!!report?.windows.length && <a className={action} href={summaryDownload} download>Download team summary (CSV)</a>}
       </div>}
       {summary && <div className="space-y-1 text-sm tabular-nums">
         <h3 className="font-semibold">{summary.name} · {summary.games} scored {summary.games === 1 ? "game" : "games"}</h3>
@@ -150,6 +185,7 @@ export default async function LookupPage({ searchParams }: {
           {" "}{rates.against.toFixed(1)} against · Average margin {signed.format(rates.margin)}</p>}
         <p className="text-muted-foreground">Totals cover every page of matching completed games, including playoffs when present.
           {summary.unavailable > 0 && ` Excluded ${summary.unavailable} ${summary.unavailable === 1 ? "game" : "games"} without scores.`}</p>
+        {report && summary.games > 0 && <TeamForm report={report} href={href} />}
         {!params.has("date") && <div className="flex flex-wrap items-center gap-x-4">
           Season {seasons.map(year => year === params.get("season")
             ? <strong key={year}>{year}</strong>

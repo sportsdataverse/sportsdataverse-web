@@ -21,7 +21,34 @@ export default async function sql(page, base) {
   assert.equal(await share.count(), 0);
   await main.getByText("Run locally", { exact: true }).click();
   await main.getByRole("alert").waitFor();
-  await main.getByText("Reset example").click();
+  await main.getByRole("button", { name: "Reset example", exact: true }).click();
   assert.equal(await main.getByRole("alert").count(), 0);
   assert.match(await text.inputValue(), /avgPoints/);
+
+  const first = main.getByLabel("First team");
+  const second = main.getByLabel("Second team");
+  const measure = main.getByRole("combobox", { name: "Measure", exact: true });
+  await main.getByLabel("Example query").selectOption("compare");
+  await first.selectOption("GS");
+  await second.selectOption("NY");
+  await measure.selectOption("assists");
+  assert.match(await text.inputValue(), /assistTurnoverRatio[\s\S]+IN \('GS', 'NY'\)/);
+  assert.equal(await second.locator("option[value=GS]").isDisabled(), true);
+  await share.click();
+  await page.waitForURL(url => url.searchParams.get("team") === "GS");
+  assert.equal(await file.inputValue(), "2024.parquet");
+  assert.equal(await second.inputValue(), "NY");
+  assert.equal(await measure.inputValue(), "assists");
+  const games = main.getByRole("link", { name: "NY games · 2024" });
+  const lookup = new URL(await games.getAttribute("href"), base);
+  assert.equal(lookup.searchParams.get("team"), "New York Knicks");
+  assert.equal(lookup.searchParams.get("exact"), "1");
+  await text.fill("SELECT * FROM stats");
+  assert.equal(await share.count(), 0);
+  assert.equal(await games.count(), 0);
+  assert.ok(await first.isDisabled());
+  await main.getByRole("button", { name: "Reset example", exact: true }).click();
+  assert.equal(await first.inputValue(), "GS");
+  await file.selectOption("2026.csv");
+  await main.getByText(/GS 82 · NY 14.*may not be comparable/).waitFor();
 }
