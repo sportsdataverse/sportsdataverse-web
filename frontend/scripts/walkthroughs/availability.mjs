@@ -10,6 +10,7 @@ export default async function availability(page, base) {
     return performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname);
   });
   assert.ok(!resources.some(path => /BarlowCondensed[-_]600/i.test(path)), "Coverage fetched the extra semibold font");
+  assert.ok(!resources.some(path => /Inter[-_]var/i.test(path)), "Coverage fetched the full Inter body face");
   const pick = (name, value) => main.getByRole("combobox", { name, exact: true }).selectOption(value);
   await pick("Coverage status", "Partial");
   const table = main.locator("table");
@@ -72,4 +73,27 @@ export default async function availability(page, base) {
   await main.getByText("No public release for this season.").first().scrollIntoViewIfNeeded();
   assert.equal(await table.locator("a").count(), 0);
   await page.waitForTimeout(900);
+
+  await main.getByRole("button", { name: "Clear filters" }).click();
+  const shortcut = main.getByRole("button", { name: /^Compare \d+ vs \d+$/ });
+  const [, season, , baseline] = (await shortcut.innerText()).split(" ");
+  await shortcut.press("Enter");
+  const swap = main.getByRole("button", { name: "Swap seasons" });
+  assert.ok(await swap.evaluate(button => button === document.activeElement));
+  await pick("Order fields", "drop");
+  await pick("Coverage change", "unknown");
+  await page.waitForURL(url => url.searchParams.get("change") === "unknown" && url.searchParams.get("order") === "drop");
+  await page.reload({ waitUntil: "networkidle" });
+  await table.getByText(/Comparison unavailable/).first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  await swap.press("Enter");
+  const selection = name => main.getByRole("combobox", { name, exact: true }).inputValue();
+  assert.equal(await selection("Season"), baseline);
+  assert.equal(await selection("Compare with"), season);
+  await pick("Coverage change", "same");
+  await table.getByText(/No change vs/).first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  await pick("Compare with", "");
+  assert.equal(await selection("Order fields"), "");
+  assert.equal(await main.getByRole("combobox", { name: "Coverage change" }).count(), 0);
 }

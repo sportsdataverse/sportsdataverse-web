@@ -5,7 +5,7 @@ import { availability, coverageCell } from "../lib/availability.ts";
 import { datasets } from "../lib/publicData.ts";
 import {
   allCoverage, changePoints, coverageLink, coverageRecords, coverageSelection,
-  coverageView, formatChange, type Filters,
+  chooseSeasons, coverageView, formatChange, previousPair, type Filters,
 } from "../lib/coverageView.ts";
 import { csv } from "../lib/workspaceQuery.ts";
 
@@ -26,7 +26,7 @@ test("catalog links preserve each approved dataset and season", () => {
 test("share links round-trip approved filters and discard unrelated search input", () => {
   const filters = {
     league: "MBB", dataset: "mbb-rosters", field: "full_name", season: "2025", status: "Gaps",
-    compare: "2026", order: "missing", minMissing: "2",
+    compare: "2026", order: "drop", minMissing: "2", change: "unknown",
   };
   const selection = coverageSelection(rows, { ...{ note: "unrelated" }, ...filters });
   assert.deepEqual(selection, filters);
@@ -45,10 +45,64 @@ test("stale and conflicting views fail closed, valid unmeasured seasons stay vis
     { dataset: ["nba-rosters"] }, { status: "Unsupported" }, { league: "NBA", dataset: "mbb-rosters" },
     { dataset: "nba-rosters", field: "away_score" }, { compare: "2025" }, { season: "2025", compare: "2025" },
     { season: "2025", compare: "1901" }, { order: "highest" }, { order: ["lowest", "lowest"] },
+    { season: "2025", order: "drop" }, { change: "down" },
+    { season: "2026", compare: "2025", change: ["up", "down"] },
+    { season: "2026", compare: "2025", change: "toString" },
   ]) assert.equal(coverageSelection(rows, params), null);
   const absent = coverageSelection(rows, { dataset: "mbb-rosters", season: "2026", status: "Unknown" });
   assert.ok(absent);
   assert.equal(view(absent).shown, 4);
+});
+
+test("the shortcut chooses the latest pair measured for the same field and respects the selected season", () => {
+  const latest = { season: "2026", compare: "2025" };
+  assert.deepEqual(previousPair(rows, allCoverage), latest);
+  assert.equal(previousPair(rows, { ...allCoverage, dataset: "mbb-rosters" }), null);
+  assert.equal(previousPair(rows, { ...allCoverage, season: "2024" }), null);
+  const [current, prior, older] = datasets[0].releases;
+  const sparse = availability({
+    [current.sha256]: { rows: current.rowCount, populated: { season: 0 } },
+    [prior.sha256]: { rows: prior.rowCount, populated: { value: 1 } },
+    [older.sha256]: { rows: older.rowCount, populated: { season: 1 } },
+  });
+  assert.deepEqual(previousPair(sparse, allCoverage), { season: "2026", compare: "2024" });
+  assert.equal(previousPair(sparse, { ...allCoverage, season: "2025" }), null);
+});
+
+test("change filters preserve comparison counts, separate missing pairs and clear when leaving comparison", () => {
+  const pair = { ...allCoverage, season: "2026", compare: "2025", order: "drop", change: "unknown" };
+  const result = view(pair);
+  assert.equal(result.total, 19);
+  assert.equal(result.comparable, 15);
+  assert.equal(result.shown, 4);
+  assert.ok(coverageRecords(result.visible).every(r => r.change_percentage_points === null));
+  assert.equal(view({ ...pair, change: "same" }).shown, 15);
+  assert.equal(view({ ...pair, change: "down" }).shown, 0);
+  assert.deepEqual(chooseSeasons(pair, "2025"), { ...allCoverage, season: "2025" });
+  assert.equal(chooseSeasons({ ...pair, order: "missing" }, "").order, "missing");
+});
+
+test("largest drops sort by change in coverage, include verified zero and reverse consistently on swap", () => {
+  const dataset = datasets[0];
+  const [current, prior] = dataset.releases;
+  const sample = availability({
+    [current.sha256]: { rows: current.rowCount, populated: {
+      season: 690, team_abbreviation: 0, stat_name: 1380, value: 0,
+    } },
+    [prior.sha256]: { rows: prior.rowCount, populated: {
+      season: 1380, team_abbreviation: 1380, stat_name: 0, value: 0,
+    } },
+  });
+  const pair = { ...allCoverage, dataset: dataset.slug, season: "2026", compare: "2025", order: "drop" };
+  const ordered = (filters: Filters) => coverageRecords(coverageView(sample, filters).visible)
+    .map(r => r.change_percentage_points);
+  assert.deepEqual(ordered(pair), [-100, -50, 0, 100, null]);
+  const declines = { ...pair, change: "down" };
+  assert.deepEqual(ordered(declines), [-100, -50]);
+  assert.deepEqual(ordered({ ...declines, status: "Partial" }), [-50]);
+  assert.deepEqual(ordered({ ...declines, minMissing: "700" }), [-100]);
+  assert.deepEqual(ordered(chooseSeasons(declines, pair.compare, pair.season)), [-100]);
+  assert.deepEqual(ordered({ ...pair, change: "up" }), [100]);
 });
 
 test("a malformed minimum never broadens a view or makes an export", () => {
