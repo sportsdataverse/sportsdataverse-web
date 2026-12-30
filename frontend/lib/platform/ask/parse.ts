@@ -185,11 +185,15 @@ function buildAliases(metrics: Record<string, MetricEntry>): [string[], string][
 }
 const ALIASES = buildAliases(METRICS);
 /** Sample words the registry spells otherwise: a carry is a rushing table's `plays`
- *  (gridQualifier's QUALIFIER_VOLUME), a reception is `comp`. */
+ *  (gridQualifier's QUALIFIER_VOLUME), a reception is `comp`, and yards per attempt is a passing table's `yardsplay`:
+ *  the nfl_passing and espn_cfb_passing releases divide yards by attempts there, sacks left out (`yardsdropback` has them). */
 const SAMPLE_ALIASES: [string[], { key: string; table?: string }][] = [
   [["carries"], { key: "plays", table: "rushing" }],
   [["rushes"], { key: "plays", table: "rushing" }],
   [["receptions"], { key: "comp" }],
+  [["ypa"], { key: "yardsplay", table: "passing" }],
+  [["yards", "per", "attempt"], { key: "yardsplay", table: "passing" }],
+  [["yards", "per", "pass", "attempt"], { key: "yardsplay", table: "passing" }],
 ];
 
 // --- comparators -----------------------------------------------------------------------------------

@@ -29,6 +29,11 @@ const TABLE: [string, string, string[]][] = [
   ['lowest havoc', 'schema=nfl&table=passing&order=havoc&limit=100', []],
   ['most total yards 2023', 'schema=nfl&table=passing&season=2023&order=-yards&limit=100', []],
   ['bottom 5 passers by EPA/play', 'schema=nfl&table=passing&order=EPAplay&limit=5', []],
+  // yards per attempt is a passing table's yardsplay (yards / att), not yards per dropback
+  ['QBs with 8+ YPA', 'schema=nfl&table=passing&position_group=QB&yardsplay__gte=8&limit=100', []],
+  ['cfb QBs by highest yards per attempt in 2025', 'schema=cfb&table=passing&position_group=QB&season=2025&order=-yardsplay&limit=100', []],
+  ['top 10 passers by yards/attempt', 'schema=nfl&table=passing&order=-yardsplay&limit=10', []],
+  ['QBs over 7 yards per dropback', 'schema=nfl&table=passing&position_group=QB&yardsdropback__gt=7&limit=100', []],
   // seasons, the qualifier, teams
   ['QBs between 2019 and 2021', 'schema=nfl&table=passing&position_group=QB&season__gte=2019&season__lte=2021&limit=100', []],
   ['QBs from 2019 to 2021', 'schema=nfl&table=passing&position_group=QB&season__gte=2019&season__lte=2021&limit=100', []],
@@ -43,7 +48,8 @@ const TABLE: [string, string, string[]][] = [
   ['QBs with NO more than 10 games', 'schema=nfl&table=passing&position_group=QB&games__lte=10&limit=100', []],
   ['WAS QBs', 'schema=nfl&table=passing&position_group=QB&pos_team=WAS&limit=100', []],
   // negatives: words no rule can place stay in `ignored`, nothing is invented
-  ['QBs with 65% completion and 8+ YPA', 'schema=nfl&table=passing&position_group=QB&limit=100', ['65% completion', '8+ YPA']],
+  ['QBs with 65% completion', 'schema=nfl&table=passing&position_group=QB&limit=100', ['65% completion']],
+  ['RBs with 8+ YPA', 'schema=nfl&table=rushing&position_group=RB&limit=100', ['8+ YPA']], // an attempt is a pass
   ['Miami QBs', 'schema=nfl&table=passing&position_group=QB&limit=100', ['Miami']], // a city alone: also a college team
   ['nfl Los Angeles QBs', 'schema=nfl&table=passing&position_group=QB&limit=100', ['Los Angeles']], // two teams
   ['cfb Chiefs', 'schema=cfb&table=passing&limit=100', ['Chiefs']], // an NFL nickname in a college question
@@ -69,6 +75,7 @@ test('a question nothing can parse yields no chips, and every meaningful word co
     ['2000 yards', ['2000 yards']], // a year-shaped number before a metric is not a season
     ['success rate over 150%', ['success rate over 150%']], // a share above 100%
     ['EPA/play over 20%', ['EPA/play over 20%']], // a % on a metric that is not one
+    ['yards per attempt', ['yards', 'attempt']], // a metric with no threshold or sort
     ['players over 0.2', ['over 0.2']], // a threshold with no metric
     ['', []],
   ] as const) {
