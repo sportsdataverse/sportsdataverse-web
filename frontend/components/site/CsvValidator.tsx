@@ -1,0 +1,200 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { defineTable } from "@sportsdataverse/sdvtables";
+import DataTable from "@components/DataTable";
+import { markers, ProfileIssue } from "@lib/csvProfile";
+import {
+  checks, examples, issuesCsv, readRules, ruleIssue, ruleLimit, validateRows, type Rule, type RuleSet,
+} from "@lib/csvRules";
+import CsvSource from "./CsvSource";
+import { csvButton, csvSelect, saveReport, type CsvSheet } from "./CsvPair";
+import { panel } from "./PublicDataPage";
+
+const spec = defineTable<{ row: number; checks: string; sample: string }>().columns(c => [
+  c.int("row", { label: "Source row" }), c.text("checks", { label: "Failed checks" }), c.text("sample", { label: "Preview" }),
+]).build();
+
+const label = (rule: Rule, i: number) => "R" + (i + 1) + " · " + rule.field + " · " + rule.check +
+  (rule.value ? " " + rule.value.split("\n").join(" / ") : "");
+
+function Issues({ report, sheet, rules }: {
+  report: ReturnType<typeof validateRows>; sheet: CsvSheet; rules: Rule[];
+}) {
+  const [filter, setFilter] = useState(0);
+  const [page, setPage] = useState(0);
+  const [show, reveal] = useState(false);
+  const filtered = filter ? report.issues.filter(r => r.ids.includes(filter)) : report.issues;
+  const start = 20 * page;
+  const rows = filtered.slice(start, start + 20).map(({ row, ids }) => {
+    const id = filter || ids[0];
+    const raw = sheet.rows[row - 1][sheet.headers.indexOf(rules[id - 1].field)];
+    return { row, checks: ids.map(n => "R" + n).join(", "),
+      sample: show ? "R" + id + " · " + JSON.stringify(raw.slice(0, 60)) + (raw.length > 60 ? "…" : "") : "Hidden" };
+  });
+  return <section className={panel}>
+    <h2 className="text-xl font-bold">Check results</h2>
+    <p role="status">{report.passed} {report.passed === 1 ? "row" : "rows"} passed · {report.issues.length} flagged · {sheet.rows.length} checked</p>
+    <label className="grid min-w-0 gap-1">Failed rule
+      <select className={csvSelect} value={filter}
+        onChange={e => { setFilter(Number(e.target.value)); setPage(0); reveal(false); }}>
+        <option value={0}>All flagged rows</option>
+        {rules.map((r, i) => <option key={i} value={i + 1}>{label(r, i)}</option>)}
+      </select>
+    </label>
+    <p className="text-sm">Each source row appears once with all its failures. Row 1 follows the header.</p>
+    <label className="flex min-h-11 items-center gap-2">
+      <input type="checkbox" checked={show} onChange={e => reveal(e.target.checked)} />
+      Show the {filter ? "selected" : "first"} failed value (up to 60 characters)
+    </label>
+    <DataTable spec={spec} label="Flagged records" rows={rows} empty="No flagged records for this selection." />
+    <div className="flex flex-wrap items-center gap-2">
+      <span role="status">{filtered.length ? `Rows ${start + 1}–${start + rows.length} of ${filtered.length}` : "0 rows"}</span>
+      <button className={csvButton} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+      <button className={csvButton} disabled={start + rows.length >= filtered.length} onClick={() => setPage(page + 1)}>Next</button>
+    </div>
+    <button className={csvButton} disabled={!filtered.length}
+      onClick={() => saveReport(issuesCsv(filtered, sheet, rules), "validation-issues.csv")}>Save filtered issues (CSV)</button>
+    <p className="text-sm">Exports all filtered rows using rule numbers (R) and column positions (C) starting at one.
+      Field names and cell values stay out of the file.</p>
+  </section>;
+}
+
+function Transfer({ settings, headers, replace }: {
+  settings: RuleSet; headers: string[]; replace: (s: RuleSet) => void;
+}) {
+  const latest = useRef(0);
+  const [pending, setPending] = useState<RuleSet | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  async function load(file: File) {
+    const ticket = ++latest.current;
+    setPending(null);
+    setError("");
+    setLoading(true);
+    try {
+      const rules = await readRules(file, headers);
+      if (ticket === latest.current) setPending(rules);
+    } catch (e) {
+      if (ticket === latest.current) setError(e instanceof ProfileIssue ? e.message : "Could not open the rules file.");
+    } finally {
+      if (ticket === latest.current) setLoading(false);
+    }
+  }
+  return <section className={panel + " [overflow-wrap:anywhere]"}>
+    <h2 className="text-xl font-bold">Reuse rules</h2>
+    <p className="text-sm">Save before changing CSVs. JSON includes field names, rule settings and any allowed values you enter.
+      Load it against another CSV with matching column names. Maximum 32 KiB.</p>
+    <div className="flex flex-wrap gap-2">
+      <button className={csvButton} disabled={!settings.rules.length}
+        onClick={() => saveReport(JSON.stringify(settings, null, 2), "validation-rules.json", "application/json")}>Save rules (JSON)</button>
+      <label className={csvButton + " cursor-pointer focus-within:outline-2"}>Load rules
+        <input type="file" accept=".json,application/json" className="sr-only" onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void load(file);
+        }} />
+      </label>
+    </div>
+    {loading && <p role="status">Checking rules…</p>}
+    {error && <p role="alert">{error}</p>}
+    {pending && <div className="space-y-2">
+      <p role="status">Review replacement rules · Null marker · {pending.marker || "Blanks only"}</p>
+      <ul>{pending.rules.map((rule, i) => <li key={i}>{label(rule, i)}</li>)}</ul>
+      <div className="flex flex-wrap gap-2">
+        <button className={csvButton} onClick={() => { replace(pending); setPending(null); }}>Replace current rules</button>
+        <button className={csvButton} onClick={() => setPending(null)}>Cancel import</button>
+      </div>
+    </div>}
+  </section>;
+}
+
+function Report({ sheet }: { sheet: CsvSheet }) {
+  const blank: Rule = { field: sheet.headers[0], check: "Required", value: "" };
+  const [settings, setSettings] = useState<RuleSet>({ version: 1, marker: "", rules: [] });
+  const { rules, marker } = settings;
+  const [draft, setDraft] = useState<Rule>(blank);
+  const [edit, setEdit] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const report = useMemo(() => validateRows(sheet, settings), [sheet, settings]);
+
+  function reset() {
+    setError("");
+    setEdit(null);
+    setDraft(blank);
+  }
+  function replace(next: RuleSet) {
+    reset();
+    setSettings(next);
+  }
+  function commit() {
+    const next = [...rules];
+    next[edit ?? next.length] = draft;
+    const issue = ruleIssue(next, sheet.headers);
+    if (issue) return setError(issue);
+    replace({ ...settings, rules: next });
+  }
+  const key = JSON.stringify(settings);
+  return <>
+    <Transfer key={"transfer:" + key} settings={settings} headers={sheet.headers} replace={replace} />
+    <section className={panel + " [overflow-wrap:anywhere]"}>
+      <h2 className="text-xl font-bold">Validation rules · {rules.length} of {ruleLimit}</h2>
+      <label className="grid gap-1">Treat as null
+        <select className={csvSelect} value={marker} onChange={e => setSettings({ ...settings, marker: e.target.value })}>
+          {markers.map(m => <option key={m} value={m}>{m || "Blanks only"}</option>)}
+        </select>
+      </label>
+      <p className="text-sm">Only Required flags blanks and the exact null marker. Unique flags every copy of repeated text.</p>
+      {!!rules.length && <ul className="divide-y">
+        {rules.map((rule, i) => <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span>{label(rule, i)} · {report.counts[i]} flagged</span>
+          <div className="flex gap-2">
+            <button className={csvButton} aria-label={"Edit R" + (i + 1)} onClick={() => {
+              setDraft(rule); setEdit(i); setError("");
+            }}>Edit</button>
+            <button className={csvButton} aria-label={"Remove R" + (i + 1)}
+              onClick={() => replace({ ...settings, rules: rules.filter((_, index) => i !== index) })}>Remove</button>
+          </div>
+        </li>)}
+      </ul>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid min-w-0 gap-1">Field
+          <select className={csvSelect} value={draft.field} onChange={e => setDraft({ ...draft, field: e.target.value })}>
+            {sheet.headers.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1">Check
+          <select className={csvSelect} value={draft.check}
+            onChange={e => setDraft({ ...draft, check: e.target.value as Rule["check"], value: "" })}>
+            {checks.map(check => <option key={check}>{check}</option>)}
+          </select>
+        </label>
+      </div>
+      {draft.check === "One of" && <label className="grid gap-1">Allowed values (one per line, exact text)
+        <textarea className={csvSelect} maxLength={240} value={draft.value} onChange={e => setDraft({ ...draft, value: e.target.value })} />
+      </label>}
+      {["Minimum", "Maximum", "Width"].includes(draft.check) && <label className="grid gap-1">
+        {draft.check === "Width" ? "Character count" : "Inclusive bound"}
+        <input className={csvSelect} maxLength={240} value={draft.value} onChange={e => setDraft({ ...draft, value: e.target.value })} />
+      </label>}
+      <details className="text-sm">
+        <summary className="cursor-pointer py-3">How values are checked</summary>
+        Numbers use plain decimal notation within JavaScript precision. Padded IDs count as text.
+        Integer requires whole digits with an optional minus sign. Dates use YYYY-MM-DD.
+        Boolean accepts true and false in any letter case. Width counts Unicode code points.
+      </details>
+      {error && <p role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className={csvButton} disabled={edit === null && rules.length === ruleLimit} onClick={commit}>
+          {edit === null ? "Add rule" : "Update R" + (edit + 1)}
+        </button>
+        {edit !== null && <button className={csvButton} onClick={reset}>Cancel edit</button>}
+      </div>
+    </section>
+    {!!rules.length && <Issues key={"issues:" + key} sheet={sheet} report={report} rules={rules} />}
+  </>;
+}
+
+export default function CsvValidator() {
+  return <CsvSource example={examples} report={Report} prompt="Practice scores ready. Try Unique on id and Date on date." />;
+}

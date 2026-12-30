@@ -11,6 +11,9 @@ export default function ProfilePage() {
       Find gaps and repeats before joining your data. The profiler reads the file on this device.
     </PageHeader>
     <CsvProfiler />
+    <p><Link href="/data/validate" prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}>
+      Validate a CSV with reusable rules
+    </Link></p>
     <Link href="/data/reconcile" prefetch={false} className={textLink + " inline-flex min-h-11 items-center"}>
       Compare two CSV versions by key
     </Link>
