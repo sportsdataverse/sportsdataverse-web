@@ -22,6 +22,9 @@ condition.
 |---|---|
 | "200 or more dropbacks", "200 dropbacks or more" | the comparator (`≥ 200`) |
 | "2024 or later", "2024 or earlier" | `season ≥ 2024`, `season ≤ 2024` |
+| "2024 or 2025 or later", "2023-2024 or later" | `season ≥` the first year |
+| "2024 and before the playoffs", "2018 or before Mahomes" | `season =` that year: the bound counts only where the phrase ends, at the end, at punctuation or at another filter |
+| "2018 or since 2022", "2020 and before 2023" | refused: two spans |
 | "2024 or 2025", "2022, 2023 and 2024" | `season` from the first to the last, because no year is skipped |
 | "2022 or 2025", "2020 and 2024" | refused: a range would add 2023 and 2024 |
 | "Bills or Chiefs", "Bills and Chiefs", "Bills/Chiefs", "QBs or RBs" | refused, both sides |
@@ -29,20 +32,22 @@ condition.
 | "on the Chiefs or in 2024" | refused, both sides |
 | "EPA/play over 0.2 or success rate over 50%" | refused, both filters: keeping them would mean "and" |
 | "at least 10 games or 200 dropbacks" | refused: half of it would leave out rows the question asks for |
+| "200 dropbacks or fewer than 10 games" | refused: "or fewer than" starts a second condition |
 | "Chiefs QBs home or away 2024", "QBs or kickers" | the words Ask doesn't know are listed; every filter it read stays |
 
 ## Not
 
 | Question | Answer |
 |---|---|
-| "not on the Chiefs", "except the Bills", "other than Alabama" | team `≠` |
+| "not on the Chiefs", "except the Bills", "other than Alabama", "everyone but the Jets" | team `≠` |
 | "excluding 2020", "not in 2020", "not counting 2020" | `season ≠ 2020` |
 | "no more than 10 games" | the comparator (`≤ 10`) |
 | "not over 10 games", "not QBs", "aren't qualified" | refused, with the filter it denies |
 | "not in 2020 or 2021", "not between 2020 and 2022" | refused: `≠` holds one year |
+| "neither the Chiefs nor the Bills" | refused, both: `≠` holds one team |
 | "did not play for the Chiefs in 2024" | the Chiefs are refused; 2024 stays |
 | "no drops in 2023", "never sacked", "no-huddle QBs" | the words are listed; every filter stays, because the "no" is about a word Ask doesn't know |
-| "No. 1 RBs", "whether or not" | not a negation |
+| "No. 1 RBs", "No. Chiefs QBs", "yes or no: Chiefs QBs", "whether or not", "why not", "not only the Chiefs" | not a negation |
 | "against the Chiefs", "vs Michigan" | refused: the tables hold a player's own team, not opponents |
 
 ## Relative time
@@ -72,6 +77,7 @@ Whole months, not kickoff dates: "this season" on 1 September can name a season 
 | "Alabama QBs", "college football Rice receiving" | the school |
 | "Rice receiving", "Marshall receiving" with no college word and no college page open | not the school: the name is also a common surname |
 | "Lakers", "Warriors" on a college basketball page | not a school: a nickname a pro team also has needs the school's name or a college word |
+| "QBs named Washington", "DJ Rice", "parker washington", "DUKE JOHNSON" | not the school, on any page: a word Ask doesn't know beside the name reads as the rest of a player's name |
 
 A school is a common surname when at least five NFL players have had it as a last name, counted by
 `frontend/scripts/ask_college_teams.py` in nflverse's players file.

@@ -256,6 +256,7 @@ const OP_SYMBOL: Record<Op, string> = { "": "=", __ne: "≠", __gt: ">", __gte: 
 
 const NEGATORS: [string[], true][] = (
   ["not", "but not", "not including", "not counting", "except", "except for", "excluding", "exclude", "other than", "without", "non", "never", "no",
+    "everyone but", "everybody but", "anyone but", "anybody but", "all but", "neither", "nor",
     "isn't", "aren't", "don't", "doesn't", "didn't", "wasn't", "weren't"] as const
 ).map((p) => [words(p), true]);
 const COLLEGE_IN_NAME = COLLEGE_NAMES.filter(([p]) => p.length > 1 && p.includes("college"));
@@ -268,6 +269,13 @@ const STARTED = new Set("start starts started starting".split(" "));
 /** "2024 or later", "2020 and earlier". */
 const LATER = new Set(["later", "after", "newer", "since"]);
 const EARLIER = new Set(["earlier", "before", "older", "prior"]);
+/** The words after which "2024 or before" is still only about the year; "2024 or before the playoffs" is not. */
+const NEW_PHRASE = new Set("with who whose that which on for by in from".split(" "));
+/** Everyday words beside a school that are not half of a player's name: "at Houston", "Washington since 2020". */
+const NOT_A_NAME = new Set(
+  ("at since after before until through later earlier newer older prior but either neither nor everyone anyone did does do how many where when why " +
+    "compare led leads leading lead leaders find list give good great football team teams game games year years week weeks home away").split(" ")
+);
 /** Small words that don't end one side of an "or". */
 const LINK = new Set([...SKIP, "and", "or", "the", "only", "all"]);
 const NUMBER_WORDS = new Set("couple few several two three four five six seven eight nine ten".split(" "));
@@ -357,11 +365,18 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   };
   /** Nothing but space or a hyphen between two tokens. */
   const beside = (i: number, j: number) => !!toks[i] && !!toks[j] && /^[\s-]*$/.test(question.slice(toks[i].end, toks[j].start));
-  /** A negator starting at `i`. "Whether or not" and "No.1" deny nothing. */
+  /** A negator starting at `i`. "Whether or not", "yes or no", "why not" and "not only" deny nothing, nor does a "no" or
+   *  "not" a sentence ends on: "No.1", "No: Chiefs QBs", "Chiefs or not, 2024". */
   const negatorAt = (i: number) => {
-    const whether = toks[i]?.w === "not" && toks[i - 1]?.w === "or" && toks[i - 2]?.w === "whether";
-    const rank = toks[i]?.w === "no" && /^\.\s*\d/.test(question.slice(toks[i].end));
-    return whether || rank ? null : longest(toks, i, NEGATORS);
+    const hit = longest(toks, i, NEGATORS);
+    if (!hit) return null;
+    const { w } = toks[i];
+    const prev = [toks[i - 2]?.w, toks[i - 1]?.w].join(" ");
+    const idiom =
+      (w === "not" && (prev === "whether or" || toks[i - 1]?.w === "why" || ["only", "just"].includes(toks[i + 1]?.w))) ||
+      (w === "no" && ["yes or", "yes per"].includes(prev)); // "/" reads as "per"
+    const after = question.slice(toks[hit.end - 1].end);
+    return idiom || (["no", "not"].includes(w) && hit.end === i + 1 ? /^\s*[.,:;!?]/ : /^\s*[.!?]/).test(after) ? null : hit;
   };
   const scan = <T>(table: readonly (readonly [readonly string[], T])[], f: (val: T, ids: number[]) => void) => {
     for (let i = 0; i < toks.length; i++) {
@@ -451,21 +466,32 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   const oneSchool = (name: CollegeName, i: number, end: number) => {
     if (!sport || !name.sports.includes(sport)) return false;
     // "NFL QBs from Alabama" can mean where they played or grew up, and no column says either
-    const from = !collegeSchema && page !== undefined && ["from", "named"].includes(toks[i - 1]?.w);
+    const from = !collegeSchema && page !== undefined && toks[i - 1]?.w === "from";
+    // "players named Marshall" is about a player on any page
+    if (name.how !== "full" && ["named", "called"].includes(toks[i - 1]?.w)) return false;
     if (!collegeSchema && name.how !== "full" && (name.shared || name.surname || from || !/^[A-Z]/.test(toks[i].raw))) return false;
     // "Lakers" with a college basketball page open is the NBA team, not Mercyhurst
     if (name.how === "nickname" && name.shared && said === null && sport !== "c") return false;
     if (name.how === "full") return true;
     const apart = (j: number, k: number) => {
       const t = toks[j < i ? j : k];
-      // "Alabama A&M", and "Jerry Rice" or "Rice Smith": a capitalised word nothing else reads
-      return !t || t.used || !beside(j, k) || !(isNeighbor(t.w) || /^\s*A\s?&\s?M\b/i.test(question.slice(t.start)) || (end - i === 1 && isName(j < i ? j : k)));
+      // "Alabama A&M", and "Jerry Rice" or "Rice Smith": a word nothing else reads, written as a name
+      return !t || t.used || !beside(j, k) || !(isNeighbor(t.w) || /^\s*A\s?&\s?M\b/i.test(question.slice(t.start)) || (end - i === 1 && isName(j < i ? j : k, j < i, name.surname && /^[a-z]/.test(toks[i].raw))));
     };
     return apart(i - 1, i) && apart(end - 1, end);
   };
-  const isName = (i: number) =>
-    /^[A-Z][a-z']+$/.test(toks[i].raw) && !FILLER.has(toks[i].w) && !LINK.has(toks[i].w) && !OPPONENT.has(toks[i].w) &&
-    ![ALIASES, SAMPLE_ALIASES, CMPS, SORTS, RELATIVE, NEGATORS].some((table) => longest<unknown>(toks, i, table));
+  /** Whether the word beside a school can be the rest of a player's name. Initials come first ("DJ Rice"). A question all
+   *  in capitals shows no names, and "parker washington" is one only beside a school that is a surname (`lower`). */
+  const capitals = !/[a-z]/.test(question);
+  const isName = (i: number, before: boolean, lower: boolean) => {
+    const { raw, w } = toks[i];
+    const shape = before || capitals ? /^[A-Z][A-Za-z']*$/ : /^[A-Z][a-z']+$/;
+    return (
+      (shape.test(raw) || (lower && /^[a-z][a-z']*$/.test(raw))) &&
+      ![FILLER, LINK, OPPONENT, NOT_A_NAME].some((words) => words.has(w)) &&
+      ![ALIASES, SAMPLE_ALIASES, CMPS, SORTS, RELATIVE, NEGATORS].some((table) => longest<unknown>(toks, i, table))
+    );
+  };
   for (let i = 0; i < toks.length; i++) {
     const pro = nflOpen ? longest(toks, i, said === "nfl" ? [...TEAM_NAMES, ...TEAM_CITIES] : TEAM_NAMES) : null;
     // with the NFL said a longer school name still keeps "Arizona State" from being Arizona
@@ -519,6 +545,11 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     while (j >= 0 && SKIP.has(toks[j].w) && !toks[j].used) j--;
     return mentions.find((m) => m.to === j + 1 && !m.bound);
   };
+  /** "or more" after a number or its metric; "or more than 10 games" is a second condition. */
+  const postfixAt = (i: number) => {
+    const hit = longest(toks, i, POSTFIX);
+    return hit && toks[hit.end]?.w !== "than" ? hit : null;
+  };
   for (let i = 0; i < toks.length; i++) {
     if (toks[i].used) continue;
     const cmp = longest(toks, i, CMPS);
@@ -526,8 +557,8 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     const n = toks[at];
     // "300 dropbacks or more"
     const named = mentionAt(nextIdx(at + 1));
-    const tail = named && longest(toks, named.to, POSTFIX);
-    if (!n?.num || n.used || (!cmp && !n.num.plus && !longest(toks, at + 1, POSTFIX) && !tail)) continue;
+    const tail = named && postfixAt(named.to);
+    if (!n?.num || n.used || (!cmp && !n.num.plus && !postfixAt(at + 1) && !tail)) continue;
     const ids = range(i, at + 1);
     let num = { ...n.num };
     let end = at + 1;
@@ -541,7 +572,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     }
     let op: Cmp | null = cmp ? cmp.val.op : num.plus ? "__gte" : (tail?.val ?? null);
     let prefix = cmp ? cmp.val.prefix : true;
-    const post = !cmp ? longest(toks, end, POSTFIX) : null;
+    const post = !cmp ? postfixAt(end) : null;
     if (post) {
       op = post.val;
       ids.push(...range(end, post.end));
@@ -560,7 +591,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     if (v === null) continue;
     const realOp: Op = op === "better" ? (m.polarity === "higher" ? "__gt" : "__lt") : op === "worse" ? (m.polarity === "higher" ? "__lt" : "__gt") : op;
     // "300+ dropbacks or more" says it twice
-    const again = longest(toks, target.to, POSTFIX);
+    const again = postfixAt(target.to);
     const said = again && again.val.slice(0, 4) === realOp.slice(0, 4) ? again.end : target.to;
     if (add(metricChip(target.key, realOp, v), [...ids, ...range(target.from, said)], { column: target.key, onlyTable: target.onlyTable })) {
       target.bound = true;
@@ -619,41 +650,55 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     const op = prevOp(ids[0]);
     if (!year || !season(op, op ? [ids[0] - 1, ...ids] : ids, String(year))) refuse(ids);
   });
+  /** "or later" after the year at `i`, when the phrase ends there: not "or later than week 10", "and later games"
+   *  or "and before Mahomes". Another year ("2018 or since 2022") makes it two spans, which filters can't say. */
+  const openEnd = (i: number): { op: Op; end: number } | null => {
+    if (!["or", "and"].includes(toks[i + 1]?.w) || !toks[i + 2] || toks[i + 2].used) return null;
+    const { w } = toks[i + 2];
+    const end = i + 3;
+    if (Object.hasOwn(SINCE, w) && isYear(toks[end])) return { op: "", end: end + 1 };
+    const op: Op = LATER.has(w) ? "__gte" : EARLIER.has(w) ? "__lte" : "";
+    const next = toks[end];
+    const ends =
+      !next || /[,;:.?!()]/.test(question.slice(toks[end - 1].end, next.start)) || NEW_PHRASE.has(next.w) || (next.used && !refused.has(end)) ||
+      (!!mentionAt(end) && next.w !== "games") || !!negatorAt(end) || (!Object.hasOwn(SINCE, w) && FILLER.has(next.w) && !["than", "to"].includes(next.w));
+    return op && ends ? { op, end } : null;
+  };
   for (let i = 0; i < toks.length; i++) {
     if (!isYear(toks[i]) || mentionAt(nextIdx(i + 1))) continue;
     const gap = question.slice(toks[i].end, toks[i + 1]?.start ?? toks[i].end);
     const between = toks[i + 1]?.w === "and" && ["between", "from"].includes(toks[i - 1]?.w);
     const joiner = between || (toks[i + 1] && ["to", "through", "thru"].includes(toks[i + 1].w)) ? i + 1 : -1;
     const second = joiner > 0 ? i + 2 : /^\s*[-–]\s*$/.test(gap) ? i + 1 : -1;
-    if (second > 0 && isYear(toks[second])) {
-      season("__gte", range(i, second), toks[i].raw);
-      season("__lte", [second], toks[second].raw);
-      i = second;
-      continue;
-    }
     // "2022, 2023 and 2024" or "2024 or 2025": a range when no year is skipped, else more than one filter can hold
-    const years = [i];
-    for (let k = i; ; ) {
+    const years = second > 0 && isYear(toks[second]) ? [i, second] : [i];
+    const span = years.length > 1;
+    for (let k = i; !span; ) {
       const next = ["and", "or"].includes(toks[k + 1]?.w) || toks[k + 1]?.raw === "/" ? k + 2 : k + 1;
       if (!isYear(toks[next]) || mentionAt(nextIdx(next + 1)) || (next === k + 1 && !/^\s*[,&]\s*$/.test(question.slice(toks[k].end, toks[next].start)))) break;
       years.push((k = next));
     }
-    const op = prevOp(i);
-    if (years.length > 1) {
-      const end = years[years.length - 1];
-      const ys = years.map((k) => Number(toks[k].raw)).sort((x, y) => x - y);
-      if (op || ys.some((y, n) => n > 0 && y !== ys[n - 1] + 1)) refuse(range(op ? i - 1 : i, end + 1));
-      else {
-        season("__gte", range(i, end), String(ys[0]));
-        season("__lte", [end], String(ys[ys.length - 1]));
-      }
-      i = end;
-      continue;
+    const last = years[years.length - 1];
+    const op = span ? "" : prevOp(i);
+    const from = op ? i - 1 : i;
+    const open = openEnd(last);
+    const ys = years.map((k) => Number(toks[k].raw));
+    if (!span) ys.sort((x, y) => x - y);
+    let end = open ? open.end : last + 1;
+    // "2020 and before 2023" is two spans; "since 2018 and before 2022" is one
+    const apart = open && !open.op && !op;
+    if (apart || (years.length > 1 && (op || (!span && ys.some((y, n) => n > 0 && y !== ys[n - 1] + 1))))) refuse(range(from, end));
+    // "2024 or later", "since 2020 or later", "2023-2024 or later"
+    else if (open?.op && (!op || op.slice(0, 4) === open.op.slice(0, 4)))
+      season(op || open.op, range(from, end), String(open.op === "__gte" ? Math.min(...ys) : Math.max(...ys)));
+    else {
+      end = last + 1;
+      if (years.length > 1) {
+        season("__gte", range(i, last), String(ys[0]));
+        season("__lte", [last], String(ys[ys.length - 1]));
+      } else season(op, range(from, end), String(ys[0]));
     }
-    const way = toks[i + 1]?.w === "or" || toks[i + 1]?.w === "and" ? toks[i + 2]?.w ?? "" : "";
-    const bound: Op = LATER.has(way) ? "__gte" : EARLIER.has(way) ? "__lte" : "";
-    if (bound && (!op || op.slice(0, 4) === bound.slice(0, 4))) season(op || bound, range(op ? i - 1 : i, i + 3), toks[i].raw);
-    else season(op, op ? [i - 1, i] : [i], toks[i].raw);
+    i = end - 1;
   }
 
   // 6b. "or", "and" between two teams or two positions, and "not". One filter holds one value and every filter must
@@ -673,7 +718,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
       // "the Chiefs or who are on the Bills": nothing but small words
       const small = gap.some((i) => toks[i].w === "or") && gap.every((i) => !toks[i].used && (FILLER.has(toks[i].w) || toks[i].w === "or"));
       if (!joined && !small && gap.some((i) => stops(i) || OPPONENT.has(toks[i].w))) return [];
-      return joined || gap.some((i) => ["and", "or"].includes(toks[i].w)) ? [d, next] : [];
+      return joined || gap.some((i) => ["and", "or", "nor"].includes(toks[i].w)) ? [d, next] : [];
     });
     if (!clash.length) continue;
     drafts.filter((d) => d.chip.kind === kind).forEach(withdraw);
@@ -729,7 +774,8 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     while (toks[k] && !toks[k].used && FILLER.has(toks[k].w) && toks[k].w !== "and") k++;
     const d = filterAt(k);
     const plainTeam = d?.chip.kind === "team";
-    if (not && d && d.toks[0] === k && (plainTeam || d.chip.id === "season")) {
+    // "neither … nor" denies two things and one filter holds one value, so what each half names is only dropped
+    if (not && !["neither", "nor"].includes(toks[i].w) && d && d.toks[0] === k && (plainTeam || d.chip.id === "season")) {
       const [[key, value]] = d.chip.params;
       d.chip = { ...d.chip, id: `${key}__ne`, label: `${d.chip.label} ≠`, params: [[`${key}__ne`, value]] };
       d.toks = [...range(i, not.end), ...d.toks];

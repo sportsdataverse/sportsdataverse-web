@@ -233,6 +233,79 @@ check([
   // an opponent is not the player's team
   ['nfl', 'QBs against the Chiefs', NFL, ['against', 'Chiefs']],
 
+  // "or fewer than" starts a second condition; "or fewer" ends the first
+  ['nfl', 'QBs with 200 dropbacks or fewer than 10 games', NFL, ['200 dropbacks or fewer', '10 games']],
+  ['nfl', 'QBs with at least 200 dropbacks or more than 10 games', NFL, ['at least 200 dropbacks or more', '10 games']],
+  ['nfl', 'QBs with 200+ dropbacks or more than 10 games in 2024', `${NFL}&season=2024`, ['200+ dropbacks or more', '10 games']],
+  ['nfl', 'QBs with 200 or more dropbacks or more than 10 games', NFL, ['200 or more dropbacks or more', '10 games']],
+  ['nfl', 'Chiefs QBs with 200 dropbacks or fewer in 2024', `${NFL}&pos_team=KC&dropbacks__lte=200&season=2024`, []],
+
+  // "or before" with a year after it is a second span
+  ['nfl', 'QBs 2020 and before 2023', NFL, ['2020 and before 2023']],
+  ['nfl', 'QBs 2018 or since 2022', NFL, ['2018 or since 2022']],
+  ['nfl', 'QBs before 2018 or since 2022', NFL, ['before 2018 or since 2022']],
+  ['nfl', 'QBs since 2018 and before 2022', `${NFL}&season__gte=2018&season__lt=2022`, []],
+  // and is about the year only when the phrase ends there
+  ['nfl', 'Chiefs QBs in 2024 and after week 10', `${NFL}&pos_team=KC&season=2024`, ['after week 10']],
+  ['nfl', 'Chiefs QBs 2024 and before the playoffs', `${NFL}&pos_team=KC&season=2024`, ['before', 'playoffs']],
+  ['nfl', 'QBs 2018 or before Mahomes', `${NFL}&season=2018`, ['or before Mahomes']],
+  ['nfl', 'Chiefs QBs 2024 and later games', `${NFL}&pos_team=KC&season=2024`, ['later games']],
+  ['nfl', 'QBs 2024 or before', `${NFL}&season__lte=2024`, []],
+  ['nfl', 'QBs 2024 or later with 200+ dropbacks', `${NFL}&dropbacks__gte=200&season__gte=2024`, []],
+  ['nfl', 'QBs in 2020 or before with the Chiefs', `${NFL}&pos_team=KC&season__lte=2020`, []],
+  ['nfl', '2024 or later Chiefs QBs', `${NFL}&pos_team=KC&season__gte=2024`, []],
+  ['nfl', 'QBs 2024 or later, sorted by EPA/play', `${NFL}&season__gte=2024&order=-EPAplay`, []],
+  ['nfl', 'QBs in 2024 or later than 2020', `${NFL}&season=2024`, ['or later', '2020']],
+  ['nfl', 'QBs after 2020 or later', `${NFL}&season__gt=2020`, []],
+  ['nfl', 'QBs 2024 or later only', `${NFL}&season__gte=2024`, []],
+  ['nfl', 'QBs 2024 or later, Mahomes', `${NFL}&season__gte=2024`, ['Mahomes']],
+  ['nfl', 'QBs 2024 or later success rate', `${NFL}&season__gte=2024`, ['success rate']],
+  ['nfl', 'QBs 2024 or later not on the Chiefs', `${NFL}&pos_team__ne=KC&season__gte=2024`, []],
+  ['nfl', 'QBs 2024 or later EPA/play over 0.2', `${NFL}&EPAplay__gt=0.2&season__gte=2024`, []],
+  // after two years it covers both
+  ['nfl', 'QBs 2024 or 2025 or later', `${NFL}&season__gte=2024`, []],
+  ['nfl', 'QBs 2023-2024 or later', `${NFL}&season__gte=2023`, []],
+  ['nfl', 'QBs 2023-2024 or earlier', `${NFL}&season__lte=2024`, []],
+  ['nfl', 'QBs 2020 or 2024 or later', NFL, ['2020 or 2024 or later']],
+
+  // a "no" or "not" that denies nothing
+  ['nfl', 'yes or no: Chiefs QBs 2024', `${NFL}&pos_team=KC&season=2024`, ['yes or no']],
+  ['nfl', 'yes or no Chiefs QBs 2024', `${NFL}&pos_team=KC&season=2024`, ['yes or no']],
+  ['nfl', 'yes/no Chiefs QBs 2024', `${NFL}&pos_team=KC&season=2024`, ['yes/no']],
+  ['nfl', 'No. Chiefs QBs', `${NFL}&pos_team=KC`, ['No']],
+  ['nfl', 'No, Chiefs QBs', `${NFL}&pos_team=KC`, ['No']],
+  ['nfl', 'why not Chiefs QBs', `${NFL}&pos_team=KC`, ['why not']],
+  ['nfl', 'not only the Chiefs QBs 2024', `${NFL}&pos_team=KC&season=2024`, ['not']],
+  ['nfl', 'No Chiefs QBs', `${NFL}&pos_team__ne=KC`, []],
+  ['nfl', 'QBs: no Chiefs', `${NFL}&pos_team__ne=KC`, []],
+  // everyone but one team, and neither of two
+  ['nfl', 'everyone but the Jets QBs 2024', `${NFL}&pos_team__ne=NYJ&season=2024`, []],
+  ['nfl', 'QBs, anyone but the Jets', `${NFL}&pos_team__ne=NYJ`, []],
+  ['nfl', 'all but the Jets rushing', 'schema=nfl&table=rushing&pos_team__ne=NYJ', []],
+  ['nfl', 'QBs on neither the Chiefs nor the Bills in 2024', `${NFL}&season=2024`, ['neither', 'Chiefs nor', 'Bills']],
+  ['nfl', 'QBs not on the Chiefs nor the Bills', NFL, ['not', 'Chiefs nor', 'Bills']],
+  ['nfl', 'neither the Jets QBs', NFL, ['neither', 'Jets']],
+  ['nfl', 'QBs in neither 2020 nor 2021', NFL, ['neither 2020 nor 2021']],
+  ['nfl', 'QBs with neither 200+ dropbacks nor 10+ games', NFL, ['neither 200+ dropbacks nor 10+ games']],
+
+  // a player's name is not a school, on a college page too
+  ['cfb', 'QBs named Washington', CFB, ['named Washington']],
+  ['cfb', 'QBs called Rice in 2024', `${CFB}&season=2024`, ['called Rice']],
+  ['cfb', 'DJ Rice rushing', 'schema=cfb&table=rushing', ['DJ Rice']],
+  ['cfb', 'parker washington receiving', 'schema=cfb&table=receiving', ['parker washington']],
+  ['nfl', 'DUKE JOHNSON 2019', 'schema=nfl&table=passing&season=2019', ['DUKE JOHNSON']],
+  ['cfb', 'DUKE JOHNSON RUSHING', 'schema=cfb&table=rushing', ['DUKE JOHNSON']],
+  // and a school with everyday words beside it is one
+  ['nfl', 'DUKE QBS 2024', `${CFB}&team_id=150&season=2024`, []],
+  ['cfb', 'HOUSTON RUSHING SINCE 2020', 'schema=cfb&table=rushing&team_id=248&season__gte=2020', []],
+  ['cfb', 'washington receiving 2024', 'schema=cfb&table=receiving&team_id=264&season=2024', []],
+  ['cfb', 'who led washington in rushing in 2023', 'schema=cfb&table=rushing&team_id=264&season=2023', ['led']],
+  ['cfb', 'QBs on the team called Ohio State Buckeyes', `${CFB}&team_id=194`, ['team called']],
+  ['cfb', 'clemson freshman QBs', `${CFB}&team_id=228`, ['freshman']],
+  ['cfb', 'Rice freshman QBs', `${CFB}&team_id=242`, ['freshman']],
+  ['cfb', 'rice or marshall wrs', 'schema=cfb&table=receiving&position_group=WR', ['rice or marshall']],
+  ['cfb', 'Washington QBs named Penix', `${CFB}&team_id=264`, ['named Penix']],
+
   // seasons by the calendar
   ['nfl', 'QBs this season', `${NFL}&season=2026`, []],
   ['nfl', 'QBs last season', `${NFL}&season=2025`, []],
