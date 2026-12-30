@@ -6,6 +6,7 @@ import { assets, fields, previewLimit, previewSql } from "@lib/publicSql";
 import dynamic from "next/dynamic";
 import { releaseLinks } from "@lib/qualityView";
 import { sqlExampleLink, sqlExamples, sqlStart, type SqlExample } from "@lib/sqlExamples";
+import { lessonLink, recipes } from "@lib/sqlRecipes";
 import { compareRows, measures, sampleNote, sqlTeams, teamExample, teamGames, type TeamExample } from "@lib/sqlTeams";
 import type { runPublicSql } from "@lib/runPublicSql";
 import { compareExample, template } from "@lib/sqlTemplate";
@@ -61,6 +62,7 @@ export default function PublicSql({ advanced = false, initial = sqlStart() }: {
   const share = sqlExampleLink(file, sql, sample);
   const pair = !advanced && sample.sql === sql ? sample.pair : undefined;
   const note = sampleNote(file, pair?.team.code ?? "", pair?.opponent.code ?? "");
+  const recipe = advanced ? undefined : recipes.find(r => r.sql === sql);
   const sameSeason = advanced && file.slice(0, 4) === comparison.slice(0, 4);
 
   function clearResult() {
@@ -152,6 +154,10 @@ export default function PublicSql({ advanced = false, initial = sqlStart() }: {
       </label>
       {share ? <a className="py-2 underline" href={share}>Link to this example</a>
         : <span>Custom SQL stays on this device.</span>}
+      <a className="inline-flex min-h-11 items-center underline"
+        href={recipe ? lessonLink(file, recipe) : "/data/recipes?" + new URLSearchParams({ file })}>
+        {recipe ? "Explain this recipe" : "Browse SQL recipes"}
+      </a>
     </div>}
     {!advanced && sample.pair && <TeamComparison pair={sample.pair} file={file}
       busy={busy} edited={!pair} choose={choose} />}
@@ -167,6 +173,6 @@ export default function PublicSql({ advanced = false, initial = sqlStart() }: {
     {!advanced && note && <p className="border-l-2 border-primary pl-3" role="note">{note}</p>}
     {error && <p role="alert">{error}</p>}
     {result && pair && <p role="status" className="font-semibold tabular-nums">{compareRows(pair, result.rows)}</p>}
-    {result && <SqlResults {...result} file={file} comparison={advanced ? comparison : undefined} />}
+    {result && <SqlResults {...result} file={file} recipe={recipe} comparison={advanced ? comparison : undefined} />}
   </section>;
 }
