@@ -77,7 +77,7 @@ export function parseCsv(text: string) {
 
 type Sheet = ReturnType<typeof parseCsv>;
 
-function kind(raw: string, marker: string) {
+export function cellKind(raw: string, marker: string) {
   if (!raw.trim()) return "Blank";
   if (raw === marker) return "Null marker";
   if (/^(true|false)$/i.test(raw)) return "Boolean";
@@ -96,7 +96,7 @@ export function profileColumn(sheet: Sheet, index: number, marker: string) {
   let blank = 0, nulls = 0;
   const records = sheet.rows.map((row, i) => {
     const raw = row[index];
-    const type = kind(raw, marker);
+    const type = cellKind(raw, marker);
     const prior = first.get(raw) ?? null;
     if (type === "Blank") blank++;
     else if (type === "Null marker") nulls++;
