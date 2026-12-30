@@ -24,7 +24,10 @@ export default async function QualityPage({ searchParams }: {
   return <PublicDataPage current="quality" title="Release quality"
     intro="Check a download against the published CSV and review each season’s checks.">
     <ReleaseVerifier key={initial.slug + initial.year} {...initial} releases={releases} />
-    <Link className={textLink + " inline-flex min-h-11 items-center"} prefetch={false} href="/data/profile">Inspect a CSV for gaps and duplicates</Link>
+    <div className="flex flex-wrap gap-x-5">
+      <Link className={textLink + " inline-flex min-h-11 items-center"} prefetch={false} href="/data/profile">Inspect a CSV for gaps and duplicates</Link>
+      <Link className={textLink + " inline-flex min-h-11 items-center"} prefetch={false} href="/data/joins">Plan a join across two CSVs</Link>
+    </div>
     <section className={panel}>
       <h2 className={heading}>Snapshot checked {checked.slice(0, 10)}</h2>
       <p>We compared each downloaded CSV with its published SHA-256 checksum and checked season values,
