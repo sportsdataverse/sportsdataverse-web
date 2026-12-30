@@ -1,0 +1,87 @@
+import type { DisplayPlan } from "./planCatalog.ts";
+import { csv } from "./workspaceQuery.ts";
+
+export type BudgetQuery = Record<string, string | string[] | undefined>;
+export const examples = {
+  "Nightly reports": [[2500, 1, 30], [10000, 1, 4], [0, 1, 1]],
+  "Game days": [[5000, 144, 20], [12000, 24, 20], [500, 60, 10]],
+  "Archive refresh": [[500000, 1, 1], [250000, 1, 1], [100000, 1, 1]],
+};
+export const fields = ["Rows per run", "Runs per day", "Active days"] as const;
+export const maxima = [1000000, 1440, 31];
+export const jobNames = ["Job A", "Job B", "Job C"];
+
+function whole(raw: BudgetQuery[string], min: number, max: number, fallback: number) {
+  if (raw === undefined) return fallback;
+  if (typeof raw !== "string" || !/^\d{1,7}$/.test(raw)) return null;
+  const value = Number(raw);
+  return value >= min && value <= max ? value : null;
+}
+
+export function readBudget(q: BudgetQuery) {
+  const page = whole(q.page, 1, 100000, 1000);
+  const reserve = whole(q.reserve, 0, 90, 10);
+  const retries = whole(q.retries, 0, 100, 0);
+  if (page === null || reserve === null || retries === null) return null;
+  const jobs: number[][] = [];
+  for (const [i, sample] of examples["Nightly reports"].entries()) {
+    const values: number[] = [];
+    for (const [j, fallback] of sample.entries()) {
+      const n = whole(q["j" + i + j], j ? 1 : 0, maxima[j], fallback);
+      if (n === null) return null;
+      values.push(n);
+    }
+    jobs.push(values);
+  }
+  if (!jobs.some(([rows]) => rows)) return null;
+  return { jobs, page, reserve, retries };
+}
+
+type Budget = NonNullable<ReturnType<typeof readBudget>>;
+
+export function budgetLink({ jobs, page, reserve, retries }: Budget) {
+  const params = new URLSearchParams({ page: String(page), retries: String(retries), reserve: String(reserve) });
+  jobs.forEach((job, i) => job.forEach((n, j) => params.set("j" + i + j, String(n))));
+  return "/data/budget?" + params + "#estimate";
+}
+
+export function jobEstimate(plan: DisplayPlan, b: Budget) {
+  const size = Math.min(b.page, plan.maxRows ?? b.page);
+  const allowance = (limit: number) => Math.floor(limit * (100 - b.reserve) / 100);
+  const capacity = allowance(plan.monthlyCalls);
+  const rate = allowance(plan.perMinute);
+  const details = b.jobs.map(([rows, runs, days], i) => {
+    const pages = Math.ceil(rows / size);
+    const calls = pages + Math.ceil(pages * b.retries / 100);
+    return { job: jobNames[i], rows, runs, days, pages, calls, month: calls * runs * days };
+  });
+  const month = details.reduce((sum, job) => sum + job.month, 0);
+  const peak = details.reduce((sum, job) => sum + job.calls, 0);
+  const staggered = Math.max(...details.map(job => job.calls));
+  const daily = details.reduce((sum, job) => sum + job.calls * job.runs, 0);
+  // Peak models ONE run of each job starting together. The daily check catches
+  // impossible schedules even with perfect spacing. It is not a scheduler.
+  const issues = [];
+  if (month > capacity) issues.push("Monthly budget exceeded");
+  if (daily > rate * 1440) issues.push("Too many calls per day");
+  if (peak > rate) issues.push(staggered > rate ? "Spread runs over minutes" : "Separate job starts");
+  return {
+    plan, size, capacity, rate, details, month, peak, daily, staggered,
+    remaining: capacity - month, minutes: rate ? Math.ceil(peak / rate) : null,
+    issues, fits: !issues.length,
+  };
+}
+
+export function budgetCsv(plans: DisplayPlan[], b: Budget) {
+  return csv(plans.flatMap(plan => {
+    const e = jobEstimate(plan, b);
+    return e.details.map(({ month, ...row }) => ({
+      plan: plan.label, verified_catalog: plan.verified, usd_month: plan.priceUsd, starting_price: !!plan.priceFrom,
+      ...row, job_monthly_calls: month, requested_page: b.page, effective_page: e.size,
+      retry_percent: b.retries, reserve_percent: b.reserve,
+      total_monthly_calls: e.month, monthly_budget: e.capacity, remaining: e.remaining,
+      combined_burst: e.peak, separate_burst: e.staggered, minute_budget: e.rate,
+      busiest_day: e.daily, minimum_burst_minutes: e.minutes, checks: e.issues.join(" / ") || "Within modeled limits",
+    }));
+  }));
+}

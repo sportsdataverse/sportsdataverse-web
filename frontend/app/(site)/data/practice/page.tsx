@@ -11,6 +11,7 @@ export default function PracticePage() {
       This exercise runs in your browser with fictional scores. It uses no key or API calls.
     </PageHeader>
     <PagePractice />
+    <p><a href="/data/budget" className={textLink + " inline-flex min-h-11 items-center"}>Budget recurring API jobs</a></p>
     <a href="/data/tutorial#examples" className={textLink + " inline-flex min-h-11 items-center"}>
       See API request examples
     </a>
