@@ -13,6 +13,7 @@ const NOINDEX = /robots:\s*\{[^}]*index:\s*false/;
 // Listed exactly while their flag is on for everyone, which is when the page drops its noindex.
 const FLAGGED: Record<string, FlagName> = {
   "api-docs/page.tsx": "api_docs",
+  "api-docs/graphql/page.tsx": "graphql_docs",
   "pricing/page.tsx": "pricing",
   "pricing/compare/page.tsx": "pricing",
 };

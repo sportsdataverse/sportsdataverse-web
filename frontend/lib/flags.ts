@@ -45,6 +45,8 @@ export const FLAGS = {
   packs: "The data pack and AI kit pages",
   /** S7 (ACC-2026-0161): /api-docs, the public Data API reference. `on` at paid launch. */
   api_docs: "The public API reference (/api-docs)",
+  /** ACC-2026-0373: /api-docs/graphql, the guide for keys with GraphQL access. `team,commercial` shows it to those plans only. */
+  graphql_docs: "The GraphQL guide (/api-docs/graphql)",
 } as const;
 
 export type FlagName = keyof typeof FLAGS;

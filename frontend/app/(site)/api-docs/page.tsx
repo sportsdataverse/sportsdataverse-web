@@ -31,6 +31,9 @@ export default async function ApiDocsPage() {
         try-it-out console.
       </PageHeader>
       <p className="my-5"><Link className="text-primary underline" href="/data/tutorial">Try the first query tutorial</Link></p>
+      {(await isFlagOn("graphql_docs")) && (
+        <p className="my-5"><Link className="text-primary underline" href="/api-docs/graphql">Ask for several things in one request with GraphQL</Link></p>
+      )}
       <ApiDocsClient />
     </div>
   );
