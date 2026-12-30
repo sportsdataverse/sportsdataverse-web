@@ -5,40 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "./PublicDataPage";
 import type { PublicRelease } from "@lib/publicQuality";
-import type { checkRelease } from "@lib/qualityCheck";
-import { checksumLine, fileLimitMiB, releaseLinks, type CheckMethod } from "@lib/qualityView";
+import type { Check } from "@lib/qualityCheck";
+import { checksumLine, fileLimitMiB, releaseLinks, sidecarLimitKiB, type CheckMethod } from "@lib/qualityView";
 
 const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const outline = buttonVariants({ variant: "outline", className: "min-h-11" });
 const action = buttonVariants({ className: "min-h-11" });
 type Selection = { releases: PublicRelease[]; target: PublicRelease };
-type Check = NonNullable<ReturnType<typeof checkRelease>>;
-
-function Result({ result }: { result: Check }) {
-  const { receipt, other } = result;
-  const match = receipt.result === "match";
-  const pasted = receipt.method === "paste";
-  function download() {
-    const file = new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(file);
-    link.download = receipt.dataset + "-" + receipt.season + "-receipt.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-
-  return <div className="space-y-2 rounded-lg bg-muted p-3 text-sm">
-    {result.differentFilename && <p role="alert" className="font-semibold">
-      This checksum line lists a different filename. Confirm the download before using it.
-    </p>}
-    {pasted && <p>Only the pasted digest was compared. No file was read.</p>}
-    {!match && <p>{other
-      ? <>This digest matches <a href={releaseLinks(other).path} className={textLink}>{other.name} · {other.year}</a>.</>
-      : "Confirm the season and use the original CSV. Saving edits or changing line endings can change the digest."}</p>}
-    <p className="break-all">{pasted ? "Pasted" : "Calculated"} SHA-256 · <code>{receipt.observedSha256}</code></p>
-    <button type="button" className={outline} onClick={download}>Download receipt</button>
-  </div>;
-}
+type Completed = { Result: typeof import("./ReleaseResult").Result; check: Check };
+const methods = { file: "Choose file", paste: "Paste checksum", sidecar: "Checksum file" };
 
 function Compare({ releases, target, method }: Selection & { method: CheckMethod }) {
   const file = useRef<HTMLInputElement>(null);
@@ -46,7 +21,8 @@ function Compare({ releases, target, method }: Selection & { method: CheckMethod
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, report] = useState("");
-  const [result, setResult] = useState<Check | null>(null);
+  const [result, setResult] = useState<Completed | null>(null);
+  const sidecar = method === "sidecar";
   useEffect(() => () => pending.current?.abort(), []);
 
   function clear() {
@@ -59,7 +35,7 @@ function Compare({ releases, target, method }: Selection & { method: CheckMethod
 
   function reset() {
     clear();
-    const field = method === "file" ? file.current : pasted.current;
+    const field = method === "paste" ? pasted.current : file.current;
     if (field) {
       field.value = "";
       field.focus();
@@ -68,25 +44,21 @@ function Compare({ releases, target, method }: Selection & { method: CheckMethod
 
   async function verify() {
     clear();
-    const source = file.current?.files?.[0];
-    const value = pasted.current?.value ?? "";
-    if (method === "file" && !source) return report("Choose a CSV file first.");
+    const source = method === "paste" ? pasted.current?.value : file.current?.files?.[0];
+    if (source === undefined) return report(sidecar ? "Choose a checksum file first." : "Choose a CSV file first.");
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
     setBusy(true);
     let loaded = false;
     try {
-      const { fileDigest, fileIssue, checkRelease } = await import("@lib/qualityCheck");
+      const { verifyInput, Result } = await import("./ReleaseResult");
       if (signal.aborted) return;
       loaded = true;
-      const issue = source && fileIssue(source);
-      if (issue) return report(issue);
-      const digest = source ? await fileDigest(source, signal) : value;
+      const check = await verifyInput(releases, target, method, source, signal);
       if (signal.aborted) return;
-      const check = checkRelease(releases, target, method, digest);
-      if (check) setResult(check);
-      else report("Enter all 64 hexadecimal characters or one sha256sum line.");
+      if (typeof check === "string") report(check);
+      else setResult({ Result, check });
     } catch {
       if (!signal.aborted) report(loaded ? "Could not read the file. Choose it again or paste a checksum."
         : "Could not load verification. Try checking again or reload this page.");
@@ -99,21 +71,24 @@ function Compare({ releases, target, method }: Selection & { method: CheckMethod
   }
 
   return <div className="space-y-3">
-    {method === "file" ? <label className="grid min-w-0 gap-1 text-sm">Local CSV
-      <input ref={file} type="file" accept=".csv,text/csv" className={input + " file:mr-3 file:text-primary"} onChange={clear} />
+    {method !== "paste" ? <label className="grid min-w-0 gap-1 text-sm">{sidecar ? "Local .sha256 file" : "Local CSV"}
+      <input ref={file} type="file" accept={sidecar ? ".sha256,text/plain" : ".csv,text/csv"}
+        className={input + " file:mr-3 file:text-primary"} onChange={clear} />
     </label> : <label className="grid min-w-0 gap-1 text-sm">SHA-256 checksum
       <textarea ref={pasted} autoComplete="off" spellCheck={false} rows={3} placeholder="64 characters or a sha256sum line"
         className={input + " font-mono"} onChange={clear} />
     </label>}
     <div className="flex flex-wrap gap-2">
       {busy ? <button type="button" className={outline} onClick={clear}>Cancel check</button> :
-        <button type="button" className={action} onClick={verify}>{method === "file" ? "Check file" : "Check checksum"}</button>}
+        <button type="button" className={action} onClick={verify}>
+          {sidecar ? "Check checksum file" : method === "file" ? "Check file" : "Check checksum"}
+        </button>}
       <button type="button" className={outline} onClick={reset}>Clear check</button>
     </div>
     <p role="status" className="text-sm font-semibold">{result
-      ? <>{method === "paste" ? "Checksum" : "File"} {result.receipt.result === "match" ? "matches" : "does not match"} the selected release.</>
+      ? <>{method === "file" ? "File" : "Checksum"} {result.check.receipt.result === "match" ? "matches" : "does not match"} the selected release.</>
       : busy ? "Checking…" : message}</p>
-    {result && <Result result={result} />}
+    {result && <result.Result result={result.check} />}
   </div>;
 }
 
@@ -156,12 +131,14 @@ function VerifyRelease({ releases, target }: Selection) {
         onFocus={e => e.currentTarget.select()} />}
     </div>
     <div className="space-y-2 border-t pt-3">
-      <p className="text-sm">Checks run in your browser. Files up to {fileLimitMiB} MiB stay on this device. For larger files, paste a checksum.</p>
-      <fieldset className="flex flex-wrap gap-x-6 text-sm">
+      <p className="text-sm">Checks run on this device. {method === "sidecar"
+        ? <>Choose a single UTF-8 checksum entry up to {sidecarLimitKiB} KiB. This checks the digest only.</>
+        : <>For CSVs over {fileLimitMiB} MiB, paste a checksum or choose a checksum file.</>}</p>
+      <fieldset className="flex flex-wrap gap-x-4 text-sm">
         <legend className="sr-only">Verification method</legend>
-        {(["file", "paste"] as const).map(m => <label key={m} className="flex min-h-11 cursor-pointer items-center gap-2">
+        {(["file", "paste", "sidecar"] as const).map(m => <label key={m} className="flex min-h-11 cursor-pointer items-center gap-2">
           <input type="radio" name="method" checked={method === m} onChange={() => setMethod(m)} />
-          {m === "file" ? "Choose file" : "Paste checksum"}
+          {methods[m]}
         </label>)}
       </fieldset>
       <Compare releases={releases} key={method} target={target} method={method} />
@@ -181,7 +158,7 @@ export default function ReleaseVerifier({ slug, year, releases }: {
   }
 
   return <section className={panel} aria-labelledby="verify-title">
-    <h2 id="verify-title" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold">Verify a download</h2>
+    <h2 id="verify-title" tabIndex={-1} className="scroll-mt-24 font-headline text-xl font-bold uppercase">Verify a download</h2>
     <div className="grid gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_9rem]">
       <label className="grid min-w-0 gap-1">Dataset
         <select className={input} value={target.slug} onChange={e => {

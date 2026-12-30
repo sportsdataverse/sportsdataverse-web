@@ -8,6 +8,7 @@ import { qualityReports, releases, reportLink, checked } from "@lib/publicQualit
 import { archive, license } from "@lib/publicData";
 
 export const metadata = { title: "Release quality and coverage" };
+const heading = "font-headline text-xl font-bold uppercase";
 
 export default async function QualityPage({ searchParams }: {
   searchParams: Promise<{ dataset?: string | string[]; season?: string | string[] }>;
@@ -16,27 +17,27 @@ export default async function QualityPage({ searchParams }: {
   if (!initial) return <PublicDataPage current="quality" title="Release quality"
     intro="Select a public file to check its version.">
     <section className={panel}>
-      <h2 className="text-xl font-semibold">This release is unavailable</h2>
+      <h2 className={heading}>This release is unavailable</h2>
       <Link className={textLink} href="/data/quality">Browse all releases</Link>
     </section>
   </PublicDataPage>;
   return <PublicDataPage current="quality" title="Release quality"
-    intro="See when each historical file was published, what the snapshot covers and which checks passed.">
+    intro="Check a download against the published CSV and review each season’s checks.">
     <ReleaseVerifier key={initial.slug + initial.year} {...initial} releases={releases} />
     <section className={panel}>
-      <h2 className="text-xl font-semibold">Snapshot checked {checked.slice(0, 10)}</h2>
+      <h2 className={heading}>Snapshot checked {checked.slice(0, 10)}</h2>
       <p>We compared each downloaded CSV with its published SHA-256 checksum and checked season values,
         sample columns and row counts. These checks cannot establish that every game or player is present.</p>
       <p>ESPN via <a className={textLink} href={archive + "#update-schedule"}>SportsDataverse</a>
         {" "}· <a className={textLink} href={license}>CC BY 4.0</a>. The producer schedule covers current seasons.
         Historical files may change after corrections. This report covers the versions below.</p>
-      <p><Link className={textLink} href="/data/models#validation">Check the field goal model’s validation results</Link></p>
+      <p><Link className={textLink} prefetch={false} href="/data/models#validation">Check the field goal model’s validation results</Link></p>
       <p className="text-sm text-muted-foreground">Issue links open a public GitHub draft for the selected file.
         Include the field and a public source. Omit keys, account details and private logs.</p>
     </section>
     {qualityReports.map(({ dataset, rows, cadence }) =>
-      <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24"}>
-        <h2 className="text-xl font-semibold">{dataset.league} · {dataset.title}</h2>
+      <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24 [&_h3]:font-sans"}>
+        <h2 className={heading}>{dataset.league} — {dataset.title}</h2>
         <p className="text-sm text-muted-foreground">{cadence}</p>
         <CatalogPreview heading="h3" label="Checks by season" rows={rows} />
         {dataset.slug === "nba-schedule" && <p>Lookup includes completed games only and omits postponed records.</p>}

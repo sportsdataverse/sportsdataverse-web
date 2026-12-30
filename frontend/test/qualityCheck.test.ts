@@ -4,8 +4,8 @@ import test from "node:test";
 import { catalogSelection } from "../lib/catalogView.ts";
 import { SITE } from "../lib/metadata.ts";
 import { checked, qualityReports, releases } from "../lib/publicQuality.ts";
-import { checkRelease, fileDigest, fileIssue, parseDigest } from "../lib/qualityCheck.ts";
-import { checksumLine, fileLimitMiB, releaseLinks } from "../lib/qualityView.ts";
+import { checkRelease, fileDigest, fileIssue, parseDigest, verifyInput } from "../lib/qualityCheck.ts";
+import { checksumLine, fileLimitMiB, releaseLinks, sidecarLimitKiB } from "../lib/qualityView.ts";
 
 test("verification links select the same approved file, report and season on every route", () => {
   assert.equal(releases.length, qualityReports.reduce((sum, report) => sum + report.rows.length, 0));
@@ -130,4 +130,60 @@ test("malformed or multiple checksum entries never produce a receipt", () => {
     checksumLine(target) + checksumLine(target), hash + "  file.csv\rmore", hash.slice(1) + " *file"]) {
     assert.equal(checkRelease(releases, target, "paste", bad), null);
   }
+});
+
+test("local checksum files preserve method and release without claiming to verify CSV bytes", async () => {
+  for (const target of releases) {
+    for (const text of [target.sha256, checksumLine(target), "\uFEFF" + target.sha256 + " *" + target.file + "\r\n"]) {
+      const source = new File([text], "personal.sha256");
+      const result = await verifyInput(releases, target, "sidecar", source, new AbortController().signal);
+      assert.ok(typeof result !== "string");
+      assert.equal(result.receipt.method, "sidecar");
+      assert.equal(result.receipt.result, "match");
+      assert.equal(result.receipt.source, target.url);
+      assert.equal(result.differentFilename, false);
+      assert.doesNotMatch(JSON.stringify(result), /personal/);
+    }
+  }
+});
+
+test("a known checksum for another season preserves the selected CSV for recovery", async () => {
+  const [target, other] = releases;
+  const source = new Blob([other.sha256 + " *private file.csv\n"]);
+  const result = await verifyInput(releases, target, "sidecar", source, new AbortController().signal);
+  assert.ok(typeof result !== "string");
+  assert.equal(result.other, other);
+  assert.equal(result.differentFilename, true);
+  assert.equal(result.receipt.source, target.url);
+  assert.equal(result.receipt.result, "mismatch");
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+test("checksum import rejects multiple lines, invalid UTF-8 and control bytes", async () => {
+  const target = releases[0];
+  const line = checksumLine(target);
+  for (const source of [new Blob([line, line]), new Blob([line, "\n"]), new Blob([target.sha256 + " *x\0.csv"]),
+    new Blob([target.sha256 + " *x", new Uint8Array([0xff]), ".csv"]), new Blob(["\n", line])]) {
+    const result = await verifyInput(releases, target, "sidecar", source, new AbortController().signal);
+    assert.equal(typeof result, "string");
+  }
+});
+
+test("checksum files are bounded before reading and cancelled reads cannot create a receipt", async () => {
+  const controller = new AbortController();
+  const verify = (file: Blob) => verifyInput(releases, releases[0], "sidecar", file, controller.signal);
+  class Unreadable extends Blob {
+    async arrayBuffer(): Promise<ArrayBuffer> { throw new Error("Unexpected read"); }
+  }
+  const limit = sidecarLimitKiB * 1024;
+  for (const file of [new Unreadable(), new Unreadable(["x".repeat(limit + 1)])]) {
+    assert.match(String(await verify(file)), /nonempty checksum file/);
+  }
+  const atLimit = new Blob([releases[0].sha256.padEnd(limit)]);
+  assert.equal(typeof await verify(atLimit), "object");
+  class Cancelled extends Blob {
+    async arrayBuffer() { controller.abort(); return super.arrayBuffer(); }
+  }
+  await assert.rejects(verify(new Cancelled([checksumLine(releases[0])])), { name: "AbortError" });
+  await assert.rejects(verify(atLimit), { name: "AbortError" });
 });

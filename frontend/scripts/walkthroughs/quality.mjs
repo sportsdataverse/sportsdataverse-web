@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 
 // Run against both viewport sizes, using only the archived digest and a synthetic file.
 export default async function quality(page, base) {
+  await page.goto(base + "/data/quality", { waitUntil: "networkidle" });
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname);
+  });
+  assert.ok(!fonts.some(path => /BarlowCondensed[-_]600/i.test(path)), "Quality fetched the extra semibold font");
   await page.goto(base + "/data/catalog?dataset=nba-rosters&season=2025", { waitUntil: "networkidle" });
   const quality = page.getByRole("link", { name: "Release quality and corrections" });
   if (await quality.getAttribute("href") !== "/data/quality?dataset=nba-rosters&season=2025") {
@@ -23,6 +29,20 @@ export default async function quality(page, base) {
   assert.equal(await sidecar.getAttribute("download"), "rosters_2025.csv.sha256");
   const line = decodeURIComponent((await sidecar.getAttribute("href")).split(",")[1]);
   assert.equal(line, expected + "  rosters_2025.csv\n");
+  await verifier.getByRole("radio", { name: "Checksum file" }).press("Space");
+  const local = verifier.getByLabel("Local .sha256 file");
+  const upload = body => local.setInputFiles({
+    name: "check.sha256", mimeType: "text/plain", buffer: Buffer.from(body),
+  });
+  const compareFile = verifier.getByRole("button", { name: "Check checksum file" });
+  await upload(line);
+  await compareFile.press("Enter");
+  await verifier.getByText(/Only the checksum was compared/).scrollIntoViewIfNeeded();
+  await verifier.getByRole("button", { name: "Copy observed SHA-256" }).waitFor();
+  await upload(line + line);
+  await compareFile.click();
+  await verifier.getByText(/Enter all 64/).waitFor();
+  assert.equal(await receipt.count(), 0);
   await paste.check();
   await checksum.fill(line);
   await compare.click();
@@ -45,6 +65,8 @@ export default async function quality(page, base) {
   await checksum.fill(expected);
   await compare.click();
   await verifier.getByText("Checksum does not match the selected release.").waitFor();
+  assert.equal(await verifier.getByRole("link", { name: "Get the selected 2026 CSV" }).getAttribute("href"),
+    await verifier.getByRole("link", { name: "Download 2026 CSV" }).getAttribute("href"));
   const recovery = verifier.getByRole("link", { name: /NBA · Player rosters · 2025/ });
   await recovery.scrollIntoViewIfNeeded();
   await page.waitForTimeout(700);
