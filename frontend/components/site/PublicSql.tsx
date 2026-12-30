@@ -155,7 +155,6 @@ export default function PublicSql({ advanced = false, initial = sqlStart() }: {
     </div>}
     {!advanced && sample.pair && <TeamComparison pair={sample.pair} file={file}
       busy={busy} edited={!pair} choose={choose} />}
-    {!advanced && note && <p className="border-l-2 border-primary pl-3" role="note">{note}</p>}
     <label className="grid gap-2">SQL
       <textarea value={sql} maxLength={2000} disabled={busy} spellCheck={false} rows={7}
         className="w-full rounded-md border bg-muted p-4 font-mono text-base sm:text-sm"
@@ -165,6 +164,7 @@ export default function PublicSql({ advanced = false, initial = sqlStart() }: {
       <Button disabled={busy || sameSeason} onClick={execute}>{busy ? "Running…" : "Run locally"}</Button>
       <Button variant="outline" disabled={busy} onClick={() => edit(sample.sql)}>Reset example</Button>
     </div>
+    {!advanced && note && <p className="border-l-2 border-primary pl-3" role="note">{note}</p>}
     {error && <p role="alert">{error}</p>}
     {result && pair && <p role="status" className="font-semibold tabular-nums">{compareRows(pair, result.rows)}</p>}
     {result && <SqlResults {...result} file={file} comparison={advanced ? comparison : undefined} />}
