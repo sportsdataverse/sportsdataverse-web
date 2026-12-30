@@ -87,6 +87,7 @@ export default async function availability(page, base) {
   await table.getByText(/Comparison unavailable/).first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
   await swap.press("Enter");
+  await page.waitForURL(url => url.searchParams.get("season") === baseline && url.searchParams.get("compare") === season);
   const selection = name => main.getByRole("combobox", { name, exact: true }).inputValue();
   assert.equal(await selection("Season"), baseline);
   assert.equal(await selection("Compare with"), season);
