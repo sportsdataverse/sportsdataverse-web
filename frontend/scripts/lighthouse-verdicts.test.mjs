@@ -2,7 +2,7 @@
 // Each case is a real measurement from game-on-paper-app, where these rules were tuned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregate, mobileLcpFailures, verdicts } from './lighthouse-verdicts.mjs';
+import { aggregate, fmt, loadDiagnostics, mobileLcpFailures, verdicts } from './lighthouse-verdicts.mjs';
 
 const run = (m, failing = []) => ({
   performance: 0.6, accessibility: 0.86, bestPractices: 0.96, seo: 1,
@@ -67,4 +67,24 @@ test('an over-budget sample fails even when relative verdicts report no regressi
   assert.equal(mobileLcpFailures('/', [runs[0]]).length, 0);
   assert.equal(mobileLcpFailures('/', [{ lcp: 2500 }, { lcp: null }]).length, 2);
   assert.equal(mobileLcpFailures('/blog', runs).length, 0);
+});
+
+test('trace LCP is independent of simulated LCP and the mobile budget', () => {
+  const sample = {
+    ...loadDiagnostics({ metrics: { details: { items: [{ observedLargestContentfulPaint: 423 }] } } }),
+    lcp: 2700, failing: [],
+  };
+  assert.equal(aggregate([sample]).observedLcp.median, 423);
+  assert.equal(fmt('observedLcp', 423), '423 ms');
+  assert.equal(mobileLcpFailures('/', [sample]).length, 1);
+});
+
+test('diagnostics preserve zero bytes and leave unavailable data blank', () => {
+  const data = loadDiagnostics({
+    'resource-summary': { details: { items: [{ resourceType: 'font', transferSize: 0 }] } },
+    'total-byte-weight': { numericValue: 1536 },
+  });
+  assert.deepEqual(data, { observedLcp: null, fontKiB: 0, totalKiB: 1.5 });
+  assert.equal(fmt('fontKiB', 0), '0 KiB');
+  assert.deepEqual(loadDiagnostics({}), { observedLcp: null, fontKiB: null, totalKiB: null });
 });

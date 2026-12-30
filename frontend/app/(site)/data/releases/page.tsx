@@ -1,23 +1,24 @@
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
-import { archive, datasets, license } from "@lib/publicData";
+import ReleasePlan from "@components/site/ReleasePlan";
+import { releases } from "@lib/publicQuality";
+import { parsePlan } from "@lib/releasePlan";
+import { archive, license } from "@lib/publicData";
 import { packages } from "@lib/publicPackages";
 
 export const metadata = { title: "Open packages and season releases" };
 
-export default function ArchivePage() {
+export default async function ArchivePage({ searchParams }: {
+  searchParams: Promise<{ files?: string | string[] }>;
+}) {
+  const initial = parsePlan((await searchParams).files, releases);
   return <PublicDataPage current="releases" title="Open releases"
     intro="Download season files or install the open-source packages. Both work without a SportsDataverse account or API key.">
     <section className={panel}>
       <h2 className="text-xl font-bold">Basketball season files</h2>
       <p className="text-sm">ESPN via <a className={textLink} href={archive}>SportsDataverse</a>
         {" "}· <a href={license} className={textLink}>CC BY 4.0</a>. Credit the source and describe your changes.</p>
-      <ul className="divide-y">{datasets.map(d => <li key={d.slug} id={d.slug}
-        className="flex scroll-mt-24 flex-wrap justify-between gap-3 py-4">
-        <strong>{d.league} · {d.title}</strong>
-        <div className="flex flex-wrap gap-4">{d.releases.map(r =>
-          <a key={r.year} href={r.url} title={r.file} className={textLink}>{r.year} CSV</a>)}</div>
-      </li>)}</ul>
-      <a className={textLink} href={archive + "/releases"}>Browse all public releases on GitHub</a>
+      <ReleasePlan key={JSON.stringify(initial)} initial={initial} releases={releases} license={license} />
+      <a className={textLink + " block text-sm"} href={archive + "/releases"}>Browse all public releases on GitHub</a>
     </section>
     <h2 className="text-2xl font-bold">Read a season in code</h2>
     <p>These examples download a full NBA season. Install once, then run the example in R, Python or a Node.js module.</p>

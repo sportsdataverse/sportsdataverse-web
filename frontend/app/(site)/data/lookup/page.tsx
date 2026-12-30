@@ -1,87 +1,144 @@
 import Link from "next/link";
 import PublicDataPage, { control, panel, textLink } from "@components/site/PublicDataPage";
 import { datasets, license } from "@lib/publicData";
-import { leagues, lookup, records } from "@lib/publicLookup";
+import { gameSummary, hasScore, leagues, lookup, opponents, records, type LookupRecord } from "@lib/publicLookup";
 
 export const metadata = { title: "Basketball lookup" };
+
+const input = control + " min-h-11 min-w-0 max-sm:text-base";
+const action = textLink + " inline-flex min-h-11 items-center";
+
+function gameLink(record: LookupRecord, team: string, opponent?: string) {
+  const query = new URLSearchParams({
+    kind: "Game", league: record.league, season: String(record.season), team, exact: "1", sort: "newest",
+  });
+  if (opponent) query.set("opponent", opponent);
+  return "/data/lookup?" + query + "#results";
+}
+
+function scoreLabel(record: LookupRecord) {
+  if (record.kind !== "Game") return "";
+  return hasScore(record.scores) ? " · " + record.scores.join(" – ") : " · Score unavailable";
+}
+
+function RecordPanel({ record, back, team }: { record: LookupRecord; back: string; team?: string }) {
+  const slug = record.kind === "Game" ? "nba-schedule" : record.league.toLowerCase() + "-rosters";
+  const source = datasets.find(d => d.slug === slug)?.releases.find(r => r.year === record.season);
+  const release = new URLSearchParams({ dataset: slug, season: String(record.season) });
+  const [away, home] = record.teams;
+  return <section id="record" className={panel + " scroll-mt-24"}>
+    <h2 className="text-xl font-bold">{record.name}</h2>
+    <p>{record.league} · {record.season} · {record.kind} · {record.date ?? away}
+      {scoreLabel(record)}</p>
+    <div className="flex flex-wrap gap-x-4 text-sm">
+      {record.kind === "Game" && <>
+        {record.teams.map(team =>
+          <Link prefetch={false} key={team} className={action} href={gameLink(record, team)}>{team} schedule</Link>)}
+        <Link prefetch={false} className={action} href={team === home ? gameLink(record, home, away) : gameLink(record, away, home)}>Head to head</Link>
+      </>}
+      {record.kind === "Team" && <Link prefetch={false} className={action} href={"/data/lookup?" + new URLSearchParams({
+        team: record.name, season: String(record.season), kind: "Player", league: record.league, exact: "1",
+      }) + "#results"}>View roster</Link>}
+      {source && <>
+        <a href={source.url} className={action}>Source · {source.file}</a>
+        <Link prefetch={false} className={action} href={"/data/catalog?" + release}>View catalog</Link>
+        <Link prefetch={false} className={action} href={"/data/quality?" + release}>Verify release</Link>
+      </>}
+      <Link prefetch={false} className={action} href={"/data/lookup?record=" + record.ref + "#record"}>Permanent record link</Link>
+      <Link prefetch={false} className={action} href={back}>Back to results</Link>
+    </div>
+  </section>;
+}
 
 export default async function LookupPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = new URLSearchParams();
-  const input = await searchParams;
-  for (const key of ["q", "league", "team", "season", "date", "kind", "page", "record"]) {
-    const value = input[key];
+  const search = await searchParams;
+  for (const key of ["q", "league", "team", "season", "date", "kind", "exact", "opponent", "sort", "page", "record"]) {
+    const raw = search[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
     if (typeof value === "string" && value) params.set(key, value.slice(0, 120));
   }
-  const selected = records.find(r => r.ref === params.get("record"));
+  const ref = params.get("record");
+  const selected = ref && records.find(r => r.ref === ref);
   params.delete("record");
-  const source = selected && datasets.find(d => d.slug === (selected.kind === "Game"
-    ? "nba-schedule" : selected.league.toLowerCase() + "-rosters"))?.releases.find(r => r.year === selected.season);
   const results = lookup(params);
+  const summary = gameSummary(results, params);
   const size = 20;
   const page = Math.min(Math.max(1, Math.floor(Number(params.get("page"))) || 1), Math.ceil(results.length / size) || 1);
-  function href(key: string, value: string) {
+  if (page > 1) params.set("page", String(page));
+  else params.delete("page");
+  function href(key?: string, value = "") {
     const next = new URLSearchParams(params);
-    next.set(key, value);
-    return "/data/lookup?" + next;
+    if (key) next.set(key, value);
+    return "/data/lookup" + (next.size ? "?" + next : "") + (key === "record" ? "#record" : "#results");
   }
   function filter(name: string, label: string, choices: string[]) {
-    return <label className="grid gap-1">{label}
-      <select name={name} className={control} defaultValue={params.get(name) ?? ""}>
+    return <label className="grid min-w-0 gap-1">{label}
+      <select name={name} className={input} defaultValue={params.get(name) ?? ""}>
         <option value="">All</option>{choices.map(value => <option key={value}>{value}</option>)}
       </select>
     </label>;
   }
   return <PublicDataPage current="lookup" title="Basketball lookup"
     intro="Find a roster entry, team or final score. Try AJ Smith to compare two players with the same name.">
-    <form key={params.toString()} action="/data/lookup" className={panel + " text-sm"}>
+    <form key={params.toString()} action="/data/lookup#results" className={panel + " text-sm"}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="grid gap-1">Name or matchup<input name="q" type="search" className={control}
+        <label className="grid min-w-0 gap-1">Name or matchup<input name="q" type="search" className={input}
           defaultValue={params.get("q") ?? ""} placeholder="AJ Smith" maxLength={120}/></label>
         {filter("kind", "Record type", ["Player", "Team", "Game"])}
         {filter("league", "League", leagues)}
-        <label className="grid gap-1">Team<input name="team" className={control}
-          defaultValue={params.get("team") ?? ""} placeholder="Hawks" maxLength={120}/></label>
+        <label className="grid min-w-0 gap-1">Team<input name="team" className={input}
+          defaultValue={params.get("team") ?? ""} placeholder="Atlanta Hawks" maxLength={120}/></label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end">
+          <input type="checkbox" name="exact" value="1" defaultChecked={params.get("exact") === "1"} />
+          Exact team
+        </label>
+        {filter("opponent", "Opponent (games only)", opponents)}
         {filter("season", "Season", ["2026", "2025", "2024"])}
-        <label className="grid gap-1">Game date · finals only<input name="date" type="date" className={control}
+        <label className="grid min-w-0 gap-1">Game date · finals only<input name="date" type="date" className={input}
           defaultValue={params.get("date") ?? ""}/></label>
+        <label className="grid min-w-0 gap-1">Date order
+          <select name="sort" className={input} defaultValue={params.get("sort") ?? ""}>
+            <option value="">Archive order</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </label>
       </div>
+      <p className="text-muted-foreground">Enter a full NBA team name and choose Exact team for a scoring summary. Date sorting places rosters last.</p>
       <div className="flex items-center gap-4">
-        <button type="submit" className="rounded-md bg-primary px-5 py-2 font-semibold text-primary-foreground">Search</button>
-        <Link href="/data/lookup" className={textLink}>Clear filters</Link>
+        <button type="submit" className="min-h-11 rounded-md bg-primary px-5 py-2 font-semibold text-primary-foreground">Search</button>
+        <Link prefetch={false} href="/data/lookup" className={action}>Clear filters</Link>
       </div>
       <p className="text-muted-foreground">Completed NBA games from 2024–26, NBA rosters from 2025–26 and men’s college rosters from 2025.
         Record links identify public rows. These files do not supply canonical SDV identifiers.</p>
     </form>
-    {selected && source && <section id="record" className={panel}>
-      <h2 className="text-xl font-bold">{selected.name}</h2>
-      <p>{selected.league} · {selected.season} · {selected.kind} · {selected.date ?? selected.teams[0]}
-        {selected.scores && " · " + selected.scores.join(" – ")}</p>
-      <div className="flex flex-wrap gap-4 text-sm">
-        <Link className={textLink} href={"/data/lookup?record=" + selected.ref + "#record"}>Permanent record link</Link>
-        <a href={source.url} className={textLink}>Source · {source.file}</a>
-        {selected.kind === "Team" && <Link className={textLink} href={"/data/lookup?" + new URLSearchParams({
-          team: selected.name, season: String(selected.season), kind: "Player", league: selected.league,
-        })}>View roster</Link>}
-      </div>
-    </section>}
-    {input.record && !selected && <p role="alert">Record unavailable in this public snapshot.</p>}
-    <section className={panel}>
-      <h2 className="font-semibold">{results.length.toLocaleString("en-US")} records</h2>
-      {!results.length && <p>Try a different season or remove the date to include rosters.</p>}
+    {selected && <RecordPanel record={selected} back={href()} team={summary?.name} />}
+    {search.record && !selected && <p role="alert">Record unavailable in this public snapshot.</p>}
+    <section id="results" className={panel + " scroll-mt-24"}>
+      <h2 className="font-semibold">{results.length.toLocaleString("en-US")} {results.length === 1 ? "record" : "records"}</h2>
+      {summary && <div className="space-y-1 text-sm tabular-nums">
+        <h3 className="font-semibold">{summary.name} · {summary.games} scored {summary.games === 1 ? "game" : "games"}</h3>
+        {summary.games > 0 && <p>Wins {summary.wins} · Losses {summary.losses} · Ties {summary.ties}
+          {" "}· Points for {summary.scored.toLocaleString("en-US")} · Against {summary.allowed.toLocaleString("en-US")}</p>}
+        <p className="text-muted-foreground">Totals cover every page of matching completed games, including playoffs when present.
+          {summary.unavailable > 0 && ` Excluded ${summary.unavailable} ${summary.unavailable === 1 ? "game" : "games"} without scores.`}</p>
+      </div>}
+      {!results.length && <p>Check the exact team name, try another season or clear the date and opponent to include rosters.</p>}
       <ul className="divide-y">{results.slice((page-1)*size, page*size).map(r => <li key={r.ref}>
         <Link className="flex flex-wrap items-center justify-between gap-1 py-3 hover:text-primary" prefetch={false}
-          href={href("record", r.ref) + "#record"}>
+          href={href("record", r.ref)}>
           <span className={textLink}>{r.name}</span>
           <span className="text-sm">{r.league} · {r.season} · {r.kind}
-            {r.kind === "Player" && " · " + r.teams[0]}{r.date && " · " + r.date}{r.scores && " · " + r.scores.join(" – ")}</span>
+            {r.kind === "Player" && " · " + r.teams[0]}{r.date && " · " + r.date}{scoreLabel(r)}</span>
         </Link>
       </li>)}</ul>
-      {results.length > size && <nav aria-label="Results" className="flex gap-5 text-sm">
-        {page > 1 && <Link className={textLink} href={href("page", String(page-1))}>Previous</Link>}
+      {results.length > size && <nav aria-label="Results" className="flex flex-wrap items-center gap-x-5 text-sm">
+        {page > 1 && <Link prefetch={false} className={action} href={href("page", String(page-1))}>Previous</Link>}
         Page {page} of {Math.ceil(results.length/size)}
-        {page*size < results.length && <Link className={textLink} href={href("page", String(page+1))}>Next</Link>}
+        {page*size < results.length && <Link prefetch={false} className={action} href={href("page", String(page+1))}>Next</Link>}
       </nav>}
       <p className="text-sm text-muted-foreground">Selected ESPN records via SportsDataverse ·{" "}
         <a href={license} className={textLink}>CC BY 4.0</a></p>

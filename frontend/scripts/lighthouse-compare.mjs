@@ -26,7 +26,7 @@ import { spawn, execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aggregate, fmt, mobileLcpFailures, verdicts, withRange } from './lighthouse-verdicts.mjs';
+import { aggregate, fmt, loadDiagnostics, mobileLcpFailures, verdicts, withRange } from './lighthouse-verdicts.mjs';
 
 const { values: opt, positionals: routes } = parseArgs({
   allowPositionals: true,
@@ -135,6 +135,7 @@ function metrics(report) {
   }
   const cat = (id) => (report.categories[id]?.score ?? null);
   return {
+    ...loadDiagnostics(report.audits),
     performance: cat('performance'), accessibility: cat('accessibility'), bestPractices: cat('best-practices'), seo: cat('seo'),
     fcp: num('first-contentful-paint'), lcp: num('largest-contentful-paint'), tbt: num('total-blocking-time'),
     cls: num('cumulative-layout-shift'), si: num('speed-index'), ttfb: num('server-response-time'),
@@ -202,11 +203,13 @@ function markdown(summary) {
       row('Slowest mobile LCP', (p, t) => p === 'mobile' && byPreset[p][t].lcp.max != null
         ? `${byPreset[p][t].lcp.max.toFixed(1)} ms` : '-');
     }
+    row('Observed LCP (trace)', (p, t) => cell(p, t, 'observedLcp'));
     row('TBT', (p, t) => cell(p, t, 'tbt'));
     row('CLS', (p, t) => cell(p, t, 'cls'));
     row('Speed Index', (p, t) => fmt('si', byPreset[p][t].si.median));
     row('Server response', (p, t) => cell(p, t, 'ttfb'));
     row('HTML / JS transfer', (p, t) => `${fmt('htmlKb', byPreset[p][t].htmlKb.median)} / ${fmt('jsKb', byPreset[p][t].jsKb.median)}`);
+    row('Fonts / total transfer', (p, t) => `${fmt('fontKiB', byPreset[p][t].fontKiB.median)} / ${fmt('totalKiB', byPreset[p][t].totalKiB.median)}`);
     row('DOM elements', (p, t) => fmt('dom', byPreset[p][t].dom.median));
     const ignoreAudits = noindexSides.length ? ['is-crawlable'] : [];
     const originsOf = (side) => new Set(PRESETS.flatMap((p) => (raw[route]?.[p]?.[side] ?? []).flatMap((m) => m?.origins ?? [])));

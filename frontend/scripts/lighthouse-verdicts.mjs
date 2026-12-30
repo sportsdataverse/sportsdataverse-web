@@ -9,7 +9,20 @@ export const median = (xs) => {
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 };
 
-export const KEYS = ['performance', 'accessibility', 'bestPractices', 'seo', 'fcp', 'lcp', 'tbt', 'cls', 'si', 'ttfb', 'htmlKb', 'jsKb', 'dom'];
+export const KEYS = ['performance', 'accessibility', 'bestPractices', 'seo', 'fcp', 'lcp', 'tbt', 'cls', 'si', 'ttfb', 'htmlKb', 'jsKb', 'dom', 'observedLcp', 'fontKiB', 'totalKiB'];
+
+// Diagnostic rows only. The LCP budget and regression rules still use the
+// standard Lighthouse audit, which can simulate a different device/network.
+export function loadDiagnostics(audits) {
+  const observed = audits.metrics?.details?.items?.[0]?.observedLargestContentfulPaint;
+  const font = audits['resource-summary']?.details?.items?.find((row) => row.resourceType === 'font');
+  const kib = (bytes) => Number.isFinite(bytes) && bytes >= 0 ? bytes / 1024 : null;
+  return {
+    observedLcp: Number.isFinite(observed) && observed > 0 ? observed : null,
+    fontKiB: kib(font?.transferSize),
+    totalKiB: kib(audits['total-byte-weight']?.numericValue),
+  };
+}
 
 /** Absolute budget, independent of the relative base-vs-head noise filter. */
 export function mobileLcpFailures(route, samples) {
@@ -55,7 +68,8 @@ export function fmt(key, v) {
   if (v == null) return '–';
   if (['performance', 'accessibility', 'bestPractices', 'seo'].includes(key)) return String(Math.round(v * 100));
   if (['fcp', 'lcp', 'si'].includes(key)) return `${(v / 1000).toFixed(1)} s`;
-  if (key === 'tbt' || key === 'ttfb') return `${Math.round(v).toLocaleString('en-US')} ms`;
+  if (key === 'tbt' || key === 'ttfb' || key === 'observedLcp') return `${Math.round(v).toLocaleString('en-US')} ms`;
+  if (key === 'fontKiB' || key === 'totalKiB') return `${Math.round(v).toLocaleString('en-US')} KiB`;
   if (key === 'cls') return v.toFixed(3);
   if (key === 'htmlKb' || key === 'jsKb') return `${Math.round(v).toLocaleString('en-US')} KB`;
   return Math.round(v).toLocaleString('en-US');
