@@ -2,7 +2,10 @@ import type { FieldCoverage } from "./availability.ts";
 import { SITE } from "./metadata.ts";
 
 export const statusFilters = ["Complete", "Partial", "Missing", "Unknown", "Gaps"] as const;
-export const allCoverage = { league: "", dataset: "", season: "", field: "", status: "", compare: "", order: "", minMissing: "" };
+export const changes = { down: "Declined", up: "Improved", same: "Unchanged", unknown: "Unavailable" };
+export const allCoverage = {
+  league: "", dataset: "", season: "", field: "", status: "", compare: "", order: "", minMissing: "", change: "",
+};
 export type Filters = typeof allCoverage;
 export type CoverageParams = Partial<Record<keyof Filters, string | string[]>>;
 export type Cell = FieldCoverage["cells"][number];
@@ -26,13 +29,38 @@ export function coverageSelection(rows: FieldCoverage[], params: CoverageParams)
     if (!value || typeof value !== "string") return null;
     selection[key] = value;
   }
-  const { season, compare, status, order } = selection;
+  const { season, compare, status, order, change } = selection;
   const years = rows[0]?.cells.map(c => String(c.year)) ?? [];
   if ((status && !statusFilters.some(s => s === status)) ||
-      (order && order !== "lowest" && order !== "missing") || !validMinimum(selection.minMissing) ||
+      (order && !["lowest", "missing", "drop"].includes(order)) ||
+      (order === "drop" && !compare) ||
+      (change && (!compare || !Object.hasOwn(changes, change))) || !validMinimum(selection.minMissing) ||
       (season && !years.includes(season)) ||
       (compare && (!season || season === compare || !years.includes(compare)))) return null;
   return matchingRows(rows, selection).length ? selection : null;
+}
+
+// The archive is newest first. Pick a pair only if a field has measurements on both sides.
+// An explicit season is never replaced with another one.
+export function previousPair(rows: FieldCoverage[], filters: Filters) {
+  const scoped = matchingRows(rows, filters);
+  const seasons = scoped[0]?.cells ?? [];
+  // availability() aligns every row to the same season columns.
+  for (const [i, { year }] of seasons.entries()) {
+    if (filters.season && filters.season !== String(year)) continue;
+    const prior = seasons.find((_, j) => j > i &&
+      scoped.some(row => row.cells[i].populated !== null && row.cells[j].populated !== null));
+    if (prior) return { season: String(year), compare: String(prior.year) };
+  }
+  return null;
+}
+
+export function chooseSeasons(filters: Filters, season: string, compare = ""): Filters {
+  return {
+    ...filters, season, compare,
+    order: !compare && filters.order === "drop" ? "" : filters.order,
+    change: compare ? filters.change : "",
+  };
 }
 
 export function coverageLink(selection: Filters) {
@@ -64,14 +92,19 @@ export function coverageView(rows: FieldCoverage[], filters: Filters) {
   const counts = { Complete: 0, Partial: 0, Missing: 0, Unknown: 0 };
   const invalid = !validMinimum(filters.minMissing);
   const minimum = Number(filters.minMissing);
-  let total = 0, shown = 0, measured = 0;
+  let total = 0, shown = 0, measured = 0, comparable = 0;
   const visible = scoped.flatMap(row => {
     const baseline = row.cells.find(c => String(c.year) === filters.compare);
+    const selected = baseline && row.cells.find(c => String(c.year) === filters.season);
+    const delta = baseline && selected ? changePoints(selected, baseline) : null;
+    const direction = delta === null ? "unknown" : delta < 0 ? "down" : delta > 0 ? "up" : "same";
+    if (delta !== null) comparable++;
     const cells = row.cells.filter(c => {
       if (!years.includes(c.year)) return false;
       total++;
       if (c.missing !== null) measured++;
       if (invalid || (filters.minMissing && (c.missing === null || c.missing < minimum))) return false;
+      if (filters.change && filters.change !== direction) return false;
       counts[c.status]++;
       if (filters.status === "Gaps") return c.status === "Partial" || c.status === "Missing";
       return !filters.status || c.status === filters.status;
@@ -79,9 +112,13 @@ export function coverageView(rows: FieldCoverage[], filters: Filters) {
     if (!cells.length) return [];
     const fieldMissing = cells.reduce<number | null>((sum, c) => addVerified(sum, c.missing), null);
     shown += cells.length;
-    return [{ ...row, cells, baseline, fieldMissing }];
+    return [{ ...row, cells, baseline, fieldMissing, delta }];
   });
   const missing = visible.reduce<number | null>((sum, row) => addVerified(sum, row.fieldMissing), null);
+  if (filters.order === "drop") {
+    // Percentage-point changes are bounded by ±100. Unavailable pairs follow all measured ones.
+    visible.sort((a, b) => (a.delta ?? 101) - (b.delta ?? 101));
+  }
   if (filters.order === "missing") {
     // Measured zeroes precede unknowns. Equal totals keep catalog order.
     visible.sort((a, b) => (b.fieldMissing ?? -1) - (a.fieldMissing ?? -1));
@@ -95,7 +132,7 @@ export function coverageView(rows: FieldCoverage[], filters: Filters) {
       return changePoints(left, right) ?? 0;
     });
   }
-  return { visible, years, counts, total, measured, shown, missing, invalid };
+  return { visible, years, counts, total, measured, shown, missing, invalid, comparable };
 }
 
 // Subtract exact cross-products first, so a 1 in 10,000 change does not fall below 0.01 points.
@@ -123,6 +160,6 @@ export function coverageRecords(visible: VisibleRow[]) {
     comparison_season: row.baseline?.year ?? null,
     comparison_rows: row.baseline?.total ?? null,
     comparison_populated: row.baseline?.populated ?? null,
-    change_percentage_points: row.baseline ? changePoints(cell, row.baseline) : null,
+    change_percentage_points: row.delta,
   })));
 }

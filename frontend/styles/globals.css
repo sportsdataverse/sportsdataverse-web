@@ -277,6 +277,15 @@ html {
 }
 .public-site { --font-sdv-headline: "SDV Headline"; }
 
+/* The coverage lede is the first large text paint. Reuse the phone body face on
+   this route so the matrix and shared chrome do not request Inter on desktop. */
+body:has(.public-site [data-coverage]) {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-inter: var(--font-sans);
+  --font-barlow: var(--font-sans);
+  font-family: var(--font-sans);
+}
+
 /* Public phone layouts keep the brand and headline faces, but use the
    device UI font for body copy and card metadata. No late font swap. */
 @media (width < 48rem) {
