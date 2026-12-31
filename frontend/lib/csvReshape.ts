@@ -1,9 +1,11 @@
 import { csvLimits, type parseCsv } from "./csvProfile.ts";
 import { csvCell } from "./workspaceQuery.ts";
+import { measureParts, type Dimension } from "./measureParts.ts";
 
 type Sheet = ReturnType<typeof parseCsv>;
 export type Role = "Keep" | "Measure" | "Omit";
 export type ReshapeOptions = {
+  dimension?: Dimension;
   roles: Role[];
   metric: string;
   value: string;
@@ -34,7 +36,13 @@ export function reshapePlan(sheet: Sheet, options: ReshapeOptions) {
     if (roles[i] === "Measure") measures.push(i);
   });
   if (options.alphabetical) measures.sort((a, b) => sheet.headers[a].localeCompare(sheet.headers[b], "en"));
-  const names = [...keep.map(i => sheet.headers[i]), options.metric.trim(), options.value.trim()];
+  const { dimension } = options;
+  const names = [...keep.map(i => sheet.headers[i]), options.metric.trim()];
+  if (dimension) {
+    names.push(dimension.name.trim());
+    if (dimension.original) names.push("source_measure");
+  }
+  names.push(options.value.trim());
   if (trace) names.unshift("source_row");
   const warnings: string[] = [];
   if (!measures.length) warnings.push("Choose at least one measure.");
@@ -44,7 +52,11 @@ export function reshapePlan(sheet: Sheet, options: ReshapeOptions) {
     warnings.push("Give every output column a different name, including identifiers and source_row.");
   const fields = measures.map(index => ({
     index, blanks: sheet.rows.reduce((n, row) => n + Number(missing(row[index], marker)), 0),
+    labels: measureParts(sheet.headers[index],dimension),
   }));
+  const invalid = fields.filter(f => !f.labels.length);
+  if (invalid.length) warnings.push("Cannot split these columns into two nonblank parts: " +
+    invalid.map(f => f.index + 1).join(", ") + ". Change the separator or reassign these fields.");
   const gaps = fields.reduce((n, field) => n + field.blanks, 0);
   const total = sheet.rows.length * measures.length;
   const rows = total - (drop ? gaps : 0);
@@ -76,7 +88,7 @@ export function reshapeCsv(sheet: Sheet, options: ReshapeOptions) {
     const row = sheet.rows[source];
     const value = row[column];
     if (options.drop && missing(value, options.marker)) continue;
-    const values = [...keep.map(i => row[i]), sheet.headers[column], value];
+    const values = [...keep.map(i => row[i]), ...measureParts(sheet.headers[column],options.dimension), value];
     if (options.trace) values.unshift(String(source + 1));
     if (values.some(s => protectedLength(s) > 16384))
       return { error: "A protected value exceeds 16,384 characters. Shorten it or omit that field." };

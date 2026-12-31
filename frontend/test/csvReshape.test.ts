@@ -9,6 +9,17 @@ const base: ReshapeOptions = {
   marker: "NA", drop: true, trace: true, byField: true, alphabetical: false,
 };
 
+test("split labels apply to protected output and respect header collisions", () => {
+  const sheet = parseCsv("id,points_=x,points_001\nA,2,3");
+  const dimension = { name: "period", prefix: false, original: true, delimiter: "_" };
+  const options: ReshapeOptions = { ...base, roles: ["Keep","Measure","Measure"], dimension };
+  const text = reshapeCsv(sheet, options).csv!;
+  const parsed = parseCsv(text);
+  assert.deepEqual(parsed.rows[0], ["1","A","points","'=x","points_=x","2"]);
+  assert.equal(parsed.rows[1][3],"001");
+  assert.ok(reshapePlan(sheet, { ...options, dimension: { ...dimension, name: "id" } }).warnings.length);
+});
+
 test("reshaping counts missing values and preserves padded IDs and zero scores", () => {
   const plan = reshapePlan(sample, base);
   assert.equal(plan.gaps, 2);
