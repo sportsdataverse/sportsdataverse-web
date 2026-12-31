@@ -39,7 +39,7 @@ export function tally(games: Line[]) {
   };
 }
 
-function ranking(games: Line[], through: string, min: number) {
+export function ranking(games: Line[], through: string, min: number) {
   const grouped = new Map(sqlTeams.map(team => [team.code, [] as Line[]]));
   for (const g of games) {
     if (g.date > through) break;
