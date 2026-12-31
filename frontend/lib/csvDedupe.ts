@@ -1,5 +1,5 @@
-import { csvLimits, type parseCsv } from "./csvProfile.ts";
-import { csvCell } from "./workspaceQuery.ts";
+import type { parseCsv } from "./csvProfile.ts";
+import { selectedCsv } from "./selectedCsv.ts";
 
 type Sheet = ReturnType<typeof parseCsv>;
 export const policies = ["Most complete", "First", "Last"] as const;
@@ -52,12 +52,6 @@ export function winner(group: Group, choices: Choices) {
   return row && group.members.some(m => m.row === row) ? row : group.suggested;
 }
 
-// Distinguish literal apostrophe-prefixed formulas from protected raw input.
-function encode(value: string, max: number) {
-  if (value.length >= max && /^'*[\s\p{Cc}]*[=+@-]/u.test(value)) return null;
-  return csvCell(/^'+[\s\p{Cc}]*[=+@-]/u.test(value) ? "'" + value : value);
-}
-
 export type ExportKind = "Retained" | "Removed" | "Decisions";
 export function dedupeExport(sheet: Sheet, report: Report, choices: Choices, kind: ExportKind) {
   const decisions = sheet.rows.map((_, i) => ({ source: i + 1, group: 0, retained: i + 1, reason: "unique" }));
@@ -72,19 +66,5 @@ export function dedupeExport(sheet: Sheet, report: Report, choices: Choices, kin
     const records = decisions.map(d => [d.source, d.group || "", d.retained, d.reason].join(","));
     return { csv: ["source_row,duplicate_group,retained_row,reason", ...records].join("\r\n") };
   }
-  const headers = sheet.headers.map(h => encode(h, 120));
-  if (headers.includes(null)) return { error: "A protected header would exceed 120 characters. Shorten the header." };
-  const lines = [headers.join(",")];
-  const encoder = new TextEncoder();
-  let bytes = encoder.encode(lines[0]).length;
-  for (const { source, retained } of decisions) {
-    if ((kind === "Retained") !== (source === retained)) continue;
-    const values = sheet.rows[source - 1].map(cell => encode(cell, 16384));
-    if (values.includes(null)) return { error: "A protected value would exceed 16,384 characters. Shorten the field." };
-    const line = values.join(",");
-    bytes += encoder.encode(line).length + 2;
-    if (bytes > csvLimits.bytes) return { error: "Output exceeds 2 MiB. Use a smaller input." };
-    lines.push(line);
-  }
-  return { csv: lines.join("\r\n") };
+  return selectedCsv(sheet, source => (kind === "Retained") === (source === decisions[source - 1].retained));
 }
