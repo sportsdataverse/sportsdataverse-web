@@ -59,6 +59,7 @@ export default async function BenchmarksPage({ searchParams }: { searchParams: P
           <div className="flex flex-wrap gap-x-5 text-sm">
             <a className={action} href={link({ season: String(Math.max(2025, year)) }).replace("/benchmarks?", "/movers?")}>Compare seasons</a>
             <a className={action} href={"/data/benchmarks/cohort?" + new URLSearchParams({ reference: String(year), team: focus.code, metric: key, min })}>Track a common cohort</a>
+            <a className={action} href={link().replace("/benchmarks?", "/benchmarks/frontier?")}>Compare two measures</a>
             <a className={action} href={teamGames(source.file, focus.name)}>Open game log</a>
             <a className={action} href={link() + "#results"}>Link to rankings</a>
           </div>
