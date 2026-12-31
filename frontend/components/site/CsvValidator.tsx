@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
@@ -247,4 +248,14 @@ function Report({ sheet }: { sheet: CsvSheet }) {
 
 export default function CsvValidator() {
   return <CsvSource example={examples} report={Report} prompt="Practice scores ready. Try Unique on id and Date on date." />;
+}
+
+const Replay = dynamic(() => import("./IssueReplay"), { loading: () => <p role="status">Opening replay…</p> });
+
+export function ReplayPanel() {
+  const [opened, show] = useState(false);
+  return <details className={panel} onToggle={e => { if (e.currentTarget.open) show(true); }}>
+    <summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">Reproduce an issue report</summary>
+    {opened && <Replay/>}
+  </details>;
 }
