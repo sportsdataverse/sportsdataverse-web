@@ -76,6 +76,16 @@ test("ordering and selection preserve full summary exports across pages", () => 
   assert.ok(csv.includes(focused.selected.games[0].ref) && csv.includes(r.source.sha256));
 });
 
+test("milestones cover every page and export exact filter links", () => {
+  const r=streakReport({outcome:"Losses",season:"2024",min:"10"})!;
+  assert.equal(r.milestones[0].reached,r.rows.length);
+  assert.equal(r.milestones.at(-1)!.length,28);
+  const text=streakCsv(r.query({detail:"milestones"}))!;
+  assert.ok(text.includes(r.source.sha256) && text.includes("outcome=Losses"));
+  assert.equal(text.split("\r\n").length,20);
+  assert.equal(streakCsv(new URLSearchParams("detail=milestones&detail=games")),null);
+});
+
 test("invalid, repeated and empty selections cannot download a different report", () => {
   for (const raw of ["season=2027", "team=Boston+Celtics&opponent=Boston+Celtics", "min=0", "pick=missing",
     "sort=Longest&sort=Longest", "outcome=any", "page=0", "page=18", "status=Both", "min=20"]) {
