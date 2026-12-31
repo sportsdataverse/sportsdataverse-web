@@ -161,9 +161,11 @@ function Names({ report, search }: { report: RosterReport; search: RosterSearch 
   </section>;
 }
 
-function Overlap({ report }: { report: RosterReport }) {
+function Overlap({ report, expanded }: { report: RosterReport; expanded: boolean }) {
   const teams = rosterOverlap(report);
   if (!teams.length) return null;
+  const next = new URLSearchParams(report.filters);
+  if (!expanded) next.set("overlap", "all");
   const percent = (value: number | null) => value === null ? "Unavailable" : (value * 100).toFixed(1) + "%";
   return <section className={section} id="overlap" aria-labelledby="overlap-title">
     <h2 className="text-xl font-bold" id="overlap-title">Name overlap across the league</h2>
@@ -176,12 +178,14 @@ function Overlap({ report }: { report: RosterReport }) {
         Only in {t.first} · {t.only_first} · Only in {t.second} · {t.only_second}<br />
         Excluding {t.excluded} multi-team names · {percent(t.single_team_overlap)} ({t.single_team_shared} of {t.single_team_distinct})
       </li>)}</ul>
-    <details>
-      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Compare all teams by name overlap</summary>
-      <ul>{teams.map(t => <li key={t.team}>
+    <div>
+      <a className={link} href={href(next, "overlap")}>
+        {expanded ? "Hide league comparison" : "Compare all teams by name overlap"}
+      </a>
+      {expanded && <ul>{teams.map(t => <li key={t.team}>
         <a href={t.url} className={link}>Rank {t.rank} · {t.team} · {percent(t.overlap)}</a>
-      </li>)}</ul>
-    </details>
+      </li>)}</ul>}
+    </div>
     <a className={link} href={"/data/rosters/names.csv?" + new URLSearchParams({ ...report.selection, detail: "overlap" })} download>
       Download team overlap (CSV)
     </a>
@@ -200,7 +204,7 @@ export default async function RostersPage({ searchParams }: { searchParams: Prom
     </nav>
     {report ? <>
       <Summary report={report}/>
-      <Overlap report={report}/>
+      <Overlap report={report} expanded={search.overlap === "all"}/>
       <TeamFinder report={report} search={search}/>
       <Names report={report} search={search}/>
     </> : <p role="alert">Choose an example above to compare two different rosters from the same league.</p>}

@@ -9,7 +9,7 @@ export default async function budget(page, base) {
   await page.waitForURL(/retries=10/);
   const free = main.getByRole("article").filter({ has: page.getByRole("heading", { name: /^Free/ }) });
   await free.getByText(/164 of 900 calls/).waitFor();
-  await free.locator("summary").click();
+  await free.getByRole("link", { name: "Free row capacity" }).click();
   await free.getByText(/11 calls per run/).waitFor();
   const url = await main.getByText("Link to calculated budget").getAttribute("href");
   assert.match(url, /page=5000/);

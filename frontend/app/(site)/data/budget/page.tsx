@@ -11,7 +11,8 @@ const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const link = textLink + " inline-flex min-h-11 items-center";
 
 export default async function BudgetPage({ searchParams }: { searchParams: Promise<BudgetQuery> }) {
-  const request = readBudget(await searchParams);
+  const query = await searchParams;
+  const request = readBudget(query);
   if (!request) return <div className="mx-auto max-w-4xl space-y-4 px-4">
     <PageHeader compact title="API job budget">Use whole numbers within the listed ranges and give at least one job a positive row count.</PageHeader>
     <a className={link} href="/data/budget">Reset to nightly reports</a>
@@ -19,7 +20,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const plans = await planCatalog();
   const verified = verifiedCatalog(plans);
   const reports = plans.map(p => jobEstimate(p, request));
-  const current = budgetLink(request);
+  const selected = plans.find(p => p.name === query.plan)?.name;
+  const current = budgetLink(request, selected);
   return <div className="mx-auto max-w-5xl space-y-5 px-4 pb-20">
     <PageHeader compact title="API job budget">
       See how up to three historical REST jobs share a monthly quota and a per-minute limit. No API key needed.
@@ -29,6 +31,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         href={budgetLink({ jobs, page: 1000, reserve: 10, retries: 0 })}>{name}</a>)}
     </div>
     <form key={current} method="get" action="/data/budget#estimate" className={panel}>
+      {selected && <input type="hidden" name="plan" value={selected} />}
       <h2 className="text-xl font-bold">Monthly schedule</h2>
       <p className="text-sm">Set rows to zero to skip a job. Count only the days it runs in the month.</p>
       {request.jobs.map((job, i) => <fieldset key={i} className="grid min-w-0 grid-cols-2 gap-3 border-t pt-2 sm:grid-cols-3">
@@ -62,43 +65,44 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       }))} />
       <p className="text-sm">The chart shows each monthly quota used before reserves, including retries. Each burst assumes one run per active job in the same minute.
         Compare with separate starts if your jobs can run at different times.</p>
-      <div className="grid gap-4 md:grid-cols-2">
-        {reports.map(r => <article className={panel + " text-sm tabular-nums"} key={r.plan.name}>
-          <h3 className="flex flex-wrap items-baseline justify-between gap-2 font-bold">
-            <span className="text-xl">{r.plan.label}</span>
-            <span>{r.plan.priceFrom && "From "}${r.plan.priceUsd} per month</span>
-          </h3>
-          <p className="border-l-2 border-primary pl-3 font-semibold">{r.issues.join(" · ") || "Within modeled limits"}</p>
-          <p>{fmt(r.month)} of {fmt(r.capacity)} calls · {fmt(Math.abs(r.remaining))} {r.remaining < 0 ? "over" : "left"}</p>
-          <p>Combined burst {fmt(r.peak)} · Separate {fmt(r.staggered)} · Budget {fmt(r.rate)}/min</p>
-          <details>
-            <summary className="cursor-pointer py-3 font-medium">Job breakdown · {fmt(r.size)} rows per page</summary>
-            <ul className="divide-y">
-              {r.details.filter(d => d.rows).map(d => <li key={d.job} className="py-2">
-                <b>{d.job}</b> · {fmt(d.pages)} pages · {fmt(d.calls)} calls per run · {fmt(d.month)} monthly
-              </li>)}
-            </ul>
-            <p>Busiest day {fmt(r.daily)} calls · {r.minutes === null ? "No rate budget" : "Allow at least " + fmt(r.minutes) + " min for the combined burst"}</p>
-            <p className="mt-2 text-muted-foreground">{r.plan.audience}</p>
-          </details>
-        </article>)}
-      </div>
-      <section className={panel} id="capacity">
+      <section id="capacity" className="scroll-mt-24 space-y-4">
         <h2 className="text-xl font-bold">How many rows can each job handle?</h2>
-        <p className="text-sm">Change one job at a time, holding the others fixed. A zero maximum means no positive run fits.
-          Separate starts assume no overlap. These are upper bounds, not guaranteed schedules.</p>
-        {reports.map(r => <details key={r.plan.name}>
-          <summary className="cursor-pointer py-3 font-semibold">{r.plan.label} row capacity</summary>
-          <ul className="divide-y text-sm tabular-nums">{r.details.map((d, i) => {
-            const c = jobCapacity(r, request, i);
-            return <li key={d.job} className="py-3">
-              <strong>{d.job} · {fmt(c.together)} rows together</strong> · {fmt(c.separate)} with separate starts
-              <p>{c.limit} · {fmt(Math.abs(c.change))} rows {c.change < 0 ? "over" : "to spare"} per run</p>
-              <p>Calls available per run after other jobs · month {c.monthly} · day {c.daily} · minute {c.minute}</p>
-              {c.link && <a className={link} href={c.link}>Try {d.job} at {fmt(c.together)} rows</a>}
-            </li>;
-          })}</ul>
-        </details>)}
+        <p className="text-sm">Choose a plan to see each job. Change one job at a time, holding the others fixed.
+          Zero means no positive run fits. Separate starts assume no overlap. These are upper bounds, not guaranteed schedules.</p>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          {reports.map(r => (
+            <article className={panel + " scroll-mt-24 text-sm tabular-nums"} key={r.plan.name}
+              tabIndex={-1} id={r.plan.name}>
+              <h3 className="flex flex-wrap items-baseline justify-between gap-2 font-bold">
+                <span className="text-xl">{r.plan.label}</span>
+                <span>{r.plan.priceFrom && "From "}${r.plan.priceUsd} per month</span>
+              </h3>
+              <p className="border-l-2 border-primary pl-3 font-semibold">{r.issues.join(" · ") || "Within modeled limits"}</p>
+              <p>{fmt(r.month)} of {fmt(r.capacity)} calls · {fmt(Math.abs(r.remaining))} {r.remaining < 0 ? "over" : "left"}</p>
+              <p>Combined burst {fmt(r.peak)} · Separate {fmt(r.staggered)} · Budget {fmt(r.rate)}/min</p>
+              <a className={link} href={selected === r.plan.name
+                ? budgetLink(request).replace("#estimate", "#" + r.plan.name)
+                : budgetLink(request, r.plan.name)}>
+                {selected === r.plan.name ? "Hide " : ""}{r.plan.label} row capacity
+              </a>
+              {selected === r.plan.name && <div>
+                <p className="font-semibold">Job breakdown · {fmt(r.size)} rows per page</p>
+                <p>Busiest day {fmt(r.daily)} calls · {r.minutes === null ? "No rate budget" : "Allow at least " + fmt(r.minutes) + " min for the combined burst"}</p>
+                <p className="mt-2 text-muted-foreground">{r.plan.audience}</p>
+                <ul className="divide-y text-sm tabular-nums">{r.details.map((d, i) => {
+                  const c = jobCapacity(r, request, i);
+                  return <li key={d.job} id={r.plan.name + "-" + i} tabIndex={-1} className="scroll-mt-24 py-3">
+                    <p>{d.rows ? fmt(d.pages) + " pages · " + fmt(d.calls) + " calls per run · " + fmt(d.month) + " monthly" : "Job disabled"}</p>
+                    <strong>{d.job} · {fmt(c.together)} rows together</strong> · {fmt(c.separate)} with separate starts
+                    <p>{c.limit} · {fmt(Math.abs(c.change))} rows {c.change < 0 ? "over" : "to spare"} per run</p>
+                    <p>Calls available per run after other jobs · month {c.monthly} · day {c.daily} · minute {c.minute}</p>
+                    {c.link && <a className={link} href={c.link}>Try {d.job} at {fmt(c.together)} rows</a>}
+                  </li>;
+                })}</ul>
+              </div>}
+            </article>
+          ))}
+        </div>
       </section>
       <details className={panel}>
         <summary className="cursor-pointer py-3 font-semibold">How to read this estimate</summary>

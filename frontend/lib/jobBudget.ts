@@ -39,10 +39,12 @@ export function readBudget(q: BudgetQuery) {
 
 type Budget = NonNullable<ReturnType<typeof readBudget>>;
 
-export function budgetLink({ jobs, page, reserve, retries }: Budget) {
+export function budgetLink({ jobs, page, reserve, retries }: Budget, plan?: DisplayPlan["name"], index?: number) {
   const params = new URLSearchParams({ page: String(page), retries: String(retries), reserve: String(reserve) });
   jobs.forEach((job, i) => job.forEach((n, j) => params.set("j" + i + j, String(n))));
-  return "/data/budget?" + params + "#estimate";
+  if (plan) params.set("plan", plan);
+  const target = !plan ? "estimate" : index === undefined ? plan : plan + "-" + index;
+  return "/data/budget?" + params + "#" + target;
 }
 
 export function jobEstimate(plan: DisplayPlan, b: Budget) {
@@ -90,7 +92,7 @@ export function jobCapacity(e: ReturnType<typeof jobEstimate>, b: Budget, index:
       .filter(Boolean).join(" + ");
   const jobs = b.jobs.map(([count, runs, days], i) => [i === index ? together : count, runs, days]);
   const link = together !== job.rows && jobs.some(([count]) => count) && calls >= 0
-    ? budgetLink({ ...b, jobs }) : null;
+    ? budgetLink({ ...b, jobs }, e.plan.name, index) : null;
   return { together, separate, change: together - job.rows, limit, link, monthly, daily, minute };
 }
 

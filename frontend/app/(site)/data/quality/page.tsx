@@ -1,5 +1,5 @@
 import { releaseAudit } from "@lib/releaseAudit";
-import { csv } from "@lib/csvRows";
+import AuditHistory from "@components/site/AuditHistory";
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import CatalogPreview from "@components/site/CatalogPreview";
@@ -48,19 +48,11 @@ export default async function QualityPage({ searchParams }: {
         Compare each file with its nearest earlier public season. A gap, reused digest or URL, or a row change
         of at least 5% warrants a closer look. These signals alone do not establish an error.</p>
       <a className={textLink + " inline-flex min-h-11 items-center"} download="release-audit.csv"
-        href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(audit))}>Save release audit (CSV)</a>
-      <details>
-        <summary className="cursor-pointer py-3 font-semibold">Inspect publication history</summary>
-        <ul className="divide-y text-sm tabular-nums">{audit.map(r => <li className="py-3" key={r.slug + r.year}>
-          <strong>{r.name} · {r.year}</strong> · {r.rows.toLocaleString("en-US")} rows
-          <p>{r.prior_year === null ? "No earlier release listed" :
-            <>From {r.prior_year} · Row change {r.row_change} ({r.percent_change === null ? "Unavailable" :
-              Number(r.percent_change.toFixed(2)) + "%"}) · Intervening seasons {r.intervening_seasons}</>}</p>
-          <p>Age at snapshot in days · {r.days_at_snapshot ?? "Unknown"} · Flags · {r.flags}</p>
-          <a className={textLink + " inline-flex min-h-11 items-center"}
-            href={releaseLinks(r).path + "#verify-title"}>Inspect {r.file}</a>
-        </li>)}</ul>
-      </details>
+        href="/data/quality/audit.csv">Save release audit (CSV)</a>
+      <AuditHistory files={releases} changes={audit.map(r => ({
+        prior: r.prior_year, delta: r.row_change, percent: r.percent_change,
+        gap: r.intervening_seasons, age: r.days_at_snapshot, flags: r.flags,
+      }))} />
     </section>
     {qualityReports.map(({ dataset, rows, cadence }) =>
       <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24 [&_h3]:font-sans"}>
