@@ -64,8 +64,8 @@ export async function profilePost(req: Request, deps: KeysDeps): Promise<Respons
   let res: Response;
   try {
     res = await deps.send(owner, "POST", "/v1/me/profile", { display_name: name });
-  } catch (e) {
-    console.warn(`account profile failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("account profile failed");
     return json(503, { ok: false, message: TRY_LATER });
   }
   if (res.ok) {
@@ -84,8 +84,8 @@ export async function exportGet(deps: KeysDeps): Promise<Response> {
   let res: Response;
   try {
     res = await deps.send(owner, "GET", "/v1/me/export");
-  } catch (e) {
-    console.warn(`account export failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("account export failed");
     return json(503, { ok: false, message: TRY_LATER });
   }
   if (!res.ok) return refused(res, () => null);
@@ -126,9 +126,9 @@ export async function deletePost(req: Request, deps: KeysDeps, clearActivity?: (
   let res: Response;
   try {
     res = await deps.send(owner, "POST", "/v1/me/delete", { confirm_email: typed });
-  } catch (e) {
+  } catch {
     // no answer: the deletion may have happened; the page says so rather than "try again"
-    console.warn(`account delete failed: ${(e as Error).message}`);
+    console.warn("account delete failed");
     return json(503, { ok: false, lost: true, message: LOST_ANSWER });
   }
   if (res.ok) {

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     db,
     resendApiKey: process.env.RESEND_API_KEY,
     siteUrl: process.env.NEXTAUTH_URL ?? "https://www.sportsdataverse.org",
-    log: (m) => console.warn(m),
+    log: () => console.warn("survey operation failed"),
   });
   return NextResponse.json(result.body, { status: result.status });
 }

@@ -79,9 +79,9 @@ export function audience(name: FlagName, env: Env = process.env): Audience {
     else if (t === "admin") out.admin = true;
     else if (t === "member") out.member = true;
     else if ((PLANS as readonly string[]).includes(t)) out.plans.push(t as TierName);
-    else if (t && t !== "off" && !warned.has(`${name}:${t}`)) {
-      warned.add(`${name}:${t}`);
-      console.warn(`${flagVar(name)}: ignoring unknown token "${t}"`);
+    else if (t && t !== "off" && !warned.has(name)) {
+      warned.add(name);
+      console.warn(`${flagVar(name)}: ignoring unknown token`);
     }
   }
   if (out.member || out.plans.length) out.admin = true; // admins preview every flag that isn't off
@@ -141,8 +141,8 @@ export async function readPlan(get: () => Promise<Response>): Promise<string | n
     }
     const tier = ((await res.json()) as { tier?: unknown } | null)?.tier;
     return typeof tier === "string" ? tier : null;
-  } catch (e) {
-    console.warn(`flag plan read failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("flag plan read failed");
     return null;
   }
 }

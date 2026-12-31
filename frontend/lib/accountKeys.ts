@@ -124,8 +124,8 @@ export async function loadAccount(
     const { keys, budget, owner } = (await k.json()) as { keys: KeyMeta[]; budget?: unknown; owner?: string };
     if (expectedOwner !== undefined && owner !== expectedOwner) return { problem: "unavailable", tier };
     return { usage, keys, subscription, ...(owner && owner === usage.owner && budget ? { budget } : {}) };
-  } catch (e) {
-    console.warn(`account load failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("account load failed");
     return tier === undefined ? { problem: "unavailable" } : { problem: "unavailable", tier };
   }
 }
@@ -179,8 +179,8 @@ export async function keysPost(req: Request, action: "issue" | "revoke" | "rotat
       if (!id) return json(404, { ok: false, message: "No such key on this account." });
       res = await deps.send(owner, "POST", `/v1/me/keys/${id}/${action}`);
     }
-  } catch (e) {
-    console.warn(`account keys ${action} failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("account keys failed");
     return json(503, { ok: false, message: TRY_LATER });
   }
   if (res.ok) {

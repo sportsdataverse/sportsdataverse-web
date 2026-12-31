@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     resendFrom: process.env.RESEND_FROM,
     tokenSecret: process.env.JOIN_TOKEN_SECRET ?? process.env.NEXTAUTH_SECRET,
     siteUrl: process.env.NEXTAUTH_URL ?? "https://www.sportsdataverse.org",
-    log: (m) => console.warn(m),
+    log: () => console.warn("join operation failed"),
     viewer,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordChannelId: process.env.DISCORD_INVITE_CHANNEL_ID,
