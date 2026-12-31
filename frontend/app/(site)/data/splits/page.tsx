@@ -5,6 +5,7 @@ import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
 import type { RestSearch } from "@lib/restReport";
 import { scoringSplits, splitFilters } from "@lib/scoringSplits";
+import { matchBy } from "@lib/splitPairs";
 
 export const metadata = { title: "NBA scoring splits" };
 const link = textLink + " inline-flex min-h-11 items-center";
@@ -95,6 +96,39 @@ function Scores({ report }: { report: Report }) {
   </section>;
 }
 
+function Matched({report}:{report:Report}) {
+  const { matched:m, query, before, after }=report;
+  return <section className={panel+" scroll-mt-24"} id="pairs">
+    <h3 className="text-lg font-bold">Pair games across the split</h3>
+    <p>Starting at the split date, match each selected game with the nearest unused earlier game
+      from the other period. Rest uses known categories only. Every pair counts equally.</p>
+    <nav aria-label="Pair games by" className="flex flex-wrap gap-x-4">
+      {matchBy.map(basis=><a key={basis} aria-current={m.basis===basis?"true":undefined} className={link}
+        href={"/data/splits?"+query({basis})+"#pairs"}>{basis}</a>)}
+    </nav>
+    <p>By {m.basis} · {m.pairs.length} pairs · {m.unusedBefore} unmatched before · {m.unusedAfter} unmatched from split</p>
+    {m.change===null ? <p>No pairs found. Try another matching rule or a wider time window.</p> : <>
+      <p>Mean margin change · All selected games {signed.format(after.mean!-before.mean!)} · Matched games {signed.format(m.change)}</p>
+      <p>Paired scoring change {signed.format(m.scoring!)} · Reduction in points allowed {signed.format(m.prevention!)}</p>
+      <p>{m.improved} improved · {m.flat} unchanged · {m.pairs.length-m.improved-m.flat} declined</p>
+      <details>
+        <summary className="py-3 cursor-pointer">Inspect pairs in date order</summary>
+        <ol className="max-h-80 divide-y overflow-y-auto" tabIndex={0} aria-label="Matched game details">
+          {m.pairs.map(p=><li key={p.game.ref} className="py-2">
+            <strong>Margin change {signed.format(p.change)}</strong>
+            {[p.prior,p.game].map(g=><div key={g.ref}>
+              <a className={link} href={"/data/lookup?record="+g.ref+"#record"}>
+                {g.date} · {g.side} vs. {g.opponent} · {g.rest} · {g.points}–{g.allowed}
+              </a>
+            </div>)}
+          </li>)}
+        </ol>
+      </details>
+      <a className={link} download href={"/data/splits/records.csv?"+query({detail:"pairs"})}>Download matched pairs CSV</a>
+    </>}
+  </section>;
+}
+
 function Results({ report }: { report: Report }) {
   const { source, filters, included, query, availableBefore, availableAfter, total } = report;
   return <div id="results" tabIndex={-1} className="scroll-mt-24 space-y-4 text-sm tabular-nums">
@@ -117,6 +151,7 @@ function Results({ report }: { report: Report }) {
         <Breakdown report={report}/>
       </div>
       <Scores report={report}/>
+      <Matched report={report}/>
     </> : <>
       <p>{availableBefore + availableAfter > 0 ? "Equal counts require games in both periods." : "No games match these filters."}</p>
       <a className={link} href={"/data/splits?" + new URLSearchParams({
@@ -138,6 +173,7 @@ export default async function SplitsPage({ searchParams }: { searchParams: Promi
     <PageHeader compact title="NBA scoring splits">Compare a team’s results before and from a chosen date.
       The archive includes playoff scores when available.</PageHeader>
     <form key={query().toString()} action="/data/splits#results" className={panel + " text-sm"}>
+      {report && report.matched.basis !== "Opponent" && <input type="hidden" name="basis" value={report.matched.basis}/>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {keys.map(key => <label key={key} className={"grid min-w-0 gap-1" +
           (key === "season" || key === "side" ? "" : " max-sm:col-span-2")}>{labels[key]}
