@@ -10,15 +10,19 @@ export function splitCalendar(rows: Row[], span:number, minimum:number, directio
     const start = end-span+1;
     const sample = rows.filter(g=>g.day>=start && g.day<=end);
     const values = sample.flatMap(g=>g.value === null ? [] : [g.value]);
+    const total = values.reduce((sum,v)=>sum+v,0);
     return {
-      start:iso(start), end:iso(end), games:sample.length, observed:values.length, missing:sample.length-values.length,
-      mean:values.length>=minimum ? values.reduce((sum,v)=>sum+v,0)/values.length : null,
+      total, start:iso(start), end:iso(end), games:sample.length, observed:values.length, missing:sample.length-values.length,
+      mean:values.length>=minimum ? total/values.length : null,
       refs:sample.map(g=>g.ref).join(" "),
     };
   }
   const windows = [...new Set(rows.map(g=>g.day))].sort((a,b)=>a-b).map(day=>{
-    const current = block(day), prior = block(day-span);
-    const change = current.mean === null || prior.mean === null ? null : current.mean-prior.mean;
+    const { total, ...current } = block(day), prior = block(day-span);
+    // All measures are small integers. Combine their sums before dividing
+    // once so equal changes have identical values even for fractional means.
+    const change = current.mean === null || prior.mean === null ? null :
+      (total * prior.observed - prior.total * current.observed) / (current.observed * prior.observed);
     return {
       ...current, prior_start:prior.start, prior_end:prior.end, prior_games:prior.games,
       prior_observed:prior.observed, prior_missing:prior.missing, prior_mean:prior.mean, prior_refs:prior.refs,
