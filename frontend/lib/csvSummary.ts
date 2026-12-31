@@ -71,3 +71,27 @@ export function summaryCsv(groups: Group[], headers: string[], config: Settings)
     null_marker: marker, duplicates_removed: unique,
   })));
 }
+
+
+// Compare numeric observations across all qualifying groups, independently of table pagination.
+export function groupBenchmarks(groups: Group[]) {
+  const active = groups.filter(g => g.Numeric).sort((a,b) => b.Mean! - a.Mean!);
+  const count = active.reduce((n,g) => n + g.Numeric, 0);
+  const sum = total(active.map(g => g.Sum!));
+  const pooled = count ? sum / count : null;
+  const typical = count ? total(active.map(g => g.Mean!)) / active.length : null;
+  let rank = 1;
+  const rows = active.map((g,i) => {
+    if (i && g.Mean !== active[i-1].Mean) rank = i + 1;
+    const remaining = count - g.Numeric;
+    const peers = remaining ? (sum - g.Sum!) / remaining : null;
+    return {
+      group_id: g.id, rank, numeric: g.Numeric, weight_pct: 100 * g.Numeric / count,
+      coverage_pct: 100 * g.Numeric / g.Rows, mean: g.Mean!, range: g.Maximum! - g.Minimum!,
+      median_gap: g.Mean! - g.Median!, pooled_mean: pooled!, equal_mean: typical!,
+      peer_mean: peers, peer_gap: peers === null ? null : g.Mean! - peers,
+      influence: peers === null ? null : pooled! - peers,
+    };
+  });
+  return { count, pooled, typical, rows };
+}
