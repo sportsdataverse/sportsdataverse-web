@@ -4,6 +4,7 @@ import { QUESTIONS, JOIN_SECTIONS, SURVEY_SECTIONS } from "../content/survey.ts"
 import { affiliationError } from "./identity.ts";
 import { isReservedEmail, joinBodySchema, surveyBodySchema } from "./joinSchema.ts";
 import { subscribeToResend } from "./newsletter.ts";
+import { matchIntakeReads } from "./intakeTiming.ts";
 import { allowRequest } from "./rateLimit.ts";
 import { insertResponse } from "./responses.ts";
 import { contactProperties, projectProfile, validateAnswers, type Profile } from "./survey.ts";
@@ -345,23 +346,33 @@ export async function handleJoin(rawBody: unknown, ip: string, deps: JoinDeps): 
 
   // Never reveal a pending removal or start a new contact sync for it.
   const existing = await findPersonByEmail(deps.db, email);
-  const noWriteReply = (): JoinResult => {
+  const noWriteReply = async (personId: PersonId, completed = 0): Promise<JoinResult> => {
+    // Newsletter signup upserts once. A full join also reserves intake,
+    // promotes an earlier survey and records the response. Mirror optional
+    // writes from the public inputs, never the stored person's preferences.
+    const reserved = isReservedEmail(email);
+    let reads = answers ? 4 : 1;
+    if (wants.newsletter && (reserved || (deps.resendFrom && deps.tokenSecret))) reads++;
+    if (wants.stickers && !reserved) reads++;
+    if (wants.package && !reserved) reads++;
+    if (wants.discord && deps.viewer) reads++;
+    await matchIntakeReads(deps.db, personId, reads - completed);
     const parts = [wants.newsletter
-      ? (deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG)
+      ? (!reserved && deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG)
       : "Thanks — we've got your answers."];
     if (wants.discord) parts.push(ON_FILE_MSG);
     if (wants.stickers) parts.push(STICKER_NOTE);
-    if (wants.package && !isReservedEmail(email)) parts.push("Your package is queued for a member to review.");
+    if (wants.package && !reserved) parts.push("Your package is queued for a member to review.");
     return { status: 200, body: { success: true, message: parts.join(" ") } };
   };
-  if (existing?.deletionPending) return noWriteReply();
+  if (existing?.deletionPending) return noWriteReply(existing._id);
   const now = nowOf(deps);
   const { personId, newsletter } = answers && profile
     ? await upsertJoin(deps.db, { email, identity, answers, profile, wants, placement }, now)
     : await upsertNewsletterSignup(deps.db, { email, placement }, now);
 
   if (answers && profile && identity) {
-    if (!await reserveIntake(deps.db, personId, now)) return noWriteReply();
+    if (!await reserveIntake(deps.db, personId, now)) return noWriteReply(personId, 2);
     // Unconditional: a row still carrying "survey" from an earlier /survey must
     // reach the review queue like anyone else, and always issuing this same
     // update (a no-op for every other status) keeps the round trips identical
@@ -441,10 +452,15 @@ export async function handleSurvey(rawBody: unknown, ip: string, deps: JoinDeps)
   const profile = projectProfile(v.answers);
   const { email, identity } = parsed.data;
   const existing = await findPersonByEmail(deps.db, email);
-  if (!existing?.deletionPending) {
+  if (existing?.deletionPending) {
+    // Upsert, reservation, history insert.
+    await matchIntakeReads(deps.db, existing._id, 3);
+  } else {
     const { personId } = await upsertSurvey(deps.db, { email, identity, answers: v.answers, profile }, now);
     if (await reserveIntake(deps.db, personId, now)) {
       await recordResponse(deps, { personId, source: "survey", createdAt: now, identity, answers: v.answers, profile });
+    } else {
+      await matchIntakeReads(deps.db, personId, 1);
     }
   }
   // one fixed reply, whether the email was new or known (membership-oracle rule)

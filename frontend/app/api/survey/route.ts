@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { finishIntake } from "@lib/intakeTiming";
 import { connectToDatabase } from "@lib/mongodb";
 import { handleSurvey } from "@lib/join";
 import { ensurePeopleIndexes } from "@lib/people";
@@ -16,11 +17,13 @@ export async function POST(req: Request) {
   await indexesReady;
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const raw = await req.json().catch(() => ({}));
+  const start = performance.now();
   const result = await handleSurvey(raw, ip, {
     db,
     resendApiKey: process.env.RESEND_API_KEY,
     siteUrl: process.env.NEXTAUTH_URL ?? "https://www.sportsdataverse.org",
     log: () => console.warn("survey operation failed"),
   });
+  await finishIntake(start, result.status);
   return NextResponse.json(result.body, { status: result.status });
 }
