@@ -87,11 +87,11 @@ function Targets({ report }: { report: Report }) {
     {!latest ? <p>Need {length - index} more matching games for a comparison. Set a fixed target to include earlier windows.</p> : <>
       <dl className="grid gap-3 sm:grid-cols-3">
         <div><dt>Selected target</dt><dd className="text-lg font-bold">{latest.benchmark.toFixed(2)}</dd>
-          {latest.prior && <a className={link} href={href(latest.prior.end)}>Inspect benchmark block</a>}</div>
+          {latest.prior && <dd><a className={link} href={href(latest.prior.end)}>Inspect benchmark block</a></dd>}</div>
         <div><dt>Current run</dt><dd className="text-lg font-bold">{latest.position} {latest.hit ? "met" : "missed"}</dd>
-          <p>{Math.abs(latest.gap).toFixed(2)} {unit} {latest.gap === 0 ? "from target" : latest.hit ? "ahead of target" : "short of target"}</p></div>
+          <dd>{Math.abs(latest.gap).toFixed(2)} {unit} {latest.gap === 0 ? "from target" : latest.hit ? "ahead of target" : "short of target"}</dd></div>
         <div><dt>Target met</dt><dd className="text-lg font-bold">{hits} of {checks.length} · {(100 * hits / checks.length).toFixed(1)}%</dd>
-          <p>Changes between met and missed · {runs.length - 1}</p></div>
+          <dd>Changes between met and missed · {runs.length - 1}</dd></div>
       </dl>
       <div className="flex flex-wrap gap-x-4">
         {longestHit && <a className={link} href={href(longestHit.finish.end)}>Longest run meeting target · {longestHit.count}</a>}
