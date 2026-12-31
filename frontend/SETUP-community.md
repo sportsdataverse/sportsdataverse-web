@@ -4,6 +4,38 @@ What an operator does once so the site's people-facing features work. Code
 side: `lib/join.ts`, `lib/joinSchema.ts`, `lib/people.ts`, `lib/newsletter.ts`, `lib/rateLimit.ts`,
 `lib/discord.ts`, `lib/review.ts`.
 
+## Atlas connection alert
+
+1. In Atlas, confirm the project and cluster, record the UTC alert window
+   and compare Connections with the threshold and the usual traffic pattern.
+   Match the window to production and preview deployments, worker counts,
+   other services and scheduled jobs sharing the cluster. An alert alone
+   cannot identify which client opened the connections.
+2. In server logs, filter by `db.pool.pressure`. Each summary covers one
+   client across its server pools for `windowMs` since startup or its prior
+   summary. Compare outstanding loans (`checkedOut`, `peakCheckedOut`) with
+   `checkoutTimeouts`. Check `clears` and other failures (`checkoutErrors`)
+   alongside connection attempts (`created`) and closures (`closed`, including
+   `idleClosed`). These counters cannot measure cluster occupancy. Keep
+   connection strings, addresses and raw exceptions out of incident reports.
+3. The first checkout failure or pool clear triggers a summary. Additional
+   failures and clears accumulate until the next checkout result or clear at
+   least 60 seconds after the summary. A stopped worker can lose pending
+   counts. Cross-check `db.latency` for individual checkout failures and slow
+   reads using the [latency reporter](README.md). Silence cannot prove recovery.
+4. Each client defaults to five pooled connections per server, zero minimum,
+   one concurrent opening, a 60-second idle limit and a five-second checkout
+   wait limit. Monitoring sockets are separate. `MONGODB_MAX_POOL_SIZE`
+   accepts integers 1–20 and falls back to five. Smaller positive URI limits
+   on pool size, idle time and checkout wait still apply.
+5. If Atlas headroom is low, coordinate a reduction in avoidable parallel
+   work with the responsible owner. Avoid mass restarts or raising the cap
+   during a surge. Test cap changes in one environment first. Verify that
+   Connections stays below threshold under comparable load, checkout errors
+   and latency return to baseline, and the package directory still loads.
+   If a change increases timeouts, restore the previous environment value
+   and redeploy, or roll back the affected release while watching Atlas.
+
 ## Newsletter (Resend)
 
 Why Resend: no badge or ad in the mail at any tier, and the same key sends the
