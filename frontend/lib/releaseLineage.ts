@@ -3,13 +3,25 @@ import proof from "../content/releaseLineage.json" with { type: "json" };
 import publicCoverage from "../content/publicCoverage.json" with { type: "json" };
 import publicLookup from "../content/publicLookup.json" with { type: "json" };
 import rosterListings from "../content/rosterListings.json" with { type: "json" };
-import teamBenchmarks from "../content/teamBenchmarks.json" with { type: "json" };
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { editionId, editions, historyFor, type Edition } from "./releaseHistory.ts";
 import { releases } from "./publicQuality.ts";
 import { releaseLinks } from "./qualityView.ts";
 import { license } from "./publicData.ts";
 import { SITE } from "./metadata.ts";
 
+// A production bundle may reserialize decimals differently. Read the reviewed
+// file directly so the verifier uses the same JSON parser as check-lineage.py.
+function benchmarkRows(): { year: number }[] {
+  try {
+    const rows = JSON.parse(readFileSync(join(process.cwd(), "content/teamBenchmarks.json"), "utf8"));
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+const teamBenchmarks = benchmarkRows();
 const snapshots = { publicCoverage, publicLookup, rosterListings, teamBenchmarks };
 type Artifact = keyof typeof snapshots;
 const digests = new Map(Object.entries(snapshots).map(([k, v]) =>
