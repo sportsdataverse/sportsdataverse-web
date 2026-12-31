@@ -1,10 +1,10 @@
 import sharp from "sharp";
 import { z } from "zod";
-import { chartSchema, chartSvg } from "./chartStudio.ts";
+import { chartLook, chartSchema, chartSvg } from "./chartStudio.ts";
 import { canRank } from "./statTables.ts";
 import type { WorkspaceDeps } from "./workspace.ts";
 
-const payload = z.object({ chart: chartSchema, format: z.enum(["svg", "png"]) });
+const payload = z.object({ chart: chartSchema, look: chartLook.optional(), format: z.enum(["svg", "png"]) });
 
 // Work only from the customer's bounded numeric preview. No extra metered
 // data reads, server-side XML inputs, chart storage or external resources.
@@ -34,7 +34,7 @@ export async function chartPost(req: Request, deps: WorkspaceDeps) {
       return error(403, "Chart exports start on Hobby.");
     }
     const { chart, format } = result.data;
-    const svg = chartSvg(chart);
+    const svg = chartSvg(chart, undefined, result.data.look);
     const file = format === "svg" ? svg : new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
     return new Response(file, { headers: {
       ...headers,
