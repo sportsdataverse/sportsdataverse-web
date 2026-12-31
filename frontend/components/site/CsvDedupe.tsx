@@ -8,6 +8,7 @@ import {
   dedupe, dedupeExport, example, policies, winner,
   type Choices, type ExportKind, type Report, type Settings,
 } from "@lib/csvDedupe";
+import RetentionImpact from "./RetentionImpact";
 import CsvSource from "./CsvSource";
 import { csvButton, csvSelect, KeySelect, saveReport, type CsvSheet } from "./CsvPair";
 import { panel } from "./PublicDataPage";
@@ -52,7 +53,7 @@ function Compare({ sheet, group, retained, manual, choose }: {
   </div>;
 }
 
-function Review({ sheet, report }: { sheet: CsvSheet; report: Report }) {
+function Review({ sheet, report, marker }: { sheet: CsvSheet; report: Report; marker: string }) {
   const [choices, set] = useState<Choices>(new Map());
   const [strict, requireReview] = useState(true);
   const [conflicts, filter] = useState(false);
@@ -79,6 +80,8 @@ function Review({ sheet, report }: { sheet: CsvSheet; report: Report }) {
     <h2 className="text-xl font-bold">Review duplicates</h2>
     <p role="status">{report.retained} retained · {report.removed} removed · {report.incomplete.length} incomplete keys kept separately</p>
     <p>{report.repeats.length} repeated keys · {report.conflicts} with differences · {unresolved.length} awaiting review</p>
+    {!!report.conflicts && <RetentionImpact sheet={sheet} report={report} choices={choices} marker={marker} blocked={blocked}
+      jump={id => navigate(groups.findIndex(g => g.id === id))}/>}
     {group && <>
       {!!report.conflicts && <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={conflicts} onChange={e => { filter(e.target.checked); navigate(0); }}/>Only groups with differences
@@ -112,7 +115,7 @@ function Scan({ sheet, options }: { sheet: CsvSheet; options: Settings }) {
   const [result, find] = useState<ReturnType<typeof dedupe>>();
   if (!result) return <button className={csvButton} onClick={() => find(dedupe(sheet, options))}>Find repeats</button>;
   if (!result.repeats) return <p role="alert">{result.error}</p>;
-  return <Review sheet={sheet} report={result}/>;
+  return <Review sheet={sheet} report={result} marker={options.marker}/>;
 }
 
 function Configure({ sheet }: { sheet: CsvSheet }) {

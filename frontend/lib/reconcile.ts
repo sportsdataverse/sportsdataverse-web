@@ -74,3 +74,40 @@ export function diffCsv(rows: Difference[], reveal: boolean) {
     ...(reveal && { key: r.key, first_old_value: r.first?.from ?? "", first_new_value: r.first?.to ?? "" }),
   })));
 }
+
+
+export const fieldEdits = ["Filled", "Cleared", "Spacing only", "Case only", "Replaced"] as const;
+type FieldEdit = typeof fieldEdits[number];
+type FieldChange = {
+  before_row: number; after_row: number; category: FieldEdit; from: string; to: string;
+};
+
+function classify(from: string, to: string): FieldEdit {
+  if (!from.trim() && to.trim()) return "Filled";
+  if (from.trim() && !to.trim()) return "Cleared";
+  if (from.trim() === to.trim()) return "Spacing only";
+  if (from.toLowerCase() === to.toLowerCase()) return "Case only";
+  return "Replaced";
+}
+
+export function fieldChanges(result: ReturnType<typeof reconcile>, index: number, left: Sheet, right: Sheet) {
+  const column = result.shared[index];
+  const edits: FieldChange[] = [];
+  const counts = Object.fromEntries(fieldEdits.map(key => [key, 0])) as Record<FieldEdit,number>;
+  for (const pair of result.rows) {
+    if (pair.status !== "Changed" || pair.before === null || pair.after === null) continue;
+    const from = left.rows[pair.before - 1][column.a], to = right.rows[pair.after - 1][column.b];
+    if (from === to) continue;
+    const category = classify(from,to);
+    counts[category]++;
+    edits.push({before_row:pair.before,after_row:pair.after,category,from,to});
+  }
+  const pairs = result.counts.Changed + result.counts.Unchanged;
+  return { edits, counts, pairs, rate: pairs ? 100 * edits.length / pairs : null };
+}
+
+export function fieldChangesCsv(rows: FieldChange[], field: string, reveal: boolean) {
+  return csv(rows.map(({ before_row, after_row, category, from, to }) => ({
+    field, before_row, after_row, category, ...(reveal && { from, to }),
+  })));
+}

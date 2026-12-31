@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
-import { diffCsv, outcomes, reconcile, sampleVersions } from "@lib/reconcile";
+import { fieldChanges, fieldChangesCsv, fieldEdits, diffCsv, outcomes, reconcile, sampleVersions } from "@lib/reconcile";
 import CsvPair, { csvButton, csvSelect, KeySelect, saveReport, type CsvSheets } from "./CsvPair";
 import { panel } from "./PublicDataPage";
 
@@ -62,6 +62,59 @@ function Changes({ result }: { result: Result }) {
   </section>;
 }
 
+function FieldAudit({ result, left, right }: CsvSheets & { result: Result }) {
+  const [index, select] = useState(() => Math.max(0,result.shared.findIndex(c => c.changes)));
+  const [category, choose] = useState("All");
+  const [start, jump] = useState(0);
+  const [reveal, show] = useState(false);
+  const field = result.shared[index].field;
+  const { edits, counts, pairs, rate } = useMemo(() => fieldChanges(result,index,left,right),[result,index,left,right]);
+  const rows = category === "All" ? edits : edits.filter(e => e.category === category);
+  const page = rows.slice(start,start+15);
+  return <section className={panel + " [overflow-wrap:anywhere]"}>
+    <h2 className="text-xl font-bold">Audit a field</h2>
+    <p>Find every edit to a shared field, even when another column changed first. Only unique key pairs count.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="grid min-w-0 gap-1">Audit field
+        <select className={csvSelect} value={index} onChange={e=>{
+          select(Number(e.target.value)); choose("All"); show(false); jump(0);
+        }}>
+          {result.shared.map((c,i)=><option key={c.field} value={i}>{c.field} ({c.changes})</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1">Edit type
+        <select className={csvSelect} value={category} onChange={e=>{choose(e.target.value);jump(0);}}>
+          <option value="All">All edits ({edits.length})</option>
+          {fieldEdits.map(key=><option key={key} value={key}>{key} ({counts[key]})</option>)}
+        </select>
+      </label>
+    </div>
+    <p className="font-semibold">{rate === null ? "No unique pairs to audit." :
+      edits.length + " of " + pairs + " pairs edited · " + rate.toFixed(2) + "%"}</p>
+    <p className="text-sm">Whitespace alone counts as blank. Spacing checks leading and trailing spaces.
+      Case compares lowercase text. Replacements include mixed edits.</p>
+    <label className="flex min-h-11 items-center gap-2">
+      <input type="checkbox" checked={reveal} onChange={e=>show(e.target.checked)}/>
+      Show old and new values in this audit and its CSV
+    </label>
+    <p role="status">{rows.length ? "Edits " + (start+1) + "–" + (start+page.length) + " of " + rows.length : "No edits match this selection."}</p>
+    <ol className="divide-y text-sm">{page.map(r=><li className="py-2" key={r.before_row}>
+      <strong>{r.category}</strong> · Before row {r.before_row} → After row {r.after_row}
+      {reveal && <p className="whitespace-pre-wrap"><code>{preview(r.from)}</code> → <code>{preview(r.to)}</code></p>}
+    </li>)}</ol>
+    <p className="text-sm">The CSV includes the field name and all matching edits.
+      {reveal ? " Values are abbreviated in the preview and complete in the CSV." : " Keys and values are omitted."}</p>
+    <div className="flex flex-wrap gap-3">
+      {rows.length > 15 && <>
+        <button className={csvButton} disabled={!start} onClick={()=>jump(start-15)}>Earlier edits</button>
+        <button className={csvButton} disabled={start+15>=rows.length} onClick={()=>jump(start+15)}>Later edits</button>
+      </>}
+      <button className={csvButton} disabled={!rows.length}
+        onClick={()=>saveReport(fieldChangesCsv(rows,field,reveal),"field-edits.csv")}>Save field edits CSV</button>
+    </div>
+  </section>;
+}
+
 function Report({ left, right }: CsvSheets) {
   const [a, setA] = useState(0);
   const [b, setB] = useState(0);
@@ -91,6 +144,7 @@ function Report({ left, right }: CsvSheets) {
         </ul>}
       </details>
     </section>
+    {!!shared.length && <FieldAudit key={"field-"+a+":"+b} result={result} left={left} right={right} />}
     <Changes key={a + ":" + b} result={result} />
   </>;
 }
