@@ -182,7 +182,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "Team logos, wordmarks, headshots and colours for 70 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates.",
+      "Team logos, wordmarks, headshots and colours for 94 leagues in ggplot2, gt, reactable, plotly, ggiraph and leaflet, plus team tiers, surfaces and coordinates (0.3.0).",
     docs: "https://sdvplotR.sportsdataverse.org",
   },
 
@@ -205,7 +205,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "Team logos, wordmarks, headshots and colours for 70 leagues on nine Python plotting libraries, plus the great_tables toolkit, surfaces and coordinates (0.3.0 on main; PyPI has 0.1.1).",
+      "Team logos, wordmarks, headshots and colours for 94 leagues on nine Python plotting libraries, plus the great_tables toolkit, surfaces and coordinates (0.4.0).",
     docs: "https://sdvplot.sportsdataverse.org",
   },
 
@@ -218,7 +218,7 @@ export const SHEETS: Cheatsheet[] = [
     pages: 4,
     variants: "4 colour themes, light + dark",
     blurb:
-      "@sportsdataverse/sdvplot, sporty and sdvtables — team marks and colours for 70 leagues on 24 libraries, playing surfaces, shot charts, linked interactivity and themed tables (0.3.0 on main; npm has 0.2.0).",
+      "@sportsdataverse/sdvplot, sporty and sdvtables — team marks and colours for 94 leagues on 24 libraries, playing surfaces, shot charts, linked interactivity and themed tables (0.5.0).",
     docs: "https://plot.sportsdataverse.org",
   },
 ];
