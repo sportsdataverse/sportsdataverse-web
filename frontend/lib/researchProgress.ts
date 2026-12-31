@@ -32,3 +32,21 @@ export function researchBrief(plan: ResearchPlan, {done, notes}: Progress) {
     "", "Notes", notes, "", "Sources", plan.attribution,
     ...plan.sources.map(s => s.file + "\n" + s.url + "\nSHA-256 " + s.sha256), ""].join("\n");
 }
+
+
+export function combineProgress(plan: ResearchPlan, here: Progress, saved: Progress) {
+  const added = plan.steps.filter(s => saved.done.includes(s.id) && !here.done.includes(s.id));
+  const lost = plan.steps.filter(s => here.done.includes(s.id) && !saved.done.includes(s.id));
+  const done = plan.steps.filter(s => here.done.includes(s.id) || saved.done.includes(s.id)).map(s => s.id);
+  const notes = here.notes === saved.notes ? here.notes : [here.notes, saved.notes].filter(Boolean).join("\n\n");
+  return { added, lost, done, notes, overflow: Math.max(0, notes.length - noteLimit) };
+}
+
+export function researchHandoff(plan: ResearchPlan, work: Progress) {
+  const remaining = plan.steps.filter(s => !work.done.includes(s.id));
+  return [plan.title, plan.url, "", plan.caution, "",
+    remaining.length + " remaining of " + plan.steps.length,
+    ...remaining.map(s => "[ ] " + s.label + "\n" + SITE + s.href),
+    "", "Sources", plan.attribution,
+    ...plan.sources.map(s => s.file + "\n" + s.url + "\nSHA-256 " + s.sha256), ""].join("\n");
+}
