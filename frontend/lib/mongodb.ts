@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { mongoPoolOptions } from './mongoPoolOptions.ts';
 import dns from 'dns';
 import { measureDb, monitorPool } from './dbTiming.ts';
 import { MongoClient, ServerApiVersion, type Db } from 'mongodb';
@@ -27,26 +29,44 @@ if (!MONGODB_DB) {
   throw new Error('Define the MONGODB_DB environmental variable')
 }
 
-// The in-flight connect is cached, not just the finished client: concurrent
-// cold-start requests share one MongoClient instead of each opening a pool.
-// A failed connect clears the cache so the next request retries.
-let connecting: Promise<{ client: MongoClient; db: Db }> | null = null
+// Route bundles can evaluate this module independently in the same runtime.
+// Cache in-flight work across bundles without putting the URI in a cache key.
+type Connection = { client: MongoClient; db: Db }
+const cacheKey = Symbol.for('sportsdataverse.web.mongo.v1')
+const runtime = globalThis as typeof globalThis & { [cacheKey]?: Map<string, Promise<Connection>> }
+const connections = runtime[cacheKey] ??= new Map<string, Promise<Connection>>()
+const limits = mongoPoolOptions(MONGODB_URI, process.env.MONGODB_MAX_POOL_SIZE)
+const identity = createHash('sha256')
+  .update(JSON.stringify([MONGODB_URI, MONGODB_DB, limits]))
+  .digest('hex')
 
-export async function connectToDatabase() {
-  connecting ??= (async () => {
-    const client = new MongoClient(MONGODB_URI, {
-      serverApi: {
-        version: ServerApiVersion.v1,
-        strict: true,
-        deprecationErrors: true,
-      },
-    })
+async function openConnection(): Promise<Connection> {
+  const client = new MongoClient(MONGODB_URI, {
+    ...limits,
+    serverApi: {
+      version: ServerApiVersion.v1,
+      strict: true,
+      deprecationErrors: true,
+    },
+  })
+  try {
     monitorPool(client)
     await measureDb("client.connect", () => client.connect())
     return { client, db: client.db(MONGODB_DB) }
-  })().catch((e) => {
-    connecting = null
-    throw e
+  } catch (error) {
+    // Release partially initialized resources before admitting another attempt.
+    await client.close().catch(() => {})
+    throw error
+  }
+}
+
+export function connectToDatabase(): Promise<Connection> {
+  const current = connections.get(identity)
+  if (current) return current
+  const pending = openConnection().catch(error => {
+    connections.delete(identity)
+    throw error
   })
-  return connecting
+  connections.set(identity, pending)
+  return pending
 }
