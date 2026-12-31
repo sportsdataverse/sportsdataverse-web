@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { exercise, nextRead, pageCount, practiceLog, progress, teams, validatePage } from "@lib/pagePractice";
+import { exercise, recovery, nextRead, pageCount, practiceLog, progress, teams, validatePage } from "@lib/pagePractice";
 import { csv } from "@lib/workspaceQuery";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import TutorialTable from "./TutorialTable";
@@ -45,6 +45,7 @@ function Run({ task }: { task: ReturnType<typeof exercise> }) {
   const { seen, left, last, complete, blocked, finished, missing, suggested } = state;
   const page = validatePage(offset, limit, task.rows.length);
   const estimate = page && pageCount(missing, page.limit);
+  const plan = recovery(task, entries);
   const collected = task.rows.filter(g => seen.has(g.id));
 
   function read(wait: boolean) {
@@ -110,6 +111,27 @@ function Run({ task }: { task: ReturnType<typeof exercise> }) {
         aria-label={"Use offset " + i} onClick={() => setOffset(String(i))}>{i}</button>)}</div>
     </details>}
 
+    {!!entries.length && !finished && <details>
+      <summary className="cursor-pointer py-3 font-semibold">Preview recovery</summary>
+      <p>Replay any pending retry, then request ten rows from each first gap. This preview spends no calls.</p>
+      <ol className="divide-y">{plan.steps.map((s, i) => <li className="py-2" key={i}>
+        {i + 1}. {s.action} · Minute {s.minute} · Offset {s.offset} · Limit {s.limit}
+        <p>New {s.added} · Repeated {s.repeats} · Missing {s.missing} · Calls left {s.calls_left}</p>
+      </li>)}</ol>
+      <p>{plan.remaining.length ? "Still missing offsets " + plan.remaining.join(", ") :
+        "All games recovered. Spare calls " + plan.spare + "."}</p>
+      <div className={actions}>
+        <button className={button} onClick={() => {
+          const step = plan.steps[0];
+          setEntries(nextRead(task, entries, step, step.action !== "Read"));
+          setLimit("10");
+          setOffset(String(plan.steps[1]?.offset ?? 0));
+        }}>Take first recovery step</button>
+        <a className={button} download="practice-recovery.csv"
+          href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(plan.steps))}>Save recovery (CSV)</a>
+      </div>
+    </details>}
+
     {!!entries.length && <>
       <div className={actions}>
         <button className={button} onClick={() => {
@@ -127,6 +149,10 @@ function Run({ task }: { task: ReturnType<typeof exercise> }) {
         <ol className="divide-y">
           {entries.map((e, i) => <li key={i} className="py-2">
             {i + 1}. Minute {e.window} · {e.status} · Offset {e.offset} · Limit {e.limit}
+            {e.status === 200 && <button className={button} onClick={() => {
+              setEntries(entries.slice(0, i));
+              setOffset(String(e.offset)); setLimit(String(e.limit));
+            }}>Rewind before request {i + 1}</button>}
             <p>{e.status === 429 ? "Rate limited" : "Game IDs " + e.ids.join(", ") + " · " + e.added + " new"}</p>
           </li>)}
         </ol>

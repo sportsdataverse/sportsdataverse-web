@@ -72,3 +72,24 @@ export function practiceLog(task: Exercise, entries: Entry[]) {
     budget: task.budget, rows: task.rows.length, collected: seen.size, complete, repeats, entries,
   }, null, 2);
 }
+
+/** Rehearse with the same rules as a real practice click, without spending a read. */
+export function recovery(task: Exercise, entries: Entry[]) {
+  const steps = [];
+  let run = entries;
+  let state = progress(task, run);
+  while (!state.finished) {
+    const wait = state.blocked || state.inWindow >= 2;
+    const page = { offset: state.missing[0], limit: 10 };
+    const action = state.blocked ? "Retry" : wait ? "Advance" : "Read";
+    run = nextRead(task, run, page, wait);
+    state = progress(task, run);
+    const e = state.last!;
+    steps.push({
+      source: "Synthetic practice", team: task.team || "All", close: task.close,
+      action, minute: e.window, offset: e.offset, limit: e.limit, added: e.added,
+      repeats: e.ids.length - e.added, missing: state.missing.length, calls_left: state.left,
+    });
+  }
+  return { steps, remaining: state.missing, spare: state.left };
+}
