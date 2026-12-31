@@ -4,8 +4,9 @@ import { useState } from "react";
 import { datasets } from "@lib/publicData";
 import { type Dataset } from "@lib/catalogView";
 import {
-  directoryCsv, directoryPath, directoryResults, emptyDirectory, fieldOptions, schemaOverlap, type Directory,
+  fieldChanges, directoryCsv, directoryPath, directoryResults, emptyDirectory, fieldOptions, schemaOverlap, type Directory,
 } from "@lib/fieldDirectory";
+import { csv } from "@lib/csvRows";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "./PublicDataPage";
 
@@ -33,6 +34,47 @@ function CompareFields({ left, right, season }: { left: Dataset; right: Dataset;
     </div>
     <p className="border-l-2 border-primary pl-3"><strong>Before joining</strong> · {overlap.risk} Check for missing or
       repeated identifiers on both sides. Compare row counts before and after the join.</p>
+  </section>;
+}
+
+function SeasonChanges({ dataset, season }: { dataset: Dataset; season: string }) {
+  const years = dataset.releases.map(r => r.year).sort((a, b) => b - a);
+  const pairs = years.flatMap(to => years.filter(from => from < to && (!season || [from,to].includes(Number(season))))
+    .map(from => ({ from, to })));
+  const [pair, setPair] = useState(0);
+  const [losses, setLosses] = useState(false);
+  const [keys, setKeys] = useState(false);
+  if (!pairs.length) return <p>Two published seasons are needed to compare coverage for this selection.</p>;
+  const { from, to } = pairs[pair];
+  const rows = fieldChanges(dataset.slug, from, to)
+    .filter(r => (!losses || r.movement === "Lower") && (!keys || r.role === "Key component"));
+  return <section className={panel + " text-sm [overflow-wrap:anywhere]"}>
+    <h2 className="text-xl font-bold">Field coverage changes</h2>
+    <p>Compare all listed fields for {datasetName(dataset)} independently of search. Lowest change first.
+      These counts describe populated rows, not the full schema or correctness of a join.</p>
+    <label className={label}>Season pair
+      <select className={select} value={pair} onChange={e => setPair(Number(e.target.value))}>
+        {pairs.map((p, i) => <option value={i} key={i}>{p.from} to {p.to}</option>)}
+      </select>
+    </label>
+    <div className="flex flex-wrap gap-x-6">
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={keys}
+        onChange={e => setKeys(e.target.checked)}/>Key components only</label>
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={losses}
+        onChange={e => setLosses(e.target.checked)}/>Lower coverage only</label>
+    </div>
+    {!rows.length ? <p role="status">No fields match these comparison filters.</p> : <>
+      <ul className="divide-y">{rows.map(r => <li key={r.field} className="pt-3">
+        <strong>{r.field}</strong> · {r.role} · {r.movement}
+        {r.difference_pp !== null && <p>Change {Number(r.difference_pp.toPrecision(4))} percentage points · Missing row change {r.extra_missing}</p>}
+        <div className="flex flex-wrap gap-x-4">
+          <a className={link} href={r.start_check}>{from} · {r.before ?? "Unknown"} of {r.before_total}</a>
+          <a className={link} href={r.end_check}>{to} · {r.after ?? "Unknown"} of {r.after_total}</a>
+        </div>
+      </li>)}</ul>
+      <a className={button} download="field-changes.csv"
+        href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(rows))}>Save coverage changes (CSV)</a>
+    </>}
   </section>;
 }
 
@@ -128,6 +170,7 @@ export default function FieldDirectory({ initial }: { initial: Directory }) {
       <p className="text-sm">Choose a dataset to compare field names and keys. Search results and CSV
         cover the first dataset when comparing.</p>
     </section>
+    {left && <SeasonChanges key={left.slug + filters.season} dataset={left} season={filters.season}/>}
     {left && right && <CompareFields left={left} right={right} season={filters.season}/>}
     <section className={panel}>
       <h2 className="text-xl font-bold">Matching fields</h2>
