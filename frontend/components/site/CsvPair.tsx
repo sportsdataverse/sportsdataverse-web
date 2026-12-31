@@ -4,8 +4,8 @@ import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel } from "./PublicDataPage";
 
 export type CsvSheet = ReturnType<typeof parseCsv>;
-export type CsvSheets = { left: CsvSheet; right: CsvSheet };
-type Slot = { message: string; sheet?: CsvSheet; error?: boolean; id?: number };
+export type CsvSheets = { left: CsvSheet; right: CsvSheet; sources?: [Blob, Blob] };
+type Slot = { message: string; sheet?: CsvSheet; source?: Blob; error?: boolean; id?: number };
 type Pair = [Slot, Slot];
 
 export const csvButton = buttonVariants({ variant: "outline", className: "min-h-11" });
@@ -43,8 +43,8 @@ export default function CsvPair({ labels, sample, Report }: {
     const a = ++tickets.current[0];
     const b = ++tickets.current[1];
     setSlots(practice ? [
-      { message: "Practice file", id: a, sheet: parseCsv(sample[0]) },
-      { message: "Practice file", id: b, sheet: parseCsv(sample[1]) },
+      { message: "Practice file", id: a, source: new Blob([sample[0]]), sheet: parseCsv(sample[0]) },
+      { message: "Practice file", id: b, source: new Blob([sample[1]]), sheet: parseCsv(sample[1]) },
     ] : empty);
   }
 
@@ -56,7 +56,7 @@ export default function CsvPair({ labels, sample, Report }: {
     update({ message: "Reading…" });
     try {
       const text = await readCsv(file);
-      if (tickets.current[i] === id) update({ id, message: file.name, sheet: parseCsv(text) });
+      if (tickets.current[i] === id) update({ id, message: file.name, source: file, sheet: parseCsv(text) });
     } catch (e) {
       if (tickets.current[i] === id) update({
         error: true, message: e instanceof ProfileIssue ? e.message : "Could not read the file. Try a different CSV.",
@@ -90,6 +90,6 @@ export default function CsvPair({ labels, sample, Report }: {
         <button className={csvButton} onClick={() => reset(false)}>Clear files</button>
       </div>
     </section>
-    {left.sheet && right.sheet && <Report key={left.id + ":" + right.id} left={left.sheet} right={right.sheet} />}
+    {left.sheet && right.sheet && <Report key={left.id + ":" + right.id} left={left.sheet} right={right.sheet} sources={left.source && right.source ? [left.source, right.source] : undefined} />}
   </>;
 }
