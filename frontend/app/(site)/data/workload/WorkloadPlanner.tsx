@@ -5,12 +5,44 @@ import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { fmtCalls as fmt } from "@lib/tiers";
-import { dailyCsv, example, jobCsv, model, patterns, type Schedule, type Workload } from "@lib/workload";
+import { dailyCsv, example, jobCsv, minuteCsv, minutes, model, patterns, views, type Schedule, type Workload } from "@lib/workload";
 
 const input = control + " min-w-0 min-h-11 max-sm:text-base";
 const field = "grid min-w-0 gap-1 text-sm";
 const link = textLink + " inline-flex min-h-11 items-center";
 const data = "data:text/csv;charset=utf-8,";
+
+function MinuteReview({ report }: { report: Workload }) {
+  const { current, best } = report;
+  const [date, choose] = useState((current.days.find(d => d.over) ?? current.first).date);
+  const [view, filter] = useState<string>(current.over ? views[0] : views[2]);
+  const rows = minutes(report, date, view);
+  return <section className={panel} aria-labelledby="minutes">
+    <h2 id="minutes" className="text-xl font-bold">Minute by minute</h2>
+    <p>Monthly excess calls · {fmt(current.excess)} current → {fmt(best.excess)} suggested.
+      Each minute contributes only the calls above its limit.</p>
+    <div className="flex flex-wrap gap-3">
+      <label className={field}>Review date (UTC)
+        <select className={input} value={date} onChange={e => choose(e.target.value)}>
+          {current.days.map(d => <option key={d.date} value={d.date}>{d.date} · {d.over} over</option>)}
+        </select>
+      </label>
+      <label className={field}>Minutes in either schedule
+        <select className={input} value={view} onChange={e => filter(e.target.value)}>
+          {views.map(v => <option key={v}>{v}</option>)}
+        </select>
+      </label>
+    </div>
+    <p role="status">{rows.length ? "Showing " + Math.min(12, rows.length) + " of " + rows.length + " matching minutes in UTC." : "No matching minutes. Try another date or All starts."}</p>
+    <ol className="divide-y text-sm">
+      {rows.slice(0, 12).map(r => <li className="py-2" key={r.minute_utc}>
+        <b>{r.minute_utc} · {r.calls} → {r.suggested_calls} calls</b> · Excess {r.excess} → {r.suggested_excess}<br />
+        Current · {r.jobs || "No starts"}<br />Suggested · {r.suggested_jobs || "No starts"}
+      </li>)}
+    </ol>
+    {rows.length > 0 && <a className={link} download="workload-minutes.csv" href={data + encodeURIComponent(minuteCsv(rows))}>Download matching minutes (CSV)</a>}
+  </section>;
+}
 
 function Results({ report }: { report: Workload }) {
   const { current, best, budget, breakdown, rate } = report;
@@ -50,6 +82,7 @@ function Results({ report }: { report: Workload }) {
         </ul>
       </details>
     </div>
+    <MinuteReview report={report} />
     <p className="text-sm">The first enabled job stays fixed. We try equal delays of 0 to 60 minutes, once for the second job
       and twice for the third, skipping shifts across midnight. We minimize minutes over the limit, then peak calls, then delay.
       Calls count together in the start minute. Rolling limits and traffic from other jobs may differ.</p>

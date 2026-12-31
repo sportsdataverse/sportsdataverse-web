@@ -4,7 +4,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { fmtCalls as fmt } from "@lib/tiers";
 import { planCatalog, verifiedCatalog } from "@lib/planCatalog";
-import { jobEstimate, readBudget, budgetLink, budgetCsv, jobNames, fields, maxima, examples, type BudgetQuery } from "@lib/jobBudget";
+import { jobCapacity, jobEstimate, readBudget, budgetLink, budgetCsv, jobNames, fields, maxima, examples, type BudgetQuery } from "@lib/jobBudget";
 
 export const metadata = { title: "API job budget" };
 const input = control + " min-h-11 min-w-0 max-sm:text-base";
@@ -83,6 +83,23 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           </details>
         </article>)}
       </div>
+      <section className={panel} id="capacity">
+        <h2 className="text-xl font-bold">How many rows can each job handle?</h2>
+        <p className="text-sm">Change one job at a time, holding the others fixed. A zero maximum means no positive run fits.
+          Separate starts assume no overlap. These are upper bounds, not guaranteed schedules.</p>
+        {reports.map(r => <details key={r.plan.name}>
+          <summary className="cursor-pointer py-3 font-semibold">{r.plan.label} row capacity</summary>
+          <ul className="divide-y text-sm tabular-nums">{r.details.map((d, i) => {
+            const c = jobCapacity(r, request, i);
+            return <li key={d.job} className="py-3">
+              <strong>{d.job} · {fmt(c.together)} rows together</strong> · {fmt(c.separate)} with separate starts
+              <p>{c.limit} · {fmt(Math.abs(c.change))} rows {c.change < 0 ? "over" : "to spare"} per run</p>
+              <p>Calls available per run after other jobs · month {c.monthly} · day {c.daily} · minute {c.minute}</p>
+              {c.link && <a className={link} href={c.link}>Try {d.job} at {fmt(c.together)} rows</a>}
+            </li>;
+          })}</ul>
+        </details>)}
+      </section>
       <details className={panel}>
         <summary className="cursor-pointer py-3 font-semibold">How to read this estimate</summary>
         <p>Each page costs one call. We round partial pages and extra retries up per run, then multiply by runs and active days.
