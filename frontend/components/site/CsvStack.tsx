@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { stackCoverage, belowCoverage } from "@lib/stackCoverage";
+import { csv as auditCsv } from "@lib/workspaceQuery";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { sampleStack, stackCell, stackCsv, stackPlan, type StackOptions } from "@lib/csvStack";
@@ -11,6 +13,37 @@ const spec = defineTable<{ source: string; output: number | null; match: string;
   c.text("source", { label: "Input row" }), c.int("output", { label: "Planned row" }),
   c.text("match", { label: "First match" }), c.text("value", { label: "Field preview" }),
 ]).build();
+
+function Coverage({ sheets, report, inspect }: { sheets: CsvSheets; report: ReturnType<typeof stackCsv>; inspect: (i:number)=>void }) {
+  const [threshold, choose] = useState(100);
+  const rows = useMemo(() => stackCoverage(report.fields,report.records,(r,f)=>stackCell(sheets,r,f)), [sheets,report]);
+  const failures = belowCoverage(rows,threshold);
+  const missing = rows.reduce((n,r)=>n+r.absent,0);
+  const blank = rows.reduce((n,r)=>n+r.blank,0);
+  return <details className="space-y-3 [overflow-wrap:anywhere]">
+    <summary className="cursor-pointer py-3 font-semibold">Check field coverage after stacking</summary>
+    <p>Across {report.kept} planned records · {missing} cells absent from a schema · {blank} blank or whitespace cells.
+      Source tracking columns are excluded. All other text counts as filled.</p>
+    <label className="grid gap-1">Required fill rate
+      <select className={csvSelect} value={threshold} onChange={e => choose(Number(e.target.value))}>
+        {[100,95,90,75,50,25].map(n => <option key={n} value={n}>{n}%</option>)}
+      </select>
+    </label>
+    <p role="status">{failures.length} of {rows.length} fields below {threshold}% · Lowest coverage first</p>
+    <ol className="max-h-72 divide-y overflow-y-auto" aria-label="Fields below target" tabIndex={0}>
+      {failures.map(r => <li key={r.field} className="space-y-1 py-2">
+        <strong>{report.fields[r.field-1].name} · {r.filled} of {r.planned} filled</strong>
+        <p>Absent {r.absent} · Blank {r.blank} · Filled by left {r.from_left} · Filled by right {r.from_right}
+          {" · "}Filled values in omitted repeats {r.filled_omitted}</p>
+        <button className={csvButton} onClick={()=>inspect(r.field-1)}>Inspect field {r.field}</button>
+      </li>)}
+    </ol>
+    <button className={csvButton} onClick={()=>saveReport(auditCsv(rows.map(r=>({
+      ...r, required_percent:threshold, meets_target:r.filled*100 >= threshold*r.planned,
+    }))), "stack-coverage.csv")}>Save coverage CSV</button>
+    <p className="text-sm">All data fields by position, without names or values. Inspecting a field resets the preview to masked rows.</p>
+  </details>;
+}
 
 function Review({ sheets, options }: { sheets: CsvSheets; options: StackOptions }) {
   const [report, setReport] = useState<ReturnType<typeof stackCsv>>();
@@ -40,6 +73,9 @@ function Review({ sheets, options }: { sheets: CsvSheets; options: StackOptions 
       {bytes && <p>{bytes.toLocaleString("en-US")} bytes ready to save</p>}
     </div>
     {report.error && <p role="alert">{report.error}</p>}
+    <Coverage sheets={sheets} report={report} inspect={i=>{
+      setField(i); setShow(false); setPage(0); setRepeats(false);
+    }}/>
     <KeySelect label="Preview field" headers={fields.map(f => f.name)} index={field} onSelect={setField} />
     <label className="flex min-h-11 items-center gap-2">
       <input type="checkbox" checked={repeats} onChange={e => { setRepeats(e.target.checked); setPage(0); }} />
