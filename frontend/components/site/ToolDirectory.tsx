@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import ToolExport from "./ToolExport";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { type Progress, changeSteps, parseProject, projectFile, byId, findTools, inputs, kitLink, kitNotes, outputs, starters, tasks } from "@lib/toolDirectory";
 import ProjectShelf from "./ProjectShelf";
 import { control, panel, textLink } from "./PublicDataPage";
 
 const storageKey = "sdv:public-tools:v1";
+const pageSize = 12;
 const action = buttonVariants({ variant: "outline", className: "min-h-11" });
 
 export default function ToolDirectory({ initial }: { initial: string[] | null }) {
@@ -23,7 +25,34 @@ export default function ToolDirectory({ initial }: { initial: string[] | null })
   const [task, chooseTask] = useState("");
   const [input, chooseInput] = useState("");
   const [result, chooseResult] = useState("");
-  const visible = findTools(query, task, input, result);
+  const [limit, show] = useState(pageSize);
+  const visible = useMemo(() => findTools(query, task, input, result), [query, task, input, result]);
+
+  // The search belongs to the history entry, never a shared toolkit URL or export.
+  function remember() {
+    const directory = { query, task, input, result, limit, scroll: window.scrollY };
+    try {
+      history.replaceState({ ...history.state, directory }, "");
+    } catch {
+      // Restricted history should never prevent opening a tool.
+    }
+  }
+
+  useEffect(() => {
+    performance.mark("sdv-tools-ready");
+    const saved = history.state?.directory;
+    if (!saved || typeof saved.query !== "string" || saved.query.length > 100 ||
+        !Number.isSafeInteger(saved.limit) || saved.limit < pageSize || !Number.isFinite(saved.scroll)) return;
+    let frame = requestAnimationFrame(() => {
+      search(saved.query);
+      chooseTask(tasks.includes(saved.task) ? saved.task : "");
+      chooseInput(inputs.includes(saved.input) ? saved.input : "");
+      chooseResult(outputs.includes(saved.result) ? saved.result : "");
+      show(saved.limit);
+      frame = requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function replace(next: Progress, message: string) {
     if (projectFile(project) !== projectFile(next)) setPrevious(project);
@@ -169,32 +198,38 @@ export default function ToolDirectory({ initial }: { initial: string[] | null })
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1">Search
           <input type="search" placeholder="Try NBA or CSV" className={control + " min-h-11 max-sm:text-base"}
-            value={query} maxLength={100} onChange={e => search(e.target.value)} />
+            value={query} maxLength={100} onChange={e => { show(pageSize); search(e.target.value); }} />
         </label>
         {([{ label: "Task", values: tasks, chosen: task, change: chooseTask },
           { label: "Source", values: inputs, chosen: input, change: chooseInput },
           { label: "Output", values: outputs, chosen: result, change: chooseResult }]).map(f =>
           <label key={f.label} className="grid min-w-0 gap-1">{f.label}
-            <select value={f.chosen} onChange={e => f.change(e.target.value)} className={control + " min-h-11 max-sm:text-base"}>
+            <select value={f.chosen} onChange={e => { show(pageSize); f.change(e.target.value); }} className={control + " min-h-11 max-sm:text-base"}>
               <option value="">All</option>{f.values.map(v => <option key={v}>{v}</option>)}
             </select>
           </label>)}
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <p role="status">{visible.length ? visible.length + (visible.length === 1 ? " tool" : " tools") : "No matches. Try fewer filters."}</p>
-        <button className={action} onClick={() => { search(""); chooseTask(""); chooseInput(""); chooseResult(""); }}>Reset filters</button>
+        <button className={action} onClick={() => { show(pageSize); search(""); chooseTask(""); chooseInput(""); chooseResult(""); }}>Reset filters</button>
       </div>
-      <ul className="divide-y border-y">{visible.map(t => {
+      {visible.length > 0 && <ToolExport key={visible.map(t => t.id).join(",")} tools={visible}/>}
+      <ul className="divide-y border-y">{visible.slice(0, limit).map(t => {
         const included = kit.includes(t.id);
         return <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="min-w-0 flex-1 basis-60 space-y-1">
-            <a className={textLink + " inline-block py-2"} href={"/data/" + t.id}>{t.title}</a>
+            <a className={textLink + " inline-block py-2"} id={"tool-" + t.id} onClick={remember} href={"/data/" + t.id}>{t.title}</a>
             <p>{t.use}</p><p className="text-sm text-muted-foreground">{t.input} · {t.results.join(" · ")}</p>
           </div>
           <button className={action} aria-label={(included ? "Added " : "Add ") + t.title} disabled={included}
             onClick={() => update([...kit, t.id], t.title + " added.")}>{included ? "Added" : "Add"}</button>
         </li>;
       })}</ul>
+      {visible.length > limit && <button className={action} onClick={() => {
+        const first = visible[limit].id;
+        show(limit + pageSize);
+        requestAnimationFrame(() => document.getElementById("tool-" + first)?.focus());
+      }}>Show more tools ({visible.length - limit} remaining)</button>}
     </section>
   </div>;
 }
