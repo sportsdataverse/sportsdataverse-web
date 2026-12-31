@@ -1,0 +1,7 @@
+# Measure pilot headroom
+
+From frontend run `node --experimental-strip-types scripts/pilot-capacity.mjs sample.json` on Node 24. Use a local copy of the aggregate [Atlas recovery input](atlas-recovery.md). Add the observed server connection limit as a positive integer in `limit`, the reviewed GitHub result link in `evidence`, and the number of pilot requests already included in each production count as `pilot` in every bucket. Set pilot to zero for measured periods without pilot traffic. Do not estimate missing measurements. Strip unrelated fields and identifiers. The input is limited to 4 MiB and 10,000 buckets.
+
+Use a stable server order and disjoint UTC buckets. Compare the most recent 30 minutes with an equal pre-rollout baseline, rounding both durations up to whole intervals. A bucket crossing rollout is omitted. Production and preview request totals each have a 10% tolerance. Each server must stay strictly below the recorded alert threshold. A negative warning margin indicates an exceedance. The report distinguishes empty pilot traffic, gaps, stale data and unaccounted consumers. Always inspect timestamps and confirm which clients and alerts the sample covers.
+
+Exit 2 means invalid input. Exit 1 means HOLD. Exit 0 means the capacity section is ready for manual review only. If the linked evidence and pilot scope match, copy that section into the [offline decision input](../docs/pilot-decision.md) and rerun it. This check never contacts Atlas, acknowledges an alert, changes a pool or issues a launch approval.
