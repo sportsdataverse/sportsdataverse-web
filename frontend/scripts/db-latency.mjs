@@ -3,6 +3,7 @@
 import { createInterface } from "node:readline";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { estimates } from "./lib/db-estimates.mjs";
 import { readTimings } from "./lib/db-window.mjs";
 
 const { values: { snapshot } } = parseArgs({ options: { snapshot: { type: "string" } } });
@@ -20,9 +21,10 @@ if (snapshot) {
   writeFileSync(snapshot, JSON.stringify(record) + "\n", { flag: "wx", mode: 0o600 });
 }
 const groups = new Map();
-for (const { operation, elapsedMs, outcome, sampleRate } of samples) {
+for (const sample of samples) {
+  const { operation } = sample;
   if (!groups.has(operation)) groups.set(operation, []);
-  groups.get(operation).push({ elapsedMs, weight: 1 / sampleRate, outcome });
+  groups.get(operation).push(sample);
 }
 
 const lines = [
@@ -30,18 +32,9 @@ const lines = [
   "|---|---:|---:|---:|---:|---:|---:|---:|",
 ];
 for (const [name, rows] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
-  rows.sort((a, b) => a.elapsedMs - b.elapsedMs);
-  const total = rows.reduce((sum, row) => sum + row.weight, 0);
-  const timeouts = rows.filter(row => row.outcome === "timeout");
-  const errors = rows.filter(row => row.outcome === "error").length;
-  const enough = rows.length >= 100;
-  const percentile = fraction => {
-    if (!enough) return "—";
-    let weight = 0;
-    return rows.find(row => (weight += row.weight) >= total * fraction).elapsedMs;
-  };
-  const rate = enough ? (100 * timeouts.reduce((sum, row) => sum + row.weight, 0) / total).toFixed(2) + "%" : "—";
-  lines.push(`| ${name} | ${rows.length} | ${Math.round(total)} | ${percentile(0.5)} | ${percentile(0.95)} | ${timeouts.length} | ${errors} | ${rate} |`);
+  const { observed, estimatedCalls, medianMs, p95Ms, timeouts, errors, timeoutFraction } = estimates(rows);
+  const rate = timeoutFraction === null ? "—" : (100 * timeoutFraction).toFixed(2) + "%";
+  lines.push(`| ${name} | ${observed} | ${estimatedCalls} | ${medianMs ?? "—"} | ${p95Ms ?? "—"} | ${timeouts} | ${errors} | ${rate} |`);
 }
 lines.push("", "Estimates use inverse sampling weights. Dashes indicate fewer than 100 observed events.");
 for (const window of windows) {

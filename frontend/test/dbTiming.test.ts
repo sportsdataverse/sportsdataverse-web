@@ -82,3 +82,18 @@ test("independent clients report immediately and cancelled starts do not inflate
   second.emit("connectionPoolCleared");
   assert.deepEqual(records("db.pool.pressure").map(row => row.checkedOut), [1, 0]);
 });
+
+test("monitoring heartbeats and checkout starts never count as application loans", t => {
+  const { records } = listen(t);
+  const pool = fakePool();
+  pool.emit("serverHeartbeatStarted", {});
+  pool.emit("serverHeartbeatSucceeded", {});
+  pool.emit("serverHeartbeatFailed", {});
+  pool.emit("connectionCheckOutStarted", {});
+  pool.emit("connectionPoolCleared", {});
+  const [summary] = records("db.pool.pressure");
+  assert.equal(summary.peakCheckedOut, 0);
+  assert.equal(summary.checkedOut, 0);
+  assert.equal(summary.created, 0);
+  assert.equal(records("db.latency").length, 0);
+});
