@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { csvLimits } from "@lib/csvProfile";
-import { mergeCsv, mergeLimits, outputCell, type MergeOptions } from "@lib/csvMerge";
+import { csv as generateCsv } from "@lib/workspaceQuery";
+import { mergeUsage, usageKinds, mergeCsv, mergeLimits, outputCell, type MergeOptions } from "@lib/csvMerge";
 import { contracts, operations, sampleJoin, type Contract, type Operation, type Plan } from "@lib/joinPlan";
 import CsvPair, { csvButton, csvSelect, saveReport, type CsvSheets } from "./CsvPair";
 import JoinKeys from "./JoinKeys";
@@ -33,6 +34,46 @@ function Fields({ name, headers, selected, change }: {
       </label>)}
     </div>
   </fieldset>;
+}
+
+function Usage({ sheets, sources }: { sheets: CsvSheets; sources: NonNullable<Result["sources"]> }) {
+  const [side, setSide] = useState<"left"|"right">("left");
+  const [kind, setKind] = useState("All");
+  const [largest, setLargest] = useState(false);
+  const [page, setPage] = useState(0);
+  const { rows, used, missing, extra } = useMemo(() => mergeUsage(sources, side, sheets[side].rows.length), [sheets, sources, side]);
+  const items = rows.filter(r => kind === "All" || r.kind === kind);
+  if (largest) items.sort((a,b) => b.uses - a.uses);
+  const start = page * 10;
+  return <section className="space-y-3 border-t pt-4" aria-label="Source audit">
+    <h3 className="text-lg font-bold">Where did each input row go?</h3>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="grid gap-1">Trace input<select className={csvSelect} value={side}
+        onChange={e => {setSide(e.target.value === "left" ? "left" : "right"); setPage(0)}}>
+        <option value="left">Left CSV</option><option value="right">Right CSV</option>
+      </select></label>
+      <label className="grid gap-1">Source status<select className={csvSelect} value={kind}
+        onChange={e => {setKind(e.target.value); setPage(0)}}>
+        <option>All</option>{usageKinds.map(k => <option key={k} value={k}>{k} ({rows.filter(r => r.kind === k).length})</option>)}
+      </select></label>
+    </div>
+    <p>Of {rows.length} input rows, {used} appear in the output. Reuse adds {extra} rows. Another {missing} output rows lack a record on this side.</p>
+    <p>Unmatched rows were kept without a partner. Excluded rows never appear in the output.</p>
+    <label className="flex min-h-11 gap-2 items-center"><input type="checkbox" checked={largest}
+      onChange={e=>{setLargest(e.target.checked); setPage(0)}}/>Most uses first</label>
+    <p role="status">{items.length} input rows in this view</p>
+    <ul className="divide-y">{items.slice(start,start+10).map(r => <li key={r.source_row} className="py-2">
+      <strong>Row {r.source_row} · {r.kind}</strong> · Uses {r.uses}
+      {r.first_output && <> · First output {r.first_output} · Last output {r.last_output}</>}
+    </li>)}</ul>
+    <div className="flex gap-2 flex-wrap">
+      <button className={csvButton} disabled={!page} onClick={()=>setPage(page-1)}>Earlier inputs</button>
+      <button className={csvButton} disabled={start+10>=items.length} onClick={()=>setPage(page+1)}>More inputs</button>
+      <button className={csvButton} disabled={!items.length}
+        onClick={()=>saveReport(generateCsv(items),"source-usage.csv")}>Save source audit (CSV)</button>
+    </div>
+    <p>Audit downloads include all pages of this view, without field names or cell values. The merged CSV above stays complete.</p>
+  </section>;
 }
 
 function Preview({ sheets, result }: { sheets: CsvSheets; result: Result }) {
@@ -68,6 +109,7 @@ function Preview({ sheets, result }: { sheets: CsvSheets; result: Result }) {
     <p className="text-sm">The CSV contains full selected values from every page, even when hidden here.
       Formula-like text receives a leading apostrophe. Review before sharing.</p>
     <button className={csvButton} onClick={() => saveReport(csv, "merged-records.csv")}>Save merged CSV</button>
+    <Usage sources={sources} sheets={sheets}/>
   </section>;
 }
 

@@ -103,3 +103,25 @@ export function mergeCsv(sheets: Record<Side, Sheet>, plan: Plan, settings: Merg
   if (sources.length !== rows) return { error: "Output count differs from the estimate. Recheck the keys." };
   return { sources, columns, bytes, csv: lines.join("\r\n") };
 }
+
+
+export const usageKinds = ["Repeated", "Matched once", "Unmatched", "Excluded"] as const;
+
+export function mergeUsage(sources: Source[], side: Side, inputSize: number) {
+  const outputs = Array.from({length: inputSize}, () => [] as number[]);
+  let missing = 0;
+  sources.forEach((source, i) => {
+    const row = source[side];
+    if (row === null) missing++;
+    else outputs[row-1].push(i+1);
+  });
+  const rows = outputs.map((positions,i) => {
+    const first = positions[0];
+    const kind = positions.length > 1 ? usageKinds[0] : !positions.length ? usageKinds[3]
+      : sources[first-1][side === "left" ? "right" : "left"] === null ? usageKinds[2] : usageKinds[1];
+    return { side, source_row: i+1, kind, uses: positions.length,
+      first_output: first ?? null, last_output: positions.at(-1) ?? null };
+  });
+  const used = rows.filter(r => r.uses > 0).length;
+  return { rows, used, missing, extra: sources.length - used - missing };
+}
