@@ -46,7 +46,7 @@ async function Directory({ searchParams }: Props) {
   return <>
     {packages === null && <p className="mb-3 border-l-2 border-primary pl-3 text-sm" role="status">
       The package directory is temporarily unavailable. Showing three installation examples from the public guide.
-      {" "}<a className="underline" href={packageLink(initial)}>Try again</a>
+      {" "}<a className="underline" href={packageLink(initial).split("#")[0]}>Try again</a>
     </p>}
     {packages?.length === 0 && <p className="mb-3" role="status">No public packages are listed yet.</p>}
     <PackagesClient key={packageLink(initial)} sections={sections} status={directoryStatus(sections, summary)}
