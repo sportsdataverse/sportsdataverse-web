@@ -24,11 +24,13 @@ export function toggleFiles(ids: string[], group: string[]) {
   return group.every(id => ids.includes(id)) ? other : [...other, ...group];
 }
 
-export function releasePlan(releases: PlanFile[], ids: string[]) {
+export function releasePlan(releases: PlanFile[], ids: string[], edition?: string) {
   // Archive order makes the manifest independent of click order and URL parameters.
   const selected = releases.filter(r => ids.includes(releaseId(r)));
-  const path = "/data/releases" + (selected.length
-    ? "?" + new URLSearchParams({ files: selected.map(releaseId).join(",") }) : "");
+  const params = new URLSearchParams();
+  if (selected.length) params.set("files", selected.map(releaseId).join(","));
+  if (edition) params.set("edition", edition);
+  const path = "/data/releases" + (params.size ? "?" + params : "");
   return {
     path, link: SITE + path,
     urls: selected.map(r => r.url).join("\n"),
