@@ -58,6 +58,8 @@ export function dailyScores(search: Search | URLSearchParams) {
   if (!date || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
     new Date(date).toISOString().slice(0,10) !== date ||
     !sample || !gameFilters.includes(sample) || !order || !gameOrders.includes(order)) return null;
+  const peer = get("peer","season");
+  if (peer !== "season" && peer !== "size") return null;
   const slate = slates.find(s => s.days[0] <= date && s.days.at(-1)! >= date);
   if (!slate) return null;
   const day = byDate.get(date) ?? [];
@@ -75,13 +77,45 @@ export function dailyScores(search: Search | URLSearchParams) {
     { team: g.away, points: g.road, ref: g.ref },
     { team: g.home, points: g.host, ref: g.ref },
   ]).filter(t => t.points === highest);
-  const query = (patch: Partial<Record<"date" | "sample", string>> = {}) =>
-    new URLSearchParams({ date, sample, order, ...patch });
+  const query = (patch: Partial<Record<"date" | "sample" | "peer", string>> = {}) =>
+    new URLSearchParams({ date, sample, order, ...(peer === "size" && {peer}), ...patch });
   return {
-    slate, rows, date, sample, order, query, points, home, away, ties: rows.length - home - away,
+    slate, rows, peer, date, sample, order, query, points, home, away, ties: rows.length - home - away,
     count: day.length, clubs: day.filter(g => g.club).length, leaders,
     finishes: rows.filter(g => g.margin === closest),
     previous: dates.filter(d => d < date).at(-1), next: dates.find(d => d > date),
+  };
+}
+
+// Compare complete release days (including the selected date). Do not
+// treat off days or a date without qualifying games as zero-point games.
+export function slateContext(report: NonNullable<ReturnType<typeof dailyScores>>) {
+  const { sample, rows, slate, peer, date } = report;
+  if (!rows.length) return null;
+  const days = slate.days.flatMap(day => {
+    const games = byDate.get(day)!.filter(filters[sample as keyof typeof filters]);
+    const count = games.length;
+    if (!count || (peer === "size" && count !== rows.length)) return [];
+    const total = games.reduce((sum,g) => sum+g.total,0);
+    const margin = games.reduce((sum,g) => sum+g.margin,0);
+    const close = games.filter(g => g.margin <= 5).length;
+    return [{date:day,games:count,total,margin,close,points_per_game:total/count,
+      margin_per_game:margin/count,close_pct:100*close/count}];
+  });
+  const scores = days.map(d=>d.points_per_game).sort((a,b)=>b-a);
+  const margins = days.map(d=>d.margin_per_game).sort((a,b)=>a-b);
+  const ranked = days.map(d=>({
+    ...d, score_rank:scores.indexOf(d.points_per_game)+1, close_rank:margins.indexOf(d.margin_per_game)+1,
+  }));
+  const selected = ranked.find(d=>d.date===date)!;
+  const games = days.reduce((sum,d)=>sum+d.games,0);
+  const average = days.reduce((sum,d)=>sum+d.total,0)/games;
+  return {days:ranked,selected,games,average,
+    high:ranked.find(d=>d.score_rank===1)!,
+    tight:ranked.find(d=>d.close_rank===1)!,
+    nearest:ranked.filter(d=>d.date!==date).sort((a,b)=>
+      Math.abs(a.total*selected.games-selected.total*a.games)*b.games -
+      Math.abs(b.total*selected.games-selected.total*b.games)*a.games)[0],
   };
 }
 
@@ -92,6 +126,13 @@ export function dailyCsv(search: URLSearchParams) {
   const credit = { season: source.year, source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   const link = (d: string) => SITE + "/data/scoreboard?" + query({ date: d }) + "#results";
   if (search.has("detail")) {
+    if (search.get("detail") === "context") {
+      const context = slateContext(report);
+      return context ? csv(context.days.map(d=>({
+        ...d,sample,comparison:report.peer,selected_date:date,peer_games:context.games,
+        peer_average:context.average,report:link(d.date),...credit,
+      }))) : null;
+    }
     if (search.get("detail") !== "calendar") return null;
     return csv(days.map(d => {
       const played = byDate.get(d)!;
