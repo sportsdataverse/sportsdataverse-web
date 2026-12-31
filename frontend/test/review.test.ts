@@ -606,3 +606,41 @@ test('unconfirmed and skipped newsletter contacts are removed without sending ad
     assert.equal(net.calls.length, 0);
   }
 });
+
+test('isolated fixture restore replays a removal without dropping another owner or contacting a provider', async () => {
+  const source = fakeDb();
+  const target = await queued(source.db);
+  const { personId: other } = await upsertJoin(source.db, {
+    email: 'second@example.org', answers: {}, profile: PROFILE as never,
+    wants: { discord: true, newsletter: false },
+  }, T0);
+  for (const personId of [target, other]) {
+    await upsertStickerRequest(source.db, personId, ADDR, T0);
+    await insertResponse(source.db, {
+      personId, source: 'join', createdAt: T0, identity: { name: 'Pat', location: { country: 'US', region: 'TX' } },
+      answers: {}, profile: PROFILE as never,
+    });
+  }
+
+  // The offline copy predates the request. In a real restore, the journal
+  // must be independently protected and matched against stable identities.
+  const restored = fakeDb();
+  const collections = ['people', 'sticker_requests', 'responses'];
+  for (const name of collections) restored.dump(name).push(...structuredClone(source.dump(name)));
+  const net = fakeNet();
+  const deps = { ...env, fetchImpl: net.fetchImpl };
+  assert.ok((await removePerson({ ...deps, db: source.db }, target)).ok);
+  assert.ok(await findPersonById(restored.db, String(target)));
+
+  restored.db.failNextWriteTo('responses', new Error('simulated interruption'));
+  assert.equal((await removePerson({ ...deps, db: restored.db }, target)).ok, false);
+  assert.ok((await findPersonById(restored.db, String(target)))?.deletionPending);
+  assert.ok((await removePerson({ ...deps, db: restored.db }, target)).ok);
+  assert.equal(await findPersonById(restored.db, String(target)), null);
+  assert.ok(await findPersonById(restored.db, String(other)));
+  for (const name of collections) {
+    assert.equal(restored.dump(name).length, 1);
+    assert.deepEqual(restored.dump(name), source.dump(name));
+  }
+  assert.deepEqual(net.calls, []);
+});

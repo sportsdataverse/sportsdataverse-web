@@ -46,7 +46,7 @@ export async function POST(req: Request, ctx: Ctx) {
     resendFrom: process.env.RESEND_FROM,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordChannelId: process.env.DISCORD_INVITE_CHANNEL_ID,
-    log: (m) => console.warn(m),
+    log: () => console.warn(`people ${action} operation failed`),
   };
   const personId = new ObjectId(id);
 
