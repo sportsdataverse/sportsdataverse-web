@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { finishIntake } from "@lib/intakeTiming";
-import { connectToDatabase } from "@lib/mongodb";
+import { fixtureIntake } from "@lib/neon/intake";
 import { auth } from "@lib/auth";
 import { handleJoin } from "@lib/join";
 import { ensurePeopleIndexes } from "@lib/people";
@@ -16,6 +16,9 @@ import { ensureResponseIndexes } from "@lib/responses";
 let indexesReady: Promise<void> | null = null;
 
 export async function POST(req: Request) {
+  const fixture = await fixtureIntake(req, "join");
+  if (fixture) return fixture;
+  const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   indexesReady ??= Promise.all([ensurePeopleIndexes(db), ensureRateLimitIndex(db), ensurePackageIndexes(db), ensureStickerIndexes(db), ensureResponseIndexes(db)])
     .then(() => undefined)
