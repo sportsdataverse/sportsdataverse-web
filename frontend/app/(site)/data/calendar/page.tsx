@@ -25,7 +25,7 @@ function Month({ report }: { report: Report }) {
       {Array.from({ length: offset }, (_,i) => <span key={i}/>)}
       {cells.map((d,i) => !d ?
         <span key={i+offset} className="py-1 text-muted-foreground">{i+1}<br/>–</span> :
-        <a key={d.date} href={"#day-" + d.date} aria-label={d.date + " · " + filters.measure + " " + d.value}
+        <a key={d.date} href={"#day-" + d.date} aria-label={`Day ${i+1} ${d.value} ${filters.measure} · ${d.date}`}
           className="grid min-h-16 place-items-center rounded border py-1 hover:border-primary focus-visible:outline-2">
           <span className="text-xs">{i+1}</span>
           <span className="relative grid size-8 place-items-center font-bold">
