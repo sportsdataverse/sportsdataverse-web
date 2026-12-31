@@ -20,4 +20,17 @@ export default async function run(page, base) {
   assert.equal(rows.find(r => r[header.indexOf("slug")] === "nba-schedule" && r[header.indexOf("year")] === "2026")[header.indexOf("prior_year")], "2025");
   await main.locator("#audit li a").first().click();
   await page.waitForURL(/season=\d{4}#verify-title/);
+  await page.goto(base + "/data/quality?dataset=nba-rosters&season=2026", { waitUntil: "networkidle" });
+  await main.getByText("Review season changes").click();
+  const changes = main.locator("#changes");
+  await changes.getByText(/Change in distinct spellings · -43/).waitFor();
+  await changes.getByText("Defer review", { exact: true }).click();
+  await changes.getByText(/Deferred on this device/).waitFor();
+  await page.reload();
+  await changes.getByText(/Deferred on this device/).waitFor();
+  await page.evaluate(() => localStorage.setItem("sdv:change-note:nba-rosters/2026",
+    JSON.stringify({ reason: "Checking the source", revision: "older" })));
+  await page.reload();
+  await changes.getByText(/Release changed. Review reopened/).waitFor();
+  await changes.getByText("Reopen review", { exact: true }).click();
 }

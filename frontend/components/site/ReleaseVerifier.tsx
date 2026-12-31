@@ -117,6 +117,7 @@ function VerifyRelease({ releases, target }: Selection) {
         <a className={textLink + " py-3"} href={target.url}>Download {target.year} CSV</a>
         <Link className={textLink + " py-3"} prefetch={false} href={links.catalog}>View catalog</Link>
         <Link className={textLink + " py-3"} prefetch={false} href={links.coverage}>Field coverage</Link>
+        <a className={textLink + " py-3"} href={links.path + "&triage=1#changes"}>Review season changes</a>
         <a className={textLink + " py-3"} download={target.file + ".sha256"}
           href={"data:text/plain;charset=utf-8," + encodeURIComponent(checksumLine(target))}>Download .sha256</a>
       </div>
