@@ -1,3 +1,4 @@
+import Link from "next/link";
 import PrepareHandoff from "@components/site/PrepareHandoff";
 import ImportRecovery from "@components/site/ImportRecovery";
 import StudyReplay from "@components/site/StudyReplay";
@@ -16,6 +17,7 @@ export default async function ToolsPage({ searchParams }: {
     <ToolDirectory key={kit?.join(",") ?? "invalid"} initial={kit} />
     <StudyReplay />
     <PrepareHandoff />
+    <Link prefetch={false} className="inline-block py-3 font-medium underline" href="/data/tools/sharing">Practice sharing a project and moving a seat</Link>
     <ImportRecovery />
   </PublicDataPage>;
 }
