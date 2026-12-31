@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { markers } from "@lib/csvProfile";
-import { compareFields, driftExample, fieldCsv, filterFields, fingerprint, scopes } from "@lib/csvDrift";
+import { valueDrift, driftCountsCsv, compareFields, driftExample, fieldCsv, filterFields, fingerprint, scopes } from "@lib/csvDrift";
 import CsvPair, { csvButton, csvSelect, saveReport, type CsvSheets } from "./CsvPair";
 import { panel } from "./PublicDataPage";
 
@@ -67,12 +67,59 @@ function Results({ columns, marker, fold, tolerance }: {
   </section>;
 }
 
+function Values({left, right, marker, matches}: CsvSheets & {
+  marker:string; matches: {before:number;after:number}[];
+}) {
+  const [index, choose] = useState(0);
+  const [group, select] = useState("All");
+  const [reveal, show] = useState(false);
+  const [page, jump] = useState(0);
+  const {before,after} = matches[index];
+  const {a,b,rows,distance,newRows,lostRows} = useMemo(() =>
+    valueDrift(left,right,before,after,marker), [left,right,before,after,marker]);
+  const filtered = rows.filter(r=>group==="All" || r.group===group)
+    .sort((x,y)=>Math.abs(y.change ?? 0)-Math.abs(x.change ?? 0));
+  const start = page*10;
+  return <section className={panel+" [overflow-wrap:anywhere]"} aria-label="Value changes">
+    <h2 className="text-xl font-bold">How did the mix of values change?</h2>
+    <p>Compare exact text in a shared field across all nonmissing records. This compares frequencies without matching records by ID.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="grid min-w-0 gap-1">Shared field<select value={index} className={csvSelect}
+        onChange={e=>{choose(Number(e.target.value));jump(0);show(false)}}>
+        {matches.map((m,i)=><option key={i} value={i}>{left.headers[m.before]} / {right.headers[m.after]}</option>)}
+      </select></label>
+      <label className="grid min-w-0 gap-1">Value presence<select className={csvSelect} value={group}
+        onChange={e=>{select(e.target.value);jump(0)}}>
+        {["All","New","Gone","Shared"].map(k=><option key={k} value={k}>{k} ({k==="All" ? rows.length : rows.filter(r=>r.group===k).length})</option>)}
+      </select></label>
+    </div>
+    <p>{newRows} of {b} incoming records have new values. {lostRows} of {a} previous records had values now gone.</p>
+    <p>{distance===null ? "Need nonmissing records on both sides to compare shares." :
+      "Total variation distance "+distance.toFixed(2)+"% · Half the sum of absolute share changes across all values. Zero means the shares match."}</p>
+    <label className="flex min-h-11 gap-2 items-center"><input type="checkbox" checked={reveal}
+      onChange={e=>show(e.target.checked)}/>Reveal values here (first 60 characters)</label>
+    <p role="status">{filtered.length} distinct {filtered.length === 1 ? "value" : "values"} in view · Largest share changes first</p>
+    <ol className="divide-y">{filtered.slice(start,start+10).map(r=><li key={r.id} className="py-2">
+      <strong>Value #{r.id} · {r.group}</strong> {reveal && JSON.stringify(r.value.slice(0,60))}
+      <p>Previous {r.old} · Incoming {r.now} · Share change {r.change===null ? "—" : r.change.toFixed(2)+" pp"}</p>
+    </li>)}</ol>
+    <div className="flex flex-wrap gap-2">
+      <button className={csvButton} disabled={!page} onClick={()=>jump(page-1)}>Earlier values</button>
+      <button className={csvButton} disabled={start+10>=filtered.length} onClick={()=>jump(page+1)}>More values</button>
+      <button className={csvButton} disabled={!filtered.length || filtered.length>20000}
+        onClick={()=>saveReport(driftCountsCsv(filtered,before,after),"value-changes.csv")}>Save counts by ID (CSV)</button>
+    </div>
+    <p>All filtered pages, up to 20,000 values. Narrow the presence filter for larger sets. Names and values stay out of the file.</p>
+  </section>;
+}
+
 function Inspect({ left, right }: CsvSheets) {
   const [marker, choose] = useState("");
   const [fold, ignore] = useState(false);
   const [limit, setLimit] = useState(0);
   const [a, b] = useMemo(() => [fingerprint(left, marker), fingerprint(right, marker)], [left, right, marker]);
   const columns = compareFields(a, b, fold, limit);
+  const matches = columns?.flatMap(c=>c.before && c.after ? [{before:c.before.position-1,after:c.after.position-1}] : []) ?? [];
   return <>
     <section className={panel}>
       <h2 className="text-xl font-bold">Compare deliveries</h2>
@@ -97,6 +144,7 @@ function Inspect({ left, right }: CsvSheets) {
     </section>
     {columns ? <Results key={JSON.stringify([marker, fold, limit])} columns={columns} marker={marker} fold={fold} tolerance={limit}/> :
       <p role="alert">Several headers match when ignoring case. Match exactly or rename the ambiguous columns.</p>}
+    {matches.length>0 && <Values key={JSON.stringify([marker,fold])} matches={matches} marker={marker} left={left} right={right}/>}
   </>;
 }
 

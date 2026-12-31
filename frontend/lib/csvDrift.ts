@@ -77,3 +77,35 @@ export function fieldCsv(matches: Match[], names: boolean, marker: string, fold:
     marker, ignore_case: fold, tolerance_points: tolerance,
   })));
 }
+
+
+// Contrast distributions without assuming the two deliveries contain the same rows.
+export function valueDrift(left: Sheet, right: Sheet, before: number, after: number, marker: string) {
+  const counts = new Map<string, [number,number]>();
+  function collect(sheet: Sheet, field: number, side: 0|1) {
+    let n = 0;
+    for (const record of sheet.rows) {
+      const value = record[field], kind = cellKind(value, marker);
+      if (kind === "Blank" || kind === "Null marker") continue;
+      const pair = counts.get(value) ?? [0,0];
+      pair[side]++;
+      counts.set(value,pair);
+      n++;
+    }
+    return n;
+  }
+  const a = collect(left,before,0), b = collect(right,after,1);
+  const rows = Array.from(counts, ([value,[old,now]],i) => {
+    const change = a && b ? 100 * (now * a - old * b) / (a * b) : null;
+    return { id:i+1, value, old, now, change, group: !old ? "New" : !now ? "Gone" : "Shared" };
+  });
+  const changed = rows.reduce((sum,r)=>sum+Math.abs(r.change ?? 0),0);
+  return { a, b, rows, distance: a && b ? changed / 2 : null,
+    newRows:rows.reduce((n,r)=>n+(r.old ? 0 : r.now),0),
+    lostRows:rows.reduce((n,r)=>n+(r.now ? 0 : r.old),0) };
+}
+
+export function driftCountsCsv(rows: ReturnType<typeof valueDrift>["rows"], before: number, after: number) {
+  return csv(rows.map(r=>({before_column:before+1, after_column:after+1, value_id:r.id,
+    presence:r.group, previous_count:r.old, incoming_count:r.now, share_change_pp:r.change})));
+}
