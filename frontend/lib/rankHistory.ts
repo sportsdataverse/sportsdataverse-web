@@ -38,7 +38,12 @@ export function rankRuns(rows: Snapshot[], goal: number) {
 }
 
 export function rankHistory(search: Parameters<typeof standings>[0]) {
-  const report = standings(search);
+  // History supports targets outside the single-date standings menu.
+  // Preserve all repeated filters for validation without mutating the request.
+  const base = search instanceof URLSearchParams ? new URLSearchParams(search) : { ...search };
+  if (base instanceof URLSearchParams) base.delete("goal");
+  else delete base.goal;
+  const report = standings(base);
   if (!report) return null;
   const { source, sample, through, min, focus } = report;
   const read = (name: string, fallback: string) => {
