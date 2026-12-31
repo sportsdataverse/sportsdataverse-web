@@ -1,3 +1,4 @@
+import ExtractionPlanner from "@components/site/ExtractionPlanner";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
@@ -104,6 +105,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           ))}
         </div>
       </section>
+    <ExtractionPlanner plans={plans} />
       <details className={panel}>
         <summary className="cursor-pointer py-3 font-semibold">How to read this estimate</summary>
         <p>Each page costs one call. We round partial pages and extra retries up per run, then multiply by runs and active days.
@@ -114,5 +116,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <a href="/data/practice" className={link}>Practice paging with fictional scores</a>
       </details>
     </section>
+    <ExtractionPlanner plans={plans} />
   </div>;
 }
