@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "staging/neon-users": false, "codex/neon-nw9": false } },
   "cleanUrls": true,
   "headers": [
     {
