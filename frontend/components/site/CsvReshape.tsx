@@ -8,6 +8,7 @@ import { defaultRoles, reshapeCsv, reshapePlan, sampleWide, type ReshapeOptions,
 import CsvSource from "./CsvSource";
 import { csvButton, csvSelect, saveReport, type CsvSheet } from "./CsvPair";
 import { panel } from "./PublicDataPage";
+import { measureCoverage, measureParts } from "@lib/measureParts";
 
 const spec = defineTable<{ row: number; source: number; id: string; metric: string; value: string }>().columns(c => [
   c.int("row", { label: "Output" }), c.int("source", { label: "Source" }),
@@ -29,7 +30,7 @@ function Preview({ sheet, options }: { sheet: CsvSheet; options: ReshapeOptions 
   const rows = records.slice(start, start + 20).map(({ source, column }, i) => ({
     row: start + i + 1, source: source + 1,
     id: !keep.length ? "None" : show ? short(sheet.rows[source][keep[id]]) : "Hidden",
-    metric: short(sheet.headers[column]),
+    metric: measureParts(sheet.headers[column], options.dimension).map(short).join(" · "),
     value: show ? short(sheet.rows[source][column]) : "Hidden",
   }));
   return <div className="space-y-3 [&_table]:min-w-[32rem]">
@@ -48,7 +49,7 @@ function Preview({ sheet, options }: { sheet: CsvSheet; options: ReshapeOptions 
       <button className={csvButton} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
       <button className={csvButton} disabled={start + rows.length >= records.length} onClick={() => setPage(page + 1)}>Next</button>
     </div>
-    <p className="text-sm">Row 1 follows the header. The CSV includes all pages, full measure names and every kept field,
+    <p className="text-sm">Row 1 follows the header. The CSV includes all pages, full measure labels and every kept field,
       even when hidden. Formula-like text, including signed numbers and already quoted formulas, gets a leading apostrophe.</p>
     <button className={csvButton} onClick={() => saveReport(csv, "long-records.csv")}>Save long CSV</button>
   </div>;
@@ -63,13 +64,20 @@ function Report({ sheet }: { sheet: CsvSheet }) {
   const [trace, setTrace] = useState(true);
   const [byField, setByField] = useState(false);
   const [alphabetical, setAlphabetical] = useState(false);
-  const options = useMemo(() => ({ roles, metric, value, marker, drop, trace, byField, alphabetical }),
-    [roles, metric, value, marker, drop, trace, byField, alphabetical]);
+  const [delimiter, separate] = useState("");
+  const [prefix, setPrefix] = useState(false);
+  const [name, rename] = useState("season");
+  const [original, retain] = useState(false);
+  const options = useMemo(() => ({ roles, metric, value, marker, drop, trace, byField, alphabetical,
+    dimension: delimiter ? { delimiter, prefix, name, original } : undefined }),
+    [roles, metric, value, marker, drop, trace, byField, alphabetical, delimiter, prefix, name, original]);
   const { fields, names, rows, gaps, warnings } = useMemo(() => reshapePlan(sheet, options), [sheet, options]);
+  const grid = delimiter && fields.length && fields.every(f => f.labels.length) ?
+    measureCoverage(fields.map(f => f.labels)) : null;
   return <>
     <section className={panel}>
       <h2 className="text-xl font-bold">Assign columns</h2>
-      <p>Keep identifiers on every row. Each measure becomes a row with its original column name and value.
+      <p>Keep identifiers on every row. Each measure becomes a row with its labels and value.
         Omit columns you don’t need.</p>
       <div className="flex flex-wrap gap-2">
         <button className={csvButton} onClick={() => setRoles(defaultRoles(sheet))}>Reset roles</button>
@@ -114,6 +122,36 @@ function Report({ sheet }: { sheet: CsvSheet }) {
           <input type="checkbox" checked={trace} onChange={e => setTrace(e.target.checked)} />Include source row numbers
         </label>
       </div>
+    </section>
+    <section className={panel}>
+      <h2 className="text-xl font-bold">Split measure names</h2>
+      <p>Turn points_2025 into points and 2025 using the last underscore.</p>
+      <label className="grid gap-1">Measure separator
+        <select className={csvSelect} value={delimiter} onChange={e => separate(e.target.value)}>
+          <option value="">Keep whole names</option><option value="_">Underscore</option>
+          <option value="-">Hyphen</option><option value=".">Period</option><option value=" ">Space</option>
+        </select>
+      </label>
+      {delimiter && <>
+        <label className="grid gap-1">Extra column name
+          <input className={csvSelect} value={name} maxLength={120} onChange={e => rename(e.target.value)}/>
+        </label>
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={prefix} onChange={e => setPrefix(e.target.checked)}/>Take the extra label before the first separator instead
+        </label>
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={original} onChange={e => retain(e.target.checked)}/>Keep original names in source_measure
+        </label>
+        {grid && <div className="[overflow-wrap:anywhere]">
+          <p>{grid.metrics.length} distinct measures · {grid.levels.length} distinct labels · {grid.missing.length} absent combinations</p>
+          <details>
+            <summary className="py-3 cursor-pointer">Review column mapping and gaps</summary>
+            <ul>{fields.map(f => <li key={f.index}>{sheet.headers[f.index]} → {f.labels.slice(0,2).join(" · ")}</li>)}</ul>
+            <p>Absent combinations among selected headers, first 20</p>
+            <ul>{grid.missing.slice(0,20).map((m,i) => <li key={i}>{m.metric} · {m.level}</li>)}</ul>
+          </details>
+        </div>}
+      </>}
     </section>
     <section className={panel}>
       <h2 className="text-xl font-bold">Check the output</h2>
