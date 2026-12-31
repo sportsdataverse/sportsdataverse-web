@@ -90,3 +90,24 @@ export function directoryCsv(rows: typeof dictionary) {
     attribution: "ESPN via SportsDataverse", license,
   })));
 }
+
+/** Compare verified counts independently of sample values and rounded labels. */
+export function fieldChanges(slug: string, from: number, to: number) {
+  if (from >= to) return [];
+  const fields = dictionary.filter(r => r.dataset === slug);
+  return fields.filter(r => r.season === from).flatMap(a => {
+    const b = fields.find(r => r.season === to && r.field === a.field);
+    if (!b) return [];
+    const change = a.populated === null || b.populated === null || !a.total || !b.total ? null :
+      100 * (b.populated * a.total - a.populated * b.total) / (a.total * b.total);
+    return [{
+      dataset: slug, field: a.field, role: a.role, type: a.type, from, to,
+      before: a.populated, before_total: a.total, after: b.populated, after_total: b.total,
+      difference_pp: change,
+      movement: change === null ? "Unknown" : change < 0 ? "Lower" : change > 0 ? "Higher" : "Level",
+      extra_missing: a.missing === null || b.missing === null ? null : b.missing - a.missing,
+      start_sha256: a.sha256, end_sha256: b.sha256, start_source: a.source, end_source: b.source,
+      start_check: SITE + a.coverage, end_check: SITE + b.coverage, attribution: "ESPN via SportsDataverse", license,
+    }];
+  }).sort((a, b) => (a.difference_pp ?? 101) - (b.difference_pp ?? 101));
+}
