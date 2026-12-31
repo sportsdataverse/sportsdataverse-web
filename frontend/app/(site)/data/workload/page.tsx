@@ -1,3 +1,4 @@
+import ImportSchedule from "@components/site/ImportSchedule";
 import PageHeader from "@components/site/PageHeader";
 import UsageReplay from "@components/site/UsageReplay";
 import WorkloadPlanner from "./WorkloadPlanner";
@@ -10,6 +11,7 @@ export default function WorkloadPage() {
       Find overlapping jobs and compare new start times. Your schedule stays in this browser.
       This planner never runs a job or checks account access.
     </PageHeader>
+    <ImportSchedule />
     <WorkloadPlanner />
     <UsageReplay />
   </div>;
