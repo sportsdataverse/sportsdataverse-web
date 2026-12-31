@@ -1,5 +1,5 @@
 import { ObjectId, type Document, type WithId } from "mongodb";
-import { connectToDatabase } from "@lib/mongodb";
+import { selectedStore } from "../neon/selection.ts";
 import type { BookmarkDoc, BookmarkInput } from "./schemas";
 
 /** Owner-scoped saved Explore queries (`explore_bookmarks` collection). */
@@ -7,6 +7,9 @@ import type { BookmarkDoc, BookmarkInput } from "./schemas";
 const COLLECTION = "explore_bookmarks";
 
 export async function listBookmarks(owner: string): Promise<BookmarkDoc[]> {
+  const store = await selectedStore();
+  if (store) return store.listBookmarks(owner);
+  const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   const docs = await db
     .collection(COLLECTION)
@@ -28,6 +31,9 @@ export async function listBookmarks(owner: string): Promise<BookmarkDoc[]> {
 }
 
 export async function insertBookmark(bookmark: BookmarkInput, owner: string): Promise<string> {
+  const store = await selectedStore();
+  if (store) return store.insertBookmark(bookmark, owner);
+  const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   const result = await db.collection(COLLECTION).insertOne({
     ...bookmark,
@@ -39,6 +45,9 @@ export async function insertBookmark(bookmark: BookmarkInput, owner: string): Pr
 
 /** Delete one of the owner's bookmarks; false when not found / not theirs. */
 export async function deleteBookmark(id: string, owner: string): Promise<boolean> {
+  const store = await selectedStore();
+  if (store) return store.deleteBookmark(id, owner);
+  const { connectToDatabase } = await import("@lib/mongodb");
   if (!ObjectId.isValid(id)) return false;
   const { db } = await connectToDatabase();
   const result = await db.collection(COLLECTION).deleteOne({ _id: new ObjectId(id), owner });

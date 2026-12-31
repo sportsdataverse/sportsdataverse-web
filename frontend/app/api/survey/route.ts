@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { finishIntake } from "@lib/intakeTiming";
-import { connectToDatabase } from "@lib/mongodb";
+import { fixtureIntake } from "@lib/neon/intake";
 import { handleSurvey } from "@lib/join";
 import { ensurePeopleIndexes } from "@lib/people";
 import { ensureRateLimitIndex } from "@lib/rateLimit";
@@ -10,6 +10,9 @@ let indexesReady: Promise<void> | null = null;
 
 /** Identified questionnaire (name + email since 2026-09-25): no auth, rate-limited per IP inside handleSurvey. */
 export async function POST(req: Request) {
+  const fixture = await fixtureIntake(req, "survey");
+  if (fixture) return fixture;
+  const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   indexesReady ??= Promise.all([ensurePeopleIndexes(db), ensureRateLimitIndex(db), ensureResponseIndexes(db)])
     .then(() => undefined)
