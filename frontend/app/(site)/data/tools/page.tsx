@@ -1,3 +1,4 @@
+import StudyReplay from "@components/site/StudyReplay";
 import ToolDirectory from "@components/site/ToolDirectory";
 import PublicDataPage from "@components/site/PublicDataPage";
 import { readKit } from "@lib/toolDirectory";
@@ -11,5 +12,6 @@ export default async function ToolsPage({ searchParams }: {
   return <PublicDataPage current="tools" title="Find a data tool"
     intro="Choose a task or build a list of tools to revisit. Start with a season archive, practice data or your own CSV.">
     <ToolDirectory key={kit?.join(",") ?? "invalid"} initial={kit} />
+    <StudyReplay />
   </PublicDataPage>;
 }

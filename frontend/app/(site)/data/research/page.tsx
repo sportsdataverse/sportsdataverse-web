@@ -1,3 +1,4 @@
+import StudyBrief from "@components/site/StudyBrief";
 import PageHeader from "@components/site/PageHeader";
 import ResearchChecklist from "@components/site/ResearchChecklist";
 import { buttonVariants } from "@components/ui/buttonVariants";
@@ -34,6 +35,7 @@ export default async function ResearchPage({searchParams}: {searchParams: Promis
     </form>
     {!plan ? <p role="alert">Choose a listed study, season and team. The 2024 roster is unavailable.</p> : <>
       <ResearchChecklist key={plan.path} plan={plan}/>
+    <StudyBrief key={plan.path + 'brief'} plan={plan} />
       <section className={panel + " text-sm"}>
         <h2 className="text-lg font-semibold">Source files</h2>
         {plan.sources.map(s => <p key={s.file}>
