@@ -6,6 +6,7 @@ import { cn } from "@lib/utils";
 
 const TABS = [
   { href: "/platform/admin", label: "Overview" },
+  { href: "/platform/admin/visibility", label: "Preview flags" },
   { href: "/platform/admin/traffic", label: "Traffic" },
   { href: "/platform/admin/keys", label: "Keys" },
   { href: "/platform/admin/errors", label: "Errors" },
