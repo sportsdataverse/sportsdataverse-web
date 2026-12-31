@@ -6,7 +6,8 @@ import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage
 import TutorialTable from "@components/site/TutorialTable";
 import CodeSnippet from "@components/site/CodeSnippet";
 import { archivedGames, sampleCsv } from "@lib/tutorialScores";
-import { dictionary, examples, sampleSource, tutorialUrl } from "@lib/publicTutorial";
+import { dictionary, examples, sampleSource, tutorialSample, tutorialUrl } from "@lib/publicTutorial";
+import CompareSample from "./CompareSample";
 import { TIERS, fmtCalls } from "@lib/tiers";
 import { audience } from "@lib/flags";
 import { license } from "@lib/publicData";
@@ -60,6 +61,7 @@ export default function TutorialPage() {
       <p className="text-sm">Sample adapted from <a className={textLink} href={sampleSource}>SportsDataverse’s ESPN schedule</a>
         {" "}· <a className={textLink} href={license}>CC BY 4.0</a></p>
     </section>
+    <CompareSample sample={tutorialSample} />
     <div className={panel}><FirstProject enabled={signupEnabled()} games={archivedGames}/></div>
   </PublicDataPage>;
 }
