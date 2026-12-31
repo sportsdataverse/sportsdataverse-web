@@ -99,6 +99,7 @@ function Summary({ report }: { report: RosterReport }) {
     <div className="flex flex-wrap gap-x-5">
       <a className={link} href="#teams">Choose teams</a>
       <a className={link} href="#continuity">Review continuity</a>
+      <a className={link} href={"/data/rosters/depth?" + new URLSearchParams(selection)}>Compare roster depth</a>
       <a className={link} href="#names">Explore names</a>
       <a className={link} href={href(reverse, "compare")}>Swap rosters</a>
       {samples.map((sample, i) => <a className={link} key={sample} href={href({ ...selection, sample }, "names")}>
