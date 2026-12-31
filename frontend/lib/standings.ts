@@ -1,4 +1,6 @@
 import { SITE } from "./metadata.ts";
+import { standingsLine } from "./standingsLine.ts";
+export const goals = ["1","3","5","10","15"];
 import { datasets, license } from "./publicData.ts";
 import { hasScore, records } from "./publicLookup.ts";
 import { sqlTeams } from "./sqlTeams.ts";
@@ -79,6 +81,8 @@ export function standings(search: Search | URLSearchParams) {
   const season = value("season", "2025"), sample = value("sample", "All");
   const min = value("min", "1"), team = value("team", "BOS");
   const cutoff = value("through", "");
+  const goal = value("goal","5");
+  if (!goal || !goals.includes(goal)) return null;
   if (!season || !sample || cutoff === null || !team || !sqlTeams.some(t => t.code === team)
     || !min || !minimums.includes(min)) return null;
   const window = leagueSample(season, sample, cutoff);
@@ -94,12 +98,13 @@ export function standings(search: Search | URLSearchParams) {
   const focus = current.teams.find(t => t.code === team)!;
   const selected = rows.find(r => r.code === team);
   const week = games.filter(g => g.code === team && g.date > prior && g.date <= through);
-  const params = { season: String(source.year), sample, min, team, through };
+  const params = { season: String(source.year), sample, min, team, through, ...(goal !== "5" && {goal}) };
   function query(patch: Partial<Record<"team" | "through" | "min", string>> = {}) {
     return new URLSearchParams({ ...params, ...patch });
   }
   return {
     source, first, end, through, prior, sample, min, query, rows, focus, week, selected,
+    goal, line: standingsLine(rows,Number(goal)),
     recent: tally(week), previous: dates.filter(d => d < through).at(-1), next: dates.find(d => d > through),
   };
 }
@@ -108,6 +113,16 @@ export function standingsCsv(params: URLSearchParams) {
   const report = standings(params);
   if (!report?.rows.length) return null;
   const { source, rows, sample, min, through, prior, query } = report;
+  if (params.has("detail")) {
+    const { line } = report;
+    if (params.getAll("detail").length !== 1 || params.get("detail") !== "line" || !line) return null;
+    return csv(line.entries.map(entry => ({
+      season:source.year, through, sample, minimum_games:Number(min), target_position:line.position,
+      target_rate:line.rate, ...entry, basis:"One team changes at a time. Other records and the line stay fixed.",
+      report:SITE + "/data/standings?" + query({team:entry.code}) + "#line",
+      source:source.url, sha256:source.sha256, attribution:"ESPN via SportsDataverse", license,
+    })));
+  }
   return csv(rows.map(r => ({
     season: source.year, through, sample, minimum_games: Number(min),
     rank: r.rank, team: r.name, code: r.code, games: r.count, wins: r.wins, losses: r.losses, ties: r.ties,

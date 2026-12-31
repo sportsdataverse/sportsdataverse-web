@@ -3,7 +3,7 @@ import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
-import { checkpoints, rankHistory } from "@lib/rankHistory";
+import { checkpoints, goals, rankHistory } from "@lib/rankHistory";
 import { minimums, samples, years } from "@lib/standings";
 import { sqlTeams } from "@lib/sqlTeams";
 
@@ -13,6 +13,36 @@ const input = control + " min-h-11 min-w-0 max-sm:text-base";
 const movement = (n: number | null) => n === null ? "No comparison" : n > 0 ? "+" + n : String(n);
 
 type History = NonNullable<ReturnType<typeof rankHistory>>;
+function Progress({ history: h }: { history: History }) {
+  const { goal, progress, current, query } = h;
+  const { runs, qualified, met, current:run, longestInside, longestOutside } = progress;
+  const href = (date:string) => "/data/history?"+query(date)+"#results";
+  const file = query(current.date);
+  file.set("detail","runs");
+  return <section className={panel} aria-label="Rank target history">
+    <h3 className="text-lg font-bold">Rank {goal} or better through {current.date}</h3>
+    <p>Shared ranks count. Only qualifying checkpoints through the selected date enter these runs.
+      An idle date means no matching game at that checkpoint.</p>
+    {!qualified ? <p>No qualifying dates yet.</p> : <>
+      <p>{met} of {qualified} ranked checkpoints met the goal · {(met*100/qualified).toFixed(1)}%</p>
+      {run && <p>Current run · {run.count} {run.inside ? "meeting" : "below"} target since {run.start}</p>}
+      <div className="flex flex-wrap gap-x-5">
+        {longestInside && <a className={link} href={href(longestInside.finish)}>Longest at target · {longestInside.count}</a>}
+        {longestOutside && <a className={link} href={href(longestOutside.finish)}>Longest below target · {longestOutside.count}</a>}
+      </div>
+      <details>
+        <summary className="cursor-pointer py-3">Inspect {runs.length} runs</summary>
+        <ol className="divide-y">{runs.map(r=><li key={r.start} className="py-2">
+          <strong>{r.inside ? "Met" : "Below"} · {r.count} checkpoints</strong>
+          <p>Best rank {r.best} · Worst rank {r.worst} · Idle {r.idle} · Shared rank {r.shared}</p>
+          <a className={link} href={href(r.start)}>Start {r.start}</a> · <a className={link} href={href(r.finish)}>End {r.finish}</a>
+        </li>)}</ol>
+      </details>
+      <a download className={link} href={"/data/history/records.csv?"+file}>Download rank runs CSV</a>
+    </>}
+  </section>;
+}
+
 function Results({ history: h }: { history: History }) {
   const { current: r, report, query, ranked, rows } = h;
   const { source, focus, through, sample, min } = report;
@@ -65,6 +95,7 @@ function Results({ history: h }: { history: History }) {
         {r.eligible > 0 && <a download className={link} href={"/data/standings/table.csv?" + standings}>Download selected standings CSV</a>}
       </div>
     </section>
+    <Progress history={h}/>
     <div className="flex flex-wrap gap-x-5">
       <a className={link} href={source.url}>ESPN schedule via SportsDataverse</a>
       <a className={link} href={"/data/quality?dataset=nba-schedule&season=" + source.year}>Verify schedule</a>
@@ -75,13 +106,13 @@ function Results({ history: h }: { history: History }) {
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const history = rankHistory(await searchParams);
-  const { report, cadence } = history ?? rankHistory({})!;
+  const { report, cadence, goal } = history ?? rankHistory({})!;
   const { source, sample, min, focus, through, end } = report;
   return <div className="mx-auto max-w-4xl space-y-5 px-4 pb-20">
     <PageHeader compact title="NBA standings history">
       Trace a team’s rank across archived game dates. These reconstructed records include cup games and playoffs when available.
     </PageHeader>
-    <form action="/data/history#results" key={report.query() + cadence} className={panel + " text-sm"}>
+    <form action="/data/history#results" key={report.query() + cadence + goal} className={panel + " text-sm"}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="grid min-w-0 gap-1">Team
           <select className={input} name="team" defaultValue={focus.code}>
@@ -92,6 +123,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           { name: "season", label: "Season ending", value: String(source.year), options: years },
           { name: "sample", label: "Games", value: sample, options: samples },
           { name: "min", label: "Minimum games", value: min, options: minimums },
+          { name: "goal", label: "Rank target", value: goal, options: goals },
           { name: "cadence", label: "Checkpoints", value: cadence, options: checkpoints },
         ].map(f => <label key={f.name} className="grid min-w-0 gap-1">{f.label}
           <select className={input} name={f.name} defaultValue={f.value}>{f.options.map(v => <option key={v}>{v}</option>)}</select>
