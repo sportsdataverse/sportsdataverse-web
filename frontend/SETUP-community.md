@@ -280,7 +280,7 @@ above):
 
 ## Reviewing people
 
-`/platform/people` (any signed-in org member) has three views:
+On `/platform/people`, members have three views. Admins also have a pending removal queue.
 
 - **Queue** — pending Discord requests (`status: "pending"`, `wants.discord: true`). Approve
   mints (or reuses a still-live) invite per the email rule above **and only then** records the
@@ -306,14 +306,23 @@ above):
   normally — the form tick is the consent.
 - **All** — for a member, everyone who asked for Discord (`wants.discord: true`, any status —
   pending, approved, declined or auto); a survey-only or newsletter-only respondent's name and
-  email are admin-only and never appear here for a member. An admin's "All" is unfiltered — every
-  person, whatever they asked for (`peopleViewFilter`, `lib/peopleRow.ts`). "Delete" is the one **admin-only**
-  action — every other one is reversible by a reviewer, erasing the record is not. It erases
-  the Mongo record for a removal request, and first any package the person submitted that is
-  not yet published (if that fails, the record is kept, so Delete can simply be retried); a
-  published package stays, since it is a public org listing — delete it in `/packages/manage`
-  if the request covers it. The Resend contact, if any, must be deleted separately in the Resend
-  dashboard — deleting the record does not touch it.
+  email are admin-only and never appear here for a member. Admins see all active records.
+- **Pending removals** — admin-only. Verify ownership and scope in a restricted case before
+  selecting Delete. The record is marked do-not-contact and excluded from the regular queues
+  and contact exports. The operation clears sticker requests, survey and join responses and
+  unpublished package submissions before removing the person. Published packages, API
+  accounts and issued Discord invites need separate review.
+
+  For a linked newsletter contact, the service checks the saved ID and email before removal.
+  An uncertain result leaves the case pending. For a busy record, wait at least one minute.
+  For a missing permission or unlinked contact, verify identity and status with the provider
+  before retrying. Never remove a contact solely because an email address matches.
+  Refresh Pending removals and use Retry removal. Keep the private case open until you
+  verify each processor and retention exception. See [data handling](../DATA-PROTECTION.md).
+
+Before rollout, verify contact read and deletion permissions with a synthetic identity
+in isolation. A sending-only credential cannot complete contact management. Never copy
+a production credential into a preview or replace it with a personal administrator key.
 
 ## Click tracking (Plausible)
 
