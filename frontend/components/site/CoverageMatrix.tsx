@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import type { FieldCoverage } from "@lib/availability";
+import { coverageBounds } from "@lib/coverageBounds";
+import { csv } from "@lib/csvRows";
 import {
   allCoverage, changes, chooseSeasons, coverageLink, coverageRecords, coverageView, formatChange, previousPair, statusFilters,
   type Cell, type Filters, type VisibleRow,
@@ -66,6 +68,30 @@ function CoverageActions({ url, visible }: { url: string; visible: VisibleRow[] 
     {copy === "manual" && <input className={control} aria-label="Link to copy" readOnly value={url}
       onFocus={e => e.currentTarget.select()} />}
   </>;
+}
+
+function RowBounds({ visible }: { visible: VisibleRow[] }) {
+  const [open, setOpen] = useState(false);
+  const groups = open ? coverageBounds(visible) : [];
+  return <details className="text-sm" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary className="cursor-pointer py-3 font-semibold">How many rows could have gaps?</summary>
+    {open && <>
+      <p>Only visible fields count. Missing values can overlap on the same rows. At least the largest field gap is affected and at most the sum of gaps, capped at the release size. Unknown counts prevent an estimate.</p>
+      <ol className="divide-y">
+        {groups.map(g => <li key={g.dataset + g.season} className="break-words py-2 tabular-nums">
+          <b>{g.league} · {g.title} · {g.season}</b> · {g.fields}<br />
+          {g.rows === null ? "No public release." : g.unknown_fields ? "Unmeasured fields · " + g.unknown_fields :
+            <>
+              Rows with gaps · {g.min_gaps}–{g.max_gaps} of {g.rows}<br />
+              Complete rows · {g.min_complete}–{g.max_complete}
+              {g.largest_fields && <p>Largest gap · {g.largest_fields} ({g.min_gaps})</p>}
+            </>}
+        </li>)}
+      </ol>
+      <a className={textLink + " inline-flex min-h-11 items-center"} download="coverage-row-bounds.csv"
+        href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(groups))}>Download row bounds (CSV)</a>
+    </>}
+  </details>;
 }
 
 function Measurement({ row, cell }: { row: VisibleRow; cell: Cell }) {
@@ -222,6 +248,7 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
       </button>)}
     </div>
     <p className="text-sm text-muted-foreground">Gaps include partial and missing cells. Unknown cells have no verified count.</p>
+    {visible.length > 0 && <RowBounds visible={visible} />}
     {!visible.length ? <p>No matching cells. {change ? "Try all pairs or clear filters." :
       minMissing ? "Adjust or clear the minimum." : "Choose another status or clear filters."}</p> :
       <div className="min-w-0 overflow-x-auto rounded-lg border">
