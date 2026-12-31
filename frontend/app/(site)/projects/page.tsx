@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connectToDatabase } from "@lib/mongodb";
 import pageMeta from "@content/meta";
-import type { ProjectType } from "@lib/types";
+import { loadPublicProjects } from "@lib/projectDirectory";
 import ProjectsClient from "./ProjectsClient";
 
 export const metadata: Metadata = {
@@ -15,23 +15,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
-  let projects: ProjectType[] = [];
-  let error = false;
-  try {
-    const { db } = await connectToDatabase();
-    const all = (JSON.parse(
-      JSON.stringify(
-        await db
-          .collection("projects")
-          .find({})
-          .sort({ createdAt: -1 })
-          .toArray()
-      )
-    ) as ProjectType[]);
-    // Show everything except entries explicitly hidden (pinned === false).
-    projects = all.filter((p) => p.pinned !== false);
-  } catch {
-    error = true;
-  }
-  return <ProjectsClient projects={projects} error={error} />;
+  const projects = await loadPublicProjects(connectToDatabase);
+  return <ProjectsClient projects={projects ?? []} error={projects === null} />;
 }

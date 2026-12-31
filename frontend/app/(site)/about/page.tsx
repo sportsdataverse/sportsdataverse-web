@@ -3,8 +3,7 @@ import Link from "next/link";
 import Contact from "@components/Contact";
 import PageHeader from "@components/site/PageHeader";
 import SupportCallout from "@components/site/SupportCallout";
-import { connectToDatabase } from "@lib/mongodb";
-import { packageCount } from "@lib/packageDirectory";
+import { tickerPackageCount } from "@lib/tickerReads";
 import { PROSE_MEASURE } from "@lib/prose";
 import { getSiteFacts } from "@lib/siteFacts";
 import { aboutOpenData, leagueLabels } from "@lib/warehouseFigures";
@@ -19,7 +18,7 @@ export const metadata: Metadata = {
 const PILLARS = (openData: string) => [
   {
     title: "Packages",
-    body: "Sport-specific libraries in R, Python, and Node.js — cfbfastR, hoopR, wehoop, fastRhockey, sportsdataverse-py, sportsdataverse.js and friends — with consistent loaders for schedules, rosters, box scores, and play-by-play.",
+    body: "Sport-specific libraries in R, Python, and Node.js â€” cfbfastR, hoopR, wehoop, fastRhockey, sportsdataverse-py, sportsdataverse.js and friends â€” with consistent loaders for schedules, rosters, box scores, and play-by-play.",
     href: "/packages",
     link: "Browse the packages",
   },
@@ -31,14 +30,14 @@ const PILLARS = (openData: string) => [
   },
   {
     title: "Models",
-    body: "Expected points, win probability, opponent-adjusted team ratings, and player value — built in the open, validated against real games, and shipped alongside the raw data they're trained on.",
+    body: "Expected points, win probability, opponent-adjusted team ratings, and player value â€” built in the open, validated against real games, and shipped alongside the raw data they're trained on.",
     href: "/blog",
     link: "Read the research",
   },
 ];
 
 export default async function AboutPage() {
-  const [count, facts] = await Promise.all([packageCount(connectToDatabase), getSiteFacts()]);
+  const [count, facts] = await Promise.all([tickerPackageCount(), getSiteFacts()]);
   const leagues = facts.leagues ? leagueLabels(facts.leagues) : null;
   return (
     <div className="mx-auto max-w-4xl px-4">
@@ -49,7 +48,7 @@ export default async function AboutPage() {
             The SportsDataverse started in 2021 with a simple frustration:
             sports data was either locked behind expensive commercial feeds or
             scattered across sites that could disappear overnight. The tools
-            that existed were brilliant but siloed — one package per sport, one
+            that existed were brilliant but siloed â€” one package per sport, one
             language per community, no shared conventions.
           </p>
           <p>
@@ -93,7 +92,7 @@ export default async function AboutPage() {
           <p>
             If you&apos;ve computed EPA for a college football game in R,
             pulled women&apos;s basketball play-by-play in Python, or built a
-            win-probability chart from free data — there&apos;s a good chance
+            win-probability chart from free data â€” there&apos;s a good chance
             the SportsDataverse was underneath it.
           </p>
         </div>
@@ -117,7 +116,7 @@ export default async function AboutPage() {
                 href={p.href}
                 className="mt-4 text-sm font-medium text-accent hover:underline"
               >
-                {p.link} →
+                {p.link} â†’
               </Link>
             </div>
           ))}
@@ -153,7 +152,7 @@ export default async function AboutPage() {
               rel="noopener noreferrer"
               className="text-foreground/80 transition-colors hover:text-primary"
             >
-              GitHub — github.com/sportsdataverse
+              GitHub â€” github.com/sportsdataverse
             </a>
           </li>
           <li>
@@ -163,7 +162,7 @@ export default async function AboutPage() {
               rel="noopener noreferrer"
               className="text-foreground/80 transition-colors hover:text-primary"
             >
-              Bluesky — @sportsdataverse.org
+              Bluesky â€” @sportsdataverse.org
             </a>
           </li>
           <li>
@@ -173,7 +172,7 @@ export default async function AboutPage() {
               rel="noopener noreferrer"
               className="text-foreground/80 transition-colors hover:text-primary"
             >
-              Twitter / X — @sportsdataverse
+              Twitter / X â€” @sportsdataverse
             </a>
           </li>
         </ul>
@@ -182,13 +181,13 @@ export default async function AboutPage() {
       <section className="mt-14">
         <SupportCallout />
         <p className="mt-4 text-sm text-muted-foreground">
-          Looking for the wider world — nflverse, CollegeFootballData,
+          Looking for the wider world â€” nflverse, CollegeFootballData,
           conferences and courses?{" "}
           <Link
             href="/resources"
             className="font-medium text-accent hover:underline"
           >
-            Browse resources →
+            Browse resources â†’
           </Link>
         </p>
       </section>

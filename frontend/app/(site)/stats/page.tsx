@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import pageMeta from "@content/meta";
 import PageHeader from "@components/site/PageHeader";
-import { connectToDatabase } from "@lib/mongodb";
-import { packageCount } from "@lib/packageDirectory";
+import { tickerPackageCount } from "@lib/tickerReads";
 import { warehouseSnapshot } from "@lib/siteFacts";
 import { warehouseFigures } from "@lib/warehouseFigures";
 import StatsCard from "@components/Stats/StatsCard";
@@ -24,14 +23,14 @@ export default async function StatsPage() {
   // The same snapshot the ticker, the home hero and /about read (lib/siteFacts), so they cannot disagree.
   const [{ status, releaseTags: tags }, pkgs] = await Promise.all([
     warehouseSnapshot(),
-    packageCount(connectToDatabase),
+    tickerPackageCount(),
   ]);
   const { tiles, asOf } = warehouseFigures({ status, releaseTags: tags, packages: pkgs });
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16">
       <PageHeader title="By the numbers">
-        The scoreboard for the whole operation — the open data warehouse first,
+        The scoreboard for the whole operation â€” the open data warehouse first,
         the GitHub footprint second.
       </PageHeader>
 
@@ -42,7 +41,7 @@ export default async function StatsPage() {
           </h2>
           <p className="font-mono text-xs text-muted-foreground">
             {asOf
-              ? `as of ${asOf} · data.sportsdataverse.org`
+              ? `as of ${asOf} Â· data.sportsdataverse.org`
               : tags != null || pkgs != null
                 ? "warehouse heartbeat unavailable"
                 : "live figures unavailable"}
@@ -54,13 +53,13 @@ export default async function StatsPage() {
               key={tile.title}
               title={tile.title}
               value={tile.value}
-              error={tile.value === "—"}
+              error={tile.value === "â€”"}
             />
           ))}
         </div>
         <p className="text-sm text-muted-foreground">
           How fresh is it?{" "}
-          <Link href="/status" className="text-accent underline-offset-4 hover:underline">
+          <Link href="/status" className="text-accent underline underline-offset-4">
             Release freshness and pipeline status
           </Link>
           , from a nightly snapshot.

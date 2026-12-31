@@ -1,7 +1,7 @@
 // Only this projection may be archived. No paths, request IDs, driver details
 // or log messages. Preserve the sampling weight for combining time windows.
 const operations = new Set([
-  "client.connect", "pool.checkout", "packages.api", "packages.directory", "packages.count", "warehouse.status",
+  "client.connect", "pool.checkout", "packages.api", "packages.directory", "packages.count", "projects.list", "warehouse.status",
 ]);
 
 function sample({ operation, elapsedMs, outcome, sampleRate }) {

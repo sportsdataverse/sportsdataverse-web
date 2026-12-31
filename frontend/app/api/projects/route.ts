@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { parseBody, storageFailure } from "@lib/catalogApi";
+import { loadPublicProjects } from "@lib/projectDirectory";
+import { parseBody, storageFailure, storageFailureResponse } from "@lib/catalogApi";
 import { connectToDatabase } from "@lib/mongodb";
 import { ObjectId } from "mongodb";
 import { mutateProject } from "@lib/projectMutation";
@@ -57,22 +58,15 @@ export async function DELETE(req: Request) {
   return deleteProject(await req.json().catch(() => ({})), actor, isAdmin);
 }
 
-// Getting all projects (public, read-only).
+// Management reads directly on the protected page. GET is public.
 async function getProjects() {
-  try {
-    const { db } = await connectToDatabase();
-    const projects = await db
-      .collection("projects")
-      .find({})
-      .sort({ createdAt: -1 })
-      .toArray();
-    return NextResponse.json({
-      message: projects,
-      success: true,
-    });
-  } catch (error) {
-    return storageFailure("projects", error);
-  }
+  const start = performance.now();
+  const projects = await loadPublicProjects(connectToDatabase);
+  const response = projects === null
+    ? storageFailureResponse()
+    : NextResponse.json({ message: projects, success: true });
+  response.headers.append("Server-Timing", "catalog;dur=" + Math.round(performance.now() - start));
+  return response;
 }
 
 // Adding a new project (owned by the creator).
