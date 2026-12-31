@@ -6,7 +6,7 @@ export default async function scoreboard(page, base) {
   const choose = (name, value) => main.getByRole("combobox", { name, exact: true }).selectOption(value);
   const click = name => main.getByRole("link", { name, exact: true }).click();
   await main.getByText("Top score · Charlotte Hornets · 145").waitFor();
-  await main.getByLabel("Game date").fill("2026-02-15");
+  await main.getByLabel("Game date", { exact: true }).fill("2026-02-15");
   await choose("Rank games by", "Highest total");
   await choose("Games", "Club games");
   await main.getByRole("button", { name: "Show scores" }).press("Enter");
