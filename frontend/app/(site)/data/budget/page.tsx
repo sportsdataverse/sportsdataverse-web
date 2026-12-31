@@ -59,6 +59,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         Check eligibility and dataset access on <a className={textLink} href="/pricing">pricing</a>.</p>
       <div className="flex flex-wrap gap-x-5 text-sm">
         <a className={link} href={current}>Link to calculated budget</a>
+        <a className={link} href={current.replace("/budget?", "/budget/adoption?").split("#")[0]}>Forecast adoption and costs</a>
         <a className={link} download="api-job-budget.csv" href={"data:text/csv;charset=utf-8," + encodeURIComponent(budgetCsv(plans, request))}>Download job breakdown (CSV)</a>
       </div>
       <SquareSeries metric="Quota %" label="plan" rows={reports.map(r => ({
