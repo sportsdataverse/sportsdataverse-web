@@ -66,6 +66,35 @@ export function scheduleDifficulty(search: RestSearch | URLSearchParams) {
   return { filters, cutoff, through, first, end, source, rows, ranked, median, focus, query };
 }
 
+type Report = NonNullable<ReturnType<typeof scheduleDifficulty>>;
+export function compareWeights({rows,focus}: Report) {
+  const scores = rows.map(t=>{
+    const average = (byGame:boolean) => {
+      if (!t.count) return null;
+      const sum = t.rated.reduce((n,o)=>n+o.rate!*(byGame ? o.meetings.length : 1),0);
+      return Number((100 * (sum/(byGame ? t.count : t.rated.length))).toFixed(2));
+    };
+    return { team:t.code, eligible:t.eligible, games:t.count, opponents:t.rated.length,
+      game_score:average(true), opponent_score:average(false) };
+  });
+  const ranks = scores.map(t=>{
+    const rank = (key:"game_score"|"opponent_score") => t.eligible ?
+      1 + scores.filter(other=>other.eligible && other[key]! > t[key]!).length : null;
+    const game_rank = rank("game_score"), opponent_rank = rank("opponent_score");
+    return { ...t, game_rank, opponent_rank,
+      places_gained:game_rank && opponent_rank ? opponent_rank-game_rank : null,
+      difference_pp:t.game_score === null ? null : Number((t.game_score-t.opponent_score!).toFixed(2)) };
+  }).sort((a,b)=>Math.abs(b.places_gained ?? 0)-Math.abs(a.places_gained ?? 0) || a.team.localeCompare(b.team));
+  // Center contributions on the equally weighted rate. Shares sum to one in either mode.
+  const center = focus.rated.reduce((n,o)=>n+o.rate!,0) / (focus.rated.length || 1);
+  const details = focus.rated.map(o=>{
+    const game_share = o.meetings.length/focus.count, equal_share = 1/focus.rated.length;
+    return { opponent:o.code, meetings:o.meetings.length, game_share, equal_share, rate:o.rate!,
+      effect_pp:100*(game_share-equal_share)*(o.rate!-center) };
+  }).sort((a,b)=>Math.abs(b.effect_pp)-Math.abs(a.effect_pp) || a.opponent.localeCompare(b.opponent));
+  return { ranks, details, selected:ranks.find(t=>t.team===focus.code)! };
+}
+
 export function difficultyCsv(params: URLSearchParams) {
   const r = scheduleDifficulty(params);
   if (!r || params.getAll("detail").length > 1) return null;
@@ -75,6 +104,14 @@ export function difficultyCsv(params: URLSearchParams) {
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   const link = (team: string) => SITE + "/data/difficulty?" + query({ team }) + "#results";
   if (params.has("detail")) {
+    if (params.get("detail") === "weights") {
+      const { ranks } = compareWeights(r);
+      return csv(ranks.map(t=>({...common,...t,report:link(t.team),...credit})));
+    }
+    if (params.get("detail") === "effects") {
+      const { details } = compareWeights(r);
+      return details.length ? csv(details.map(d=>({...common,team:focus.code,...d,report:link(focus.code),...credit}))) : null;
+    }
     if (params.get("detail") !== "games" || !focus.games.length) return null;
     return csv(focus.games.map(g => {
       const { rest, rate, weight, meetings } = focus.opponents.find(o => o.code === g.opponent)!;
