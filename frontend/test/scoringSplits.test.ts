@@ -63,6 +63,17 @@ test("exports preserve filters and carry one row per selected game or group", ()
   assert.ok(narrow.included.every(g => g.daysOff === 0 && g.opponent === "Brooklyn Nets"));
 });
 
+test("paired samples are limited to the selected games and include traceable links",()=>{
+  const r=scoringSplits({basis:"Designation",pivot:"2025-03-14",side:"Away",window:"Nearest 5"})!;
+  assert.equal(r.matched.pairs.length,5);
+  assert.equal(r.matched.pairs[0].prior,r.left.at(-1));
+  const file=splitsCsv(r.query({detail:"pairs"}))!;
+  assert.equal(file.split("\r\n").length,6);
+  assert.ok(file.includes(r.source.sha256) && file.includes("basis=Designation") && file.includes(r.right[0].ref));
+  for (const q of ["pivot=2024-10-22","basis=Other","basis=Opponent&basis=Opponent"])
+    assert.equal(splitsCsv(new URLSearchParams(q+"&detail=pairs")),null);
+});
+
 test("impossible, repeated and unlisted choices fail consistently", () => {
   for (const raw of ["pivot=2025-02-29", "pivot=2024-10-21", "pivot=2024-11-01&pivot=", "team=Boston+Celtics&team=Boston+Celtics",
     "opponent=Boston+Celtics", "side=All&side=Away", "season=2028", "window=100", "rest=never"]) {

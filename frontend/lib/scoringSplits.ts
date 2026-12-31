@@ -1,4 +1,5 @@
 import { SITE } from "./metadata.ts";
+import { matchBy, splitPairs } from "./splitPairs.ts";
 import { license } from "./publicData.ts";
 import { clubGames, restFilters, restReport, restTotals, type RestSearch } from "./restReport.ts";
 import { csv } from "./workspaceQuery.ts";
@@ -61,10 +62,15 @@ export function scoringSplits(search: RestSearch | URLSearchParams) {
   }));
   const months = groups([...new Set(included.map(g => g.date.slice(0,7)))], g => g.date.slice(0,7));
   const venues = groups(restFilters.side, g => g.side);
-  const query = (extra: Record<string,string> = {}) => new URLSearchParams({ ...filters, pivot, ...extra });
+  const basis = read("basis","Opponent");
+  if (!basis || !matchBy.includes(basis)) return null;
+  const query = (extra: Record<string,string> = {}) => new URLSearchParams({
+    ...filters, pivot, ...(basis!=="Opponent" && {basis}), ...extra,
+  });
   return {
     source: report.source, total: report.total, first, last, pivot, filters, query, before, after, months, venues,
     left, right, included, availableBefore: earlier.length, availableAfter: later.length,
+    matched: splitPairs(left,right,basis),
   };
 }
 
@@ -75,6 +81,19 @@ export function splitsCsv(search: URLSearchParams) {
   const common = { ...filters, pivot };
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (search.has("detail")) {
+    if (search.get("detail") === "pairs") {
+      const { matched }=report;
+      if (!matched.pairs.length) return null;
+      return csv(matched.pairs.map(({prior,game,change,scoring,prevention})=>({
+        ...common, basis:matched.basis, before_date:prior.date, before_opponent:prior.opponent,
+        before_designation:prior.side, before_rest:prior.rest, before_margin:prior.margin,
+        from_date:game.date, from_opponent:game.opponent, from_designation:game.side, from_rest:game.rest,
+        from_margin:game.margin, scoring_change:scoring, reduction_in_points_allowed:prevention, margin_change:change,
+        before_record:SITE+"/data/lookup?record="+prior.ref+"#record",
+        from_record:SITE+"/data/lookup?record="+game.ref+"#record",
+        report:SITE+"/data/splits?"+query()+"#pairs", ...credit,
+      })));
+    }
     if (search.get("detail") !== "games") return null;
     return csv(included.map(g => ({
       ...common, period: g.date < pivot ? "Before" : "From", date: g.date, played_against: g.opponent,
