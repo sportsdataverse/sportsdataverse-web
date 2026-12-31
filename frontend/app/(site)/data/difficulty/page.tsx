@@ -1,3 +1,4 @@
+import { compareWeights } from "@lib/scheduleDifficulty";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
@@ -52,6 +53,42 @@ function Rankings({ report }: { report: Report }) {
         <span>{t.count}/{t.games.length} · {t.score === null ? "Unrated" : t.score.toFixed(2) + "%"}</span>
       </a>
     </li>)}</ol>
+  </section>;
+}
+
+function Weighting({ report }: { report: Report }) {
+  const { ranks, details, selected } = compareWeights(report);
+  const { query, filters } = report;
+  const other = filters.weight === "Per game" ? "Per opponent" : "Per game";
+  const ranked = ranks.filter(t=>t.eligible);
+  return <section className={panel} aria-label="Weight comparison">
+    <h3 className="text-lg font-bold">How do repeat opponents affect the ranking?</h3>
+    <p>Compare equal opponent weights with equal game weights for all clubs. Positive changes mean a tougher schedule by game.</p>
+    {selected.game_score === null ? <p>No rated games for {selected.team}.</p> : <>
+      <p>{selected.team} · By opponent {selected.opponent_score}% · By game {selected.game_score}% · Difference {signed.format(selected.difference_pp!)} percentage points</p>
+      {selected.eligible && <p>Rank {selected.opponent_rank} → {selected.game_rank} · Places gained {signed.format(selected.places_gained!)}</p>}
+      <p>{selected.games-selected.opponents} repeat meetings among {selected.games} rated games.</p>
+      <details>
+        <summary className="cursor-pointer py-3">Explain the difference by opponent</summary>
+        <p>Each effect multiplies the change in weight by the opponent’s win rate minus the equally weighted average.
+          Effects add to the score difference before rounding.</p>
+        <ul className="divide-y">{details.map(d=><li key={d.opponent} className="py-2">
+          <strong>{d.opponent} · {signed.format(d.effect_pp)} percentage points</strong>
+          <p>{d.meetings} meetings · Weight {(d.equal_share*100).toFixed(2)}% → {(d.game_share*100).toFixed(2)}%</p>
+        </li>)}</ul>
+      </details>
+      <a download className={link} href={"/data/difficulty/records.csv?"+query({detail:"effects"})}>Download opponent effects CSV</a>
+    </>}
+    {!!ranked.length && <details>
+      <summary className="cursor-pointer py-3">Compare rank changes across {ranked.length} teams</summary>
+      <p>Largest absolute movements first, ties in alphabetical order.</p>
+      <ul>{ranked.map(t=><li key={t.team}><a className={link} href={"/data/difficulty?"+query({team:t.team})+"#results"}>
+        {t.team} · Rank {t.opponent_rank} → {t.game_rank} · Places gained {signed.format(t.places_gained!)}</a></li>)}</ul>
+    </details>}
+    <div className="flex flex-wrap gap-x-4">
+      <a className={link} href={"/data/difficulty?"+query({weight:other})+"#results"}>Switch to {other}</a>
+      <a className={link} download href={"/data/difficulty/records.csv?"+query({detail:"weights"})}>Download weighting comparison CSV</a>
+    </div>
   </section>;
 }
 
@@ -112,6 +149,7 @@ function Results({ report }: { report: Report }) {
       </div>
       <Rankings report={report}/>
     </div>
+    <Weighting report={report}/>
     <div className="flex flex-wrap gap-x-4">
       <a className={link} href={source.url}>ESPN schedule via SportsDataverse</a>
       <a className={link} href={"/data/quality?dataset=nba-schedule&season=" + source.year}>Verify schedule</a>

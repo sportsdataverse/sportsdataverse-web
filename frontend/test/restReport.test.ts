@@ -58,6 +58,16 @@ test("opponent, designation and workload filters preserve each team's full prior
   }
 });
 
+test("paired downloads trace both games, excluding openers and repeated detail parameters", () => {
+  const r=restReport({rest:"Back-to-back"})!;
+  assert.equal(r.comparison.pairs.length,13);
+  const file=restCsv(new URLSearchParams("rest=Back-to-back&detail=pairs"))!;
+  assert.equal(file.split("\r\n").length,14);
+  assert.ok(file.includes(r.source.sha256) && file.includes(r.comparison.pairs[0].before.ref));
+  assert.equal(restCsv(new URLSearchParams("rest=Unknown&detail=pairs")),null);
+  assert.equal(restCsv(new URLSearchParams("detail=pairs&detail=pairs")),null);
+});
+
 test("exports include all filtered pages but never user text or unsupported selections", () => {
   const params = new URLSearchParams("rest=Back-to-back&page=2&q=evil");
   const raw = restCsv(params)!;

@@ -41,6 +41,42 @@ function Outcomes({ rows }: Pick<Report, "rows">) {
   </table>;
 }
 
+function Comparison({report}:{report:Report}) {
+  const { pairs, total, transitions, missing } = report.comparison;
+  return <section id="pairs" className={panel+" scroll-mt-24 text-sm tabular-nums"}>
+    <h2 className="text-xl font-bold">Change since the previous game</h2>
+    <p>{pairs.length} pairs · {missing} without a prior game. Filters apply only to the second game.
+      The first is the immediately preceding team game in the season. Pairs can overlap.
+      Score changes alone cannot establish an effect of rest.</p>
+    {total.change !== null && <>
+      <p>Mean margin change {signed.format(total.change)} · Scoring change {signed.format(total.scoring!)} ·
+        {" "}Reduction in points allowed {signed.format(total.defending!)}</p>
+      <p>{total.improved} improved · {total.flat} unchanged · {total.count-total.improved-total.flat} declined ·
+        {" "}{total.rebounds} loss to win · {total.reversals} win to loss</p>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {transitions.map(t=><li key={t.label} className="border-l-2 pl-3">
+          <strong>{t.label} · {t.count} pairs</strong>
+          <p>Mean change {signed.format(t.change!)} · {t.improved} improved</p>
+        </li>)}
+      </ul>
+      <details>
+        <summary className="cursor-pointer py-3">Inspect paired games</summary>
+        <ol className="divide-y overflow-y-auto max-h-80" tabIndex={0} aria-label="Previous and selected games">
+          {pairs.map(p=><li key={p.game.ref} className="py-2">
+            <p>{p.transition} · Days off {p.game.daysOff} · {p.outcome} · Change {signed.format(p.change)}</p>
+            <div className="flex flex-wrap gap-x-3">
+              {[p.before,p.game].map(g=><a key={g.ref} className={link} href={"/data/lookup?record="+g.ref+"#record"}>
+                {g.date} vs. {g.opponent} · {g.points}–{g.allowed}
+              </a>)}
+            </div>
+          </li>)}
+        </ol>
+      </details>
+      <a className={link} download href={"/data/rest/games.csv?"+report.params+"&detail=pairs"}>Download paired games CSV</a>
+    </>}
+  </section>;
+}
+
 function ReportView({ report, page }: { report: Report; page: number }) {
   const { team, params, rows, total, peak, source } = report;
   const href = (number: number) => "/data/rest?" + params + (number > 1 ? "&page=" + number : "") + "#games";
@@ -68,6 +104,7 @@ function ReportView({ report, page }: { report: Report; page: number }) {
           Peak seven-day count · {peak.inSeven} through {peak.date}, counting every opponent.</p>
       </> : <a href={"/data/rest?" + new URLSearchParams({ team, season: String(source.year) }) + "#report"} className={link}>Clear game filters</a>}
     </section>
+    {!!rows.length && <Comparison report={report}/>}
     {peak && <section id="games" tabIndex={-1} className={panel + " scroll-mt-24 text-sm"}>
       <h2 className="text-xl font-bold">Game log</h2>
       <p>All intervals use the complete season before filtering. Days off are full calendar days between completed games.
