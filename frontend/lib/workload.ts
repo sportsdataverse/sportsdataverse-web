@@ -37,17 +37,22 @@ function readJobs(input: Schedule) {
 
 type Jobs = Exclude<ReturnType<typeof readJobs>, string>;
 
-function day(jobs: Jobs, pattern: string, gap: number, rate: number) {
-  const loads = new Array<number>(1440).fill(0);
+function starts(jobs: Jobs, pattern: string, gap: number, add: (minute: number, job: Jobs[number]) => void) {
   jobs.forEach((job, i) => {
     if (job.pattern !== "Daily" && job.pattern !== pattern) return;
-    for (let j = 0; j < job.runs; j++) loads[job.start + i * gap + j * job.interval] += job.calls;
+    for (let j = 0; j < job.runs; j++) add(job.start + i * gap + j * job.interval, job);
   });
+}
+
+function day(jobs: Jobs, pattern: string, gap: number, rate: number) {
+  const loads = new Array<number>(1440).fill(0);
+  starts(jobs, pattern, gap, (minute, job) => { loads[minute] += job.calls; });
   const peak = Math.max(...loads);
   return {
     calls: loads.reduce((a, b) => a + b, 0), peak,
     firstPeak: peak ? clock(loads.indexOf(peak)) : "",
     over: loads.filter(n => n > rate).length,
+    excess: loads.reduce((sum, n) => sum + Math.max(0, n - rate), 0),
   };
 }
 
@@ -75,7 +80,8 @@ export function model(input: Schedule) {
       return { date, ...detail, remaining: budget - total };
     });
     const peak = Math.max(weekdays.peak, weekends.peak);
-    return { days, total, peak, over, gap, first: days.find(d => d.peak === peak)! };
+    return { days, total, peak, over, gap, first: days.find(d => d.peak === peak)!,
+      excess: days.reduce((sum, d) => sum + d.excess, 0) };
   }
 
   // Only shifts preserving all runs on the same UTC dates are candidates.
@@ -94,6 +100,34 @@ export function model(input: Schedule) {
 }
 
 export type Workload = Exclude<ReturnType<typeof model>, string>;
+export const views = ["Over limit", "Multiple jobs", "All starts"] as const;
+
+export function minutes({ current, best, breakdown, rate }: Workload, date: string, view: string) {
+  if (!current.days.some(d => d.date === date)) return [];
+  const pattern = [0, 6].includes(new Date(date).getUTCDay()) ? "Weekends" : "Weekdays";
+  function schedule(gap: number) {
+    const rows = Array.from({ length: 1440 }, () => ({ calls: 0, jobs: [] as string[] }));
+    starts(breakdown, pattern, gap, (time, job) => {
+      rows[time].jobs.push(job.name + " (" + job.calls + ")");
+      rows[time].calls += job.calls;
+    });
+    return rows;
+  }
+  const revised = schedule(best.gap);
+  return schedule(0).flatMap((a, i) => {
+    const b = revised[i];
+    if (!a.calls && !b.calls) return [];
+    if (view === views[0] && Math.max(a.calls, b.calls) <= rate) return [];
+    if (view === views[1] && Math.max(a.jobs.length, b.jobs.length) < 2) return [];
+    return [{
+      date_utc: date, minute_utc: clock(i), minute_limit: rate, gap_minutes: best.gap,
+      jobs: a.jobs.join(" + "), calls: a.calls, excess: Math.max(0, a.calls - rate),
+      suggested_jobs: b.jobs.join(" + "), suggested_calls: b.calls, suggested_excess: Math.max(0, b.calls - rate),
+    }];
+  });
+}
+
+export const minuteCsv = (rows: ReturnType<typeof minutes>) => csv(rows);
 export function dailyCsv({ current, best, budget, rate }: Workload) {
   return csv(current.days.map((d, i) => ({
     date_utc: d.date, calls: d.calls, monthly_budget: budget, remaining: d.remaining,
