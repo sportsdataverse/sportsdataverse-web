@@ -3,7 +3,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { metrics, samples, seasons, type Choices } from "@lib/teamBenchmarks";
-import { teamWeights, levels, presets } from "@lib/teamWeights";
+import { teamWeights, levels, presets, weightSteps } from "@lib/teamWeights";
 import { sqlTeams } from "@lib/sqlTeams";
 import { releaseLinks } from "@lib/qualityView";
 import { license } from "@lib/publicData";
@@ -22,6 +22,8 @@ export default async function WeightsPage({ searchParams }: { searchParams: Prom
   </div>;
   const { population, weights, rows, selected, total, link, equal, count } = result;
   const { year, min, focus } = population;
+  const checks = weightSteps(result);
+  const ranks = checks.map(s => s.rank);
   const release = releaseLinks({slug:"nba-team-stats",year});
 
   return <div className="mx-auto max-w-5xl space-y-5 px-4 pb-20">
@@ -104,6 +106,22 @@ export default async function WeightsPage({ searchParams }: { searchParams: Prom
           Places gained means equal-weight rank minus custom rank. Exact score ties share rank before rounding.
           These scores reflect your preferences and the eligible sample. They cannot predict wins.</p>
       </details>
+      {selected && <section id="steps" className="space-y-2 border-y py-3 text-sm">
+        <h3 className="text-lg font-bold">Change one weight by one step</h3>
+        <p>Each check adjusts one active weight, keeping its direction and a magnitude of 1–5.
+          Checks with more teams changing rank appear first. Gains compare with your current weights.</p>
+        <p>{selected.code} · Current rank {selected.rank} · Revised ranks {Math.min(...ranks)}–{Math.max(...ranks)} ·
+          {" "}Unchanged in {checks.filter(s => !s.change).length} of {checks.length} checks</p>
+        <details>
+          <summary className="cursor-pointer py-3 font-semibold">Inspect and apply a change</summary>
+          <ol className="divide-y">{checks.map(s => <li className="py-2" key={s.url}>
+            <a className={action} href={s.url}>{s.label} · {signed(s.weight)} → {signed(s.next)}</a>
+            <p>{selected.code} rank {s.rank} · Places gained {signed(s.change)} · Score {s.score.toFixed(2)}</p>
+            <p>Teams changing rank · {s.moved} of {rows.length} · First place · {s.leaders.join(", ")}</p>
+          </li>)}</ol>
+        </details>
+        <a className={action} download href={link().replace("?", "/table.csv?") + "&detail=steps"}>Download weight changes (CSV)</a>
+      </section>}
       <div className="flex flex-wrap gap-x-5 text-sm">
         <a className={action} href={link() + "#results"}>Link to ranking</a>
         <a className={action} download href={link().replace("?", "/table.csv?")}>Download {rows.length} teams (CSV)</a>
