@@ -3,7 +3,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { samples, seasons, type Choices } from "@lib/teamBenchmarks";
-import { similarTeams, similarityProfiles } from "@lib/teamSimilarity";
+import { matchStability, similarTeams, similarityProfiles } from "@lib/teamSimilarity";
 import { sqlTeams } from "@lib/sqlTeams";
 import { releaseLinks } from "@lib/qualityView";
 import { license } from "@lib/publicData";
@@ -25,6 +25,8 @@ export default async function SimilarPage({ searchParams }: { searchParams: Prom
   const parts = detail?.parts.slice().sort((a,b) => Math.abs(b.gap) - Math.abs(a.gap));
   const search = detail && link({match:detail.code});
   const otherYear = candidates.year;
+  const checks = matchStability(report);
+  const ranks = checks.map(c => c.rank);
 
   return <div className="mx-auto max-w-5xl space-y-5 px-4 pb-20">
     <PageHeader compact title="Similar NBA teams">Find teams with a similar statistical profile relative to their own season.</PageHeader>
@@ -91,6 +93,23 @@ export default async function SimilarPage({ searchParams }: { searchParams: Prom
             <td>{p.start.raw.toFixed(p.digits)}</td><td>{p.end.raw.toFixed(p.digits)}</td><td>{fmt(p.gap)}</td>
           </tr>)}</tbody>
         </table>
+        <section id="stability" className="scroll-mt-24 space-y-2 border-y py-3 text-sm">
+          <h3 className="text-lg font-bold">How stable is this match?</h3>
+          <p>Drop one measure at a time. Each check keeps the same {rows.length} teams and distance method.
+            Smaller distances are closer. Ranks include exact ties.</p>
+          <p>{detail.code} · Original rank {detail.rank} · Revised ranks {Math.min(...ranks)}–{Math.max(...ranks)} ·
+            {" "}Closest in {checks.filter(s => s.rank === 1).length} of {checks.length} checks</p>
+          <ol className="divide-y">
+            {checks.map(s => <li key={s.metric} className="py-2">
+              <b>Without {s.label}</b> · {detail.code} rank {s.rank} · Distance {fmt(s.score)}<br />
+              Closest at {fmt(s.lowest)} · {s.leaders.map(team =>
+                <a key={team} className={action + " mr-3"} href={link({ match:team }) + "#stability"}>{team}</a>)}
+              <p>{s.stayed} of {rows.filter(r => r.rank <= 5).length} original top-five teams still rank in the top five.</p>
+            </li>)}
+          </ol>
+          <p>Choose a team to inspect it under the original profile.</p>
+          <a className={action} download href={search.replace("?", "/table.csv?") + "&detail=stability"}>Download match checks (CSV)</a>
+        </section>
         <details className="space-y-2 text-sm">
           <summary className="cursor-pointer py-3 font-semibold">How the distance works</summary>
           <p>For each measure, subtract that season’s eligible team mean and divide by its population standard deviation.

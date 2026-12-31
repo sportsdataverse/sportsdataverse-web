@@ -11,6 +11,11 @@ const profiles = [
 ] as const;
 export const similarityProfiles = profiles.map(([id,label]) => ({id,label}));
 
+function distanceScore(parts: { gap: number }[], method: string) {
+  const average = parts.reduce((sum,p) => sum + (method === "rms" ? p.gap ** 2 : Math.abs(p.gap)),0) / parts.length;
+  return method === "rms" ? Math.sqrt(average) : average;
+}
+
 // Normalize over every eligible team in that year, before filtering the candidate list.
 function population(report: NonNullable<ReturnType<typeof benchmarks>>) {
   const mean = report.rows.reduce((sum,r) => sum + r.value, 0) / report.rows.length;
@@ -42,8 +47,7 @@ export function similarTeams({ season = "2025", compare = season, team, min, pro
         const gap = end.z - start.z;
         return { metric:f.metric, label:f.label, digits:f.digits, start, end, gap };
       });
-      const average = parts.reduce((sum,p) => sum + (distance === "rms" ? p.gap ** 2 : Math.abs(p.gap)),0) / parts.length;
-      return { code:r.code, games:r.games, parts, score:distance === "rms" ? Math.sqrt(average) : average };
+      return { code:r.code, games:r.games, parts, score:distanceScore(parts, distance) };
     }).sort((a,b) => a.score - b.score || a.code.localeCompare(b.code));
   const rows = ordered.map(r => ({ ...r, rank:1 + ordered.findIndex(t => t.score === r.score) }));
   const detail = match === undefined ? rows[0] : rows.find(r => r.code === match);
@@ -55,6 +59,22 @@ export function similarTeams({ season = "2025", compare = season, team, min, pro
   return { anchor, candidates, rows, detail, profile:group[0], label:group[1], distance, own, link };
 }
 
+export function matchStability({ rows, detail, distance }: NonNullable<ReturnType<typeof similarTeams>>) {
+  if (!detail) return [];
+  return detail.parts.map(({ metric, label }) => {
+    const scores = rows.map(r => ({
+      code: r.code, original: r.rank,
+      score: distanceScore(r.parts.filter(p => p.metric !== metric), distance),
+    }));
+    const lowest = Math.min(...scores.map(r => r.score));
+    const leaders = scores.filter(r => r.score === lowest).map(r => r.code);
+    const score = scores.find(r => r.code === detail.code)!.score;
+    const rank = (value: number) => 1 + scores.filter(r => r.score < value).length;
+    const stayed = scores.filter(r => r.original <= 5 && rank(r.score) <= 5).length;
+    return { metric, label, score, rank: rank(score), leaders, lowest, stayed };
+  });
+}
+
 export function similarityDownload(query: URLSearchParams) {
   const options: Choices = {};
   for (const key of ["season","team","compare","min","profile","distance","own","match"]) {
@@ -64,6 +84,20 @@ export function similarityDownload(query: URLSearchParams) {
   const report = similarTeams(options);
   if (!report?.detail) return null;
   const { anchor, candidates, rows, distance, profile, own, link, detail } = report;
+  if (query.has("detail")) {
+    if (query.getAll("detail").length !== 1 || query.get("detail") !== "stability") return null;
+    const data = csv(matchStability(report).map(s => ({
+      reference: anchor.focus.code, season: anchor.year, search_season: candidates.year, match: detail.code,
+      profile, method: distance, minimum_games: Number(anchor.min), same_team: own, candidates: rows.length,
+      original_rank: detail.rank, original_distance: detail.score, omitted: s.metric,
+      revised_rank: s.rank, revised_distance: s.score, closest: s.leaders.join(" "), closest_distance: s.lowest,
+      original_top_five: rows.filter(r => r.rank <= 5).length, still_top_five: s.stayed,
+      report: SITE + link({ match: detail.code }) + "#stability", reference_source: anchor.source.url,
+      reference_sha256: anchor.source.digest, source: candidates.source.url, sha256: candidates.source.digest,
+      attribution: "ESPN via SportsDataverse", license,
+    })));
+    return { data, name: "nba-match-stability.csv" };
+  }
   const data = csv(rows.map(r => ({
     rank:r.rank, team:r.code, season:candidates.year, games:r.games, distance:r.score, method:distance, profile,
     reference:anchor.focus.code, reference_season:anchor.year, reference_games:anchor.selected!.games,
