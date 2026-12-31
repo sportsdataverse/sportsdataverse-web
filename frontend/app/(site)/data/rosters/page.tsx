@@ -3,7 +3,7 @@ import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
 import {
-  compareRosters, findRosters, rosterRecord, samples, type RosterReport, type RosterSearch,
+  compareRosters, findRosters, rosterRecord, rosterOverlap, samples, type RosterReport, type RosterSearch,
 } from "@lib/rosterComparison";
 
 export const metadata = { title: "Basketball roster comparison" };
@@ -161,6 +161,33 @@ function Names({ report, search }: { report: RosterReport; search: RosterSearch 
   </section>;
 }
 
+function Overlap({ report }: { report: RosterReport }) {
+  const teams = rosterOverlap(report);
+  if (!teams.length) return null;
+  const percent = (value: number | null) => value === null ? "Unavailable" : (value * 100).toFixed(1) + "%";
+  return <section className={section} id="overlap" aria-labelledby="overlap-title">
+    <h2 className="text-xl font-bold" id="overlap-title">Name overlap across the league</h2>
+    <p>{teams.length} teams listed in both {report.a.year} and {report.b.year}. Each team is compared with itself.
+      Rank uses shared names divided by all distinct names before rounding. Ties share a rank.
+      The second estimate removes names listed on multiple teams in either season. Neither verifies player identity.</p>
+    <ul className="divide-y">{teams.filter(t => [report.a.team, report.b.team].includes(t.team)).map(t =>
+      <li key={t.team} className="py-2">
+        <b>{t.team} · Rank {t.rank} · {percent(t.overlap)}</b> ({t.both} of {t.distinct} names)<br />
+        Only in {t.first} · {t.only_first} · Only in {t.second} · {t.only_second}<br />
+        Excluding {t.excluded} multi-team names · {percent(t.single_team_overlap)} ({t.single_team_shared} of {t.single_team_distinct})
+      </li>)}</ul>
+    <details>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Compare all teams by name overlap</summary>
+      <ul>{teams.map(t => <li key={t.team}>
+        <a href={t.url} className={link}>Rank {t.rank} · {t.team} · {percent(t.overlap)}</a>
+      </li>)}</ul>
+    </details>
+    <a className={link} href={"/data/rosters/names.csv?" + new URLSearchParams({ ...report.selection, detail: "overlap" })} download>
+      Download team overlap (CSV)
+    </a>
+  </section>;
+}
+
 export default async function RostersPage({ searchParams }: { searchParams: Promise<RosterSearch> }) {
   const search = await searchParams;
   const report = compareRosters(search);
@@ -173,6 +200,7 @@ export default async function RostersPage({ searchParams }: { searchParams: Prom
     </nav>
     {report ? <>
       <Summary report={report}/>
+      <Overlap report={report}/>
       <TeamFinder report={report} search={search}/>
       <Names report={report} search={search}/>
     </> : <p role="alert">Choose an example above to compare two different rosters from the same league.</p>}
