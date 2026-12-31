@@ -80,6 +80,25 @@ export function compareRosters(input: RosterSearch | URLSearchParams) {
 
 export type RosterReport = NonNullable<ReturnType<typeof compareRosters>>;
 
+/** Compare sets of spellings, independent of name filters or the order of seasons. */
+export function rosterOverlap({ a, b, selection }: RosterReport) {
+  if (a.year === b.year) return [];
+  const rows = [...a.season.teams.keys()].flatMap(team => {
+    if (!b.season.teams.has(team)) return [];
+    const pair = compareRosters({ ...selection, a: team, b: team })!;
+    const unflagged = pair.rows.filter(r => !r.flagged);
+    const shared = unflagged.filter(r => r.group === "Both").length;
+    return [{
+      team, first: a.year, second: b.year, both: pair.shared, distinct: pair.total,
+      only_first: pair.a.players.size - pair.shared, only_second: pair.b.players.size - pair.shared,
+      overlap: pair.shared / pair.total, excluded: pair.flagged, single_team_shared: shared,
+      single_team_distinct: unflagged.length, single_team_overlap: unflagged.length ? shared / unflagged.length : null,
+      url: "/data/rosters?" + new URLSearchParams(pair.selection) + "#compare",
+    }];
+  }).sort((x, y) => y.overlap - x.overlap || alpha.compare(x.team, y.team));
+  return rows.map(row => ({ rank: 1 + rows.findIndex(r => r.overlap === row.overlap), ...row }));
+}
+
 export function findRosters(report: RosterReport, year: string, team: string) {
   const season = archive.find(s => s.league === report.selection.league && s.year === year);
   if (!season || team.length > 64) return [];
@@ -93,6 +112,18 @@ export function rosterRecord(ref: string) {
 
 export function rosterCsv(search: URLSearchParams) {
   const report = compareRosters(search);
+  if (search.has("detail")) {
+    if (!report || search.getAll("detail").length !== 1 || search.get("detail") !== "overlap" ||
+        ["name", "sample", "repeated"].some(k => search.has(k))) return null;
+    const teams = rosterOverlap(report);
+    if (!teams.length) return null;
+    return csv(teams.map(r => ({
+      ...r, url: SITE + r.url, league: report.selection.league, match_basis: "Exact spelling only. Identity unverified.",
+      source_a: report.a.season.source.url, sha256_a: report.a.season.source.sha256,
+      source_b: report.b.season.source.url, sha256_b: report.b.season.source.sha256,
+      attribution: "ESPN via SportsDataverse", license,
+    })));
+  }
   if (!report?.rows.length) return null;
   const { a, b, rows } = report;
   return csv(rows.map(row => ({
