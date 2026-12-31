@@ -28,6 +28,7 @@ const ECOSYSTEMS: { key: Ecosystem; head: string; note: string }[] = [
 ];
 
 function SheetCard({ s }: { s: Cheatsheet }) {
+  const covers = [...(s.alsoCovers?.packages ?? []), ...s.covers];
   return (
     <div className="group flex flex-col rounded-lg border border-border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
       <div className="flex items-baseline justify-between gap-3">
@@ -41,9 +42,9 @@ function SheetCard({ s }: { s: Cheatsheet }) {
       <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted-foreground">
         {s.blurb}
       </p>
-      {s.covers.length > 1 ? (
+      {covers.length > 1 ? (
         <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-          covers {s.covers.join(" · ")}
+          covers {covers.join(" · ")}
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">

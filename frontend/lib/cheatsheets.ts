@@ -21,6 +21,11 @@ export type Cheatsheet = {
   title: string;
   /** Packages this sheet documents; drives the package-card lookup. */
   covers: string[];
+  /**
+   * Packages this sheet also documents that have a sheet of their own. Their
+   * card keeps its own sheet and adds a second link, with `label` as its text.
+   */
+  alsoCovers?: { packages: string[]; label: string };
   ecosystem: Ecosystem;
   /** Distinct content pages — NOT the PDF's page count, which multiplies by variant. */
   pages: number;
@@ -142,14 +147,15 @@ export const SHEETS: Cheatsheet[] = [
   {
     file: "sdvplotR-cfb4th-cfbseedR.pdf",
     title: "sdvplotR · cfb4th · cfbseedR",
-    // sdvplotR keeps its own sheet. cfbplotR is retired; its card points here
-    // for the cfbplotR -> sdvplotR map on page 1.
+    // sdvplotR keeps its own sheet and links this one second. cfbplotR is
+    // retired; its card points here for the cfbplotR -> sdvplotR map on page 1.
     covers: ["cfbplotR", "cfb4th", "cfbseedR"],
+    alsoCovers: { packages: ["sdvplotR"], label: "College football cheat sheet" },
     ecosystem: "R",
     pages: 2,
     variants: "light + dark",
     blurb:
-      "The college football toolkit sheet: team logos and scales in plots with sdvplotR (league = \"cfb\"), fourth-down decision modelling, and season simulation with CFP seeding.",
+      "The college football toolkit sheet: team and conference logos, headshots, tables and fields with sdvplotR 0.3.0 (league = \"cfb\"), fourth-down decisions back to 2004 with cfb4th 0.3.0, and season simulation with CFP seeding in cfbseedR 0.3.0.",
     docs: "https://cfbseedR.sportsdataverse.org",
   },
   {
@@ -255,4 +261,14 @@ export function cheatsheetHref(title: unknown, repoType?: unknown): string | nul
   }
   const file = Object.hasOwn(BY_PACKAGE, k) ? BY_PACKAGE[k] : undefined;
   return file ? `/cheatsheets/${file}` : null;
+}
+
+/** Further sheets for a package, beside its own: `alsoCovers` seen from the card. */
+export function extraCheatsheets(title: unknown): { href: string; label: string }[] {
+  const k = key(title);
+  return SHEETS.flatMap((s) =>
+    s.alsoCovers?.packages.some((p) => key(p) === k)
+      ? [{ href: sheetHref(s), label: s.alsoCovers.label }]
+      : []
+  );
 }

@@ -29,7 +29,7 @@ function Status({ status, id, name }: { status: DirectoryStatus; id: string; nam
 }
 
 export default function PackageCard({ pkg, status }: { pkg: DirectoryPackage; status: DirectoryStatus }) {
-  const { title, repoType, docsHref, sourceHref, releaseHref, dataRepoHref, sheet, cran, doi, logoHref } = pkg;
+  const { title, repoType, docsHref, sourceHref, releaseHref, dataRepoHref, sheet, extraSheets, cran, doi, logoHref } = pkg;
   const name = title + " · " + repoType;
   const logo = logoHref && logoHref.startsWith("https://") && logoHosts.has(new URL(logoHref).hostname);
   return <article className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground wrap-anywhere sm:p-5">
@@ -50,6 +50,7 @@ export default function PackageCard({ pkg, status }: { pkg: DirectoryPackage; st
       {releaseHref && <a href={releaseHref} aria-label={name + " release"} className={link}>Release</a>}
       {dataRepoHref && <a href={dataRepoHref} aria-label={name + " data repository"} className={link}>Data</a>}
       {sheet && <a href={sheet} download aria-label={name + " PDF cheat sheet"} className={link}>PDF cheat sheet</a>}
+      {extraSheets.map(s => <a key={s.href} href={s.href} download aria-label={name + " " + s.label + " (PDF)"} className={link}>{s.label}</a>)}
       {cran && <a href={cran} aria-label={name + " on CRAN"} className={link}>CRAN</a>}
       {doi && <a href={"https://doi.org/" + doi} aria-label={name + " DOI " + doi} className={link}>DOI</a>}
     </div>
