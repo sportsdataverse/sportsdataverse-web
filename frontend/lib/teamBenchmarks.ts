@@ -47,6 +47,29 @@ export function benchmarks({ season = "2025", metric = "avgPoints", min = "82", 
   return { rows, focus, selected, history, label, key, year, min, median, digits, ascending, source, link };
 }
 
+/** Hold the reported value fixed. Only the eligible comparison group changes. */
+export function benchmarkStability(report: NonNullable<ReturnType<typeof benchmarks>>) {
+  const { year, focus, key, source } = report;
+  const games = report.history.find(h => h.year === year)!.games;
+  return samples.map(min => {
+    const { rows, selected, median, link } = benchmarks({
+      season: String(year), team: focus.code, metric: key, min,
+    })!;
+    const ahead = selected ? selected.rank - 1 : null;
+    const tied = selected ? rows.filter(r => r.value === selected.value).length - 1 : null;
+    const behind = ahead !== null && tied !== null ? rows.length - 1 - ahead - tied : null;
+    const fraction = behind !== null && rows.length > 1 ? behind / (rows.length - 1) : null;
+    return {
+      season: year, team: focus.code, metric: key, games, minimum_games: Number(min),
+      teams: rows.length, games_short: Math.max(0, Number(min) - games),
+      rank: selected?.rank ?? null, ahead, tied, behind, fraction_beaten: fraction,
+      median, gap: selected?.gap ?? null, reference_minimum: Number(report.min),
+      places_gained: selected && report.selected ? report.selected.rank - selected.rank : null,
+      report: SITE + link(), source: source.url, sha256: source.digest, attribution: "ESPN via SportsDataverse", license,
+    };
+  });
+}
+
 export function benchmarkDownload(search: URLSearchParams) {
   const filters: Choices = {};
   for (const key of ["season", "team", "min", "metric"]) {
@@ -55,6 +78,10 @@ export function benchmarkDownload(search: URLSearchParams) {
   }
   const report = benchmarks(filters);
   if (!report) return null;
+  if (search.has("detail")) {
+    if (search.getAll("detail").length !== 1 || search.get("detail") !== "stability") return null;
+    return { data: csv(benchmarkStability(report)), name: "nba-" + report.year + "-" + report.focus.code + "-stability.csv" };
+  }
   const { source, year, key, rows, min, median, link } = report;
   const data = csv(rows.map(r => ({
     year, minimum_games: Number(min), metric: key, rank: r.rank, team: r.code, games: r.games,
