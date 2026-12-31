@@ -1,6 +1,7 @@
+import { cache } from "react";
 import { optionalRead } from "./optionalRead.ts";
 import { unstable_cache } from "next/cache";
-import { listDbStatuses } from "@lib/platform/dbStatus";
+import { readWarehouseFigures } from "@lib/platform/dbStatus";
 import { listRepoTags } from "@lib/platform/github";
 import { siteFacts, type SiteFacts, type WarehouseStatus } from "@lib/warehouseFigures";
 
@@ -19,12 +20,11 @@ export type WarehouseSnapshot = { status: WarehouseStatus; releaseTags: string[]
 
 const cachedStatus = unstable_cache(
   async (): Promise<NonNullable<WarehouseStatus>> => {
-    const s = (await listDbStatuses()).find((d) => d.source === "sdv-db");
+    const s = await readWarehouseFigures();
     if (!s) throw new Error("no sdv-db heartbeat");
-    // only the fields the public pages read, never the whole heartbeat document
-    return { ok: s.ok, row_estimate: s.row_estimate, table_count: s.table_count, error: s.error, collected_at: s.collected_at };
+    return s;
   },
-  ["warehouse-status-v1"],
+  ["warehouse-status-v2"],
   { revalidate: 3600 }
 );
 
@@ -36,13 +36,13 @@ const cachedReleaseTags = unstable_cache(
   { revalidate: 3600 }
 );
 
-export async function warehouseSnapshot(): Promise<WarehouseSnapshot> {
+export const warehouseSnapshot = cache(async (): Promise<WarehouseSnapshot> => {
   const [status, releaseTags] = await Promise.all([
     optionalRead("Warehouse heartbeat", 3000, () => cachedStatus()),
     optionalRead("Release tags", 3000, () => cachedReleaseTags()),
   ]);
   return { status, releaseTags };
-}
+});
 
 export async function getSiteFacts(): Promise<SiteFacts> {
   return siteFacts(await warehouseSnapshot());

@@ -3,9 +3,9 @@ import Link from "next/link";
 import Contact from "@components/Contact";
 import PageHeader from "@components/site/PageHeader";
 import SupportCallout from "@components/site/SupportCallout";
-import { tickerPackageCount } from "@lib/tickerReads";
+import { tickerReads } from "@lib/tickerReads";
 import { PROSE_MEASURE } from "@lib/prose";
-import { getSiteFacts } from "@lib/siteFacts";
+import { packageCaption } from "@lib/packageSnapshot";
 import { aboutOpenData, leagueLabels } from "@lib/warehouseFigures";
 
 export const metadata: Metadata = {
@@ -37,7 +37,7 @@ const PILLARS = (openData: string) => [
 ];
 
 export default async function AboutPage() {
-  const [count, facts] = await Promise.all([tickerPackageCount(), getSiteFacts()]);
+  const { packages, facts } = await tickerReads();
   const leagues = facts.leagues ? leagueLabels(facts.leagues) : null;
   return (
     <div className="mx-auto max-w-4xl px-4">
@@ -53,7 +53,7 @@ export default async function AboutPage() {
           </p>
           <p>
             So we built the connective tissue. Today the SportsDataverse is a
-            family of {count != null ? `${count} ` : ""}open-source packages and data
+            family of open-source packages and data
             repositories maintained by contributors across the sports analytics
             community, founded and led by{" "}
             <a
@@ -110,6 +110,7 @@ export default async function AboutPage() {
                 {p.title}
               </h2>
               <p className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">
+                {p.href === "/packages" && packages ? `${packageCaption(packages)}. ` : ""}
                 {p.body}
               </p>
               <Link

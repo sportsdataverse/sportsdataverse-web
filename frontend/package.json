@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node --experimental-strip-types scripts/package-snapshot.mjs --build",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
