@@ -104,3 +104,34 @@ test("failure after connect also releases the client before the next attempt", a
   assert.equal(connect.mock.callCount(), 1);
   assert.equal(close.mock.callCount(), 1);
 });
+
+test("a stalled connection and cleanup keep subsequent bursts on one attempt", async t => {
+  const { connect, close } = mockConnections(t);
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  const stalled = Promise.withResolvers<void>();
+  const cleanup = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  connect.mock.mockImplementationOnce(async function (this: MongoClient) {
+    await stalled.promise;
+    return this;
+  });
+  close.mock.mockImplementationOnce(async () => {
+    closing.resolve();
+    await cleanup.promise;
+  });
+  const first = await load();
+  const request = first.connectToDatabase();
+  const second = await load();
+  const burst = () => Array.from({ length: 30 }, () => second.connectToDatabase());
+  assert.ok(burst().every(p => p === request));
+  stalled.reject(new Error("synthetic failure"));
+  await closing.promise;
+  assert.ok(burst().every(p => p === request));
+  assert.equal(connect.mock.callCount(), 1);
+  cleanup.resolve();
+  await assert.rejects(request, /synthetic failure/);
+  await Promise.all(burst());
+  assert.equal(connect.mock.callCount(), 2);
+  assert.equal(close.mock.callCount(), 1);
+});
