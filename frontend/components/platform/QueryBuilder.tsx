@@ -33,6 +33,7 @@ import { invalidFilterKeys } from "@lib/platform/queryKeys";
 import ResultsGrid from "@components/platform/ResultsGrid";
 import { columnTip, tableTip } from "@lib/platform/glossary";
 import {
+  maxValueLength,
   EMPTY_GRID,
   gridViewParams,
   queryViewParams,
@@ -51,6 +52,7 @@ const OPERATORS = [
   { suffix: "__lt", label: "<" },
   { suffix: "__lte", label: "≤" },
   { suffix: "__like", label: "like" },
+  { suffix: "__in", label: "one of" },
 ] as const;
 
 /** The API's curated typed filter params (mirror of sdv-db curation filter_keys):
@@ -456,7 +458,7 @@ export default function QueryBuilder({
                         )
                       }
                     >
-                      <SelectTrigger className="w-20 font-mono text-xs">
+                      <SelectTrigger className="w-24 font-mono text-xs">
                         <SelectValue placeholder="=" />
                       </SelectTrigger>
                       <SelectContent>
@@ -475,7 +477,8 @@ export default function QueryBuilder({
                       className="w-44 font-mono text-xs"
                       aria-invalid={f.value !== "" && invalid.has(f.column + f.op)}
                       aria-describedby={f.value !== "" && invalid.has(f.column + f.op) ? filterErrorId : undefined}
-                      placeholder="value"
+                      placeholder={f.op === "__in" ? "BUF, KC" : "value"}
+                      maxLength={maxValueLength(f.op)}
                       value={f.value}
                       onChange={(e) =>
                         setFilters((fs) =>

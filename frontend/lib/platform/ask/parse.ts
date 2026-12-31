@@ -13,8 +13,9 @@
  *   its words go back to `ignored`.
  * - College teams come from a generated list (college.ts) and filter on `team_id`. A name two teams share
  *   ("Miami", "Washington" with no league said) is never guessed.
- * - Filters are ANDed and hold one value each, so "or" between two teams, a negated threshold, "last 5 games" and
- *   the like can't be a filter: they go to `ignored` with the filters they touch. What the grammar covers and why
+ * - Filters are ANDed. Teams, positions or years joined by "or" or "and" are one filter holding a list ("Bills or
+ *   Chiefs" is `pos_team__in=BUF,KC`). An "or" across columns, a negated threshold or list, "last 5 games" and the
+ *   like can't be a filter: they go to `ignored` with the filters they touch. What the grammar covers and why
  *   is in docs/superpowers/specs/2026-12-30-ask-or-negation-time-scope.md.
  * - The state is read back through the page's own codec (parseQueryView / parseGridView), so the
  *   Ask box can never write a URL the page would not accept from a shared link.
@@ -232,7 +233,7 @@ const SAMPLE_ALIASES: [string[], { key: string; table?: string }][] = [
 
 // --- comparators -----------------------------------------------------------------------------------
 
-type Op = "" | "__ne" | "__gt" | "__gte" | "__lt" | "__lte";
+type Op = "" | "__ne" | "__gt" | "__gte" | "__lt" | "__lte" | "__in";
 type Cmp = Op | "better" | "worse";
 /** `prefix`: the number usually leads its metric ("min 200 dropbacks"), else it follows one ("EPA over 0.2"). */
 const CMPS: [string[], { op: Cmp; prefix: boolean }][] = (
@@ -250,7 +251,7 @@ const POSTFIX: [string[], Op][] = [
   [["or", "more"], "__gte"], [["or", "higher"], "__gte"], [["or", "better"], "__gte"],
   [["or", "less"], "__lte"], [["or", "fewer"], "__lte"], [["or", "lower"], "__lte"],
 ];
-const OP_SYMBOL: Record<Op, string> = { "": "=", __ne: "≠", __gt: ">", __gte: "≥", __lt: "<", __lte: "≤" };
+const OP_SYMBOL: Record<Op, string> = { "": "=", __ne: "≠", __gt: ">", __gte: "≥", __lt: "<", __lte: "≤", __in: "one of" };
 
 // --- or, not, time ------------------------------------------------------------------------------
 
@@ -640,7 +641,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
   // 6. seasons: "2025", "since 2020", "2020-2024", "from 2019 to 2021", "last season"; a year right before a metric is not one
   const isYear = (t?: Tok) => !!t && !t.used && !!t.num && /^(19|20)\d\d$/.test(t.raw);
   const season = (op: Op, ids: number[], year: string) =>
-    add({ id: `season${op}`, kind: "season", label: op ? `Season ${OP_SYMBOL[op]}` : "Season", display: year, params: [[`season${op}`, year]], span: null }, ids);
+    add({ id: `season${op}`, kind: "season", label: op ? `Season ${OP_SYMBOL[op]}` : "Season", display: year.replaceAll(",", ", "), params: [[`season${op}`, year]], span: null }, ids);
   const SINCE: Record<string, Op> = { since: "__gte", after: "__gt", before: "__lt", until: "__lte", through: "__lte", thru: "__lte" };
   const prevOp = (i: number): Op => (toks[i - 1] && !toks[i - 1].used && SINCE[toks[i - 1].w]) || "";
   const seasonSchema = league ?? drafts.find((d) => d.chip.kind === "team")?.schema ?? ctx.base?.schema ?? "";
@@ -667,13 +668,14 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
       (!!mentionAt(end) && next.w !== "games") || !!negatorAt(end) || (!Object.hasOwn(SINCE, w) && FILLER.has(next.w) && !["than", "to"].includes(next.w));
     return op && ends ? { op, end } : null;
   };
+  const lists: { years: string[]; ids: number[] }[] = [];
   for (let i = 0; i < toks.length; i++) {
     if (!isYear(toks[i]) || mentionAt(nextIdx(i + 1))) continue;
     const gap = question.slice(toks[i].end, toks[i + 1]?.start ?? toks[i].end);
     const between = toks[i + 1]?.w === "and" && ["between", "from"].includes(toks[i - 1]?.w);
     const joiner = between || (toks[i + 1] && ["to", "through", "thru"].includes(toks[i + 1].w)) ? i + 1 : -1;
     const second = joiner > 0 ? i + 2 : /^\s*[-–]\s*$/.test(gap) ? i + 1 : -1;
-    // "2022, 2023 and 2024" or "2024 or 2025": a range when no year is skipped, else more than one filter can hold
+    // "2022, 2023 and 2024" or "2024 or 2025": a range when no year is skipped, else a list
     const years = second > 0 && isYear(toks[second]) ? [i, second] : [i];
     const span = years.length > 1;
     for (let k = i; !span; ) {
@@ -690,7 +692,9 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     let end = open ? open.end : last + 1;
     // "2020 and before 2023" is two spans; "since 2018 and before 2022" is one
     const apart = open && !open.op && !op;
-    if (apart || (years.length > 1 && (op || (!span && ys.some((y, n) => n > 0 && y !== ys[n - 1] + 1))))) refuse(range(from, end));
+    const skips = !span && ys.some((y, n) => n > 0 && y !== ys[n - 1] + 1);
+    if (apart || (years.length > 1 && (op || (skips && open)))) refuse(range(from, end));
+    else if (skips) lists.push({ years: [...new Set(ys)].map(String), ids: range(from, end) });
     // "2024 or later", "since 2020 or later", "2023-2024 or later"
     else if (open?.op && (!op || op.slice(0, 4) === open.op.slice(0, 4)))
       season(op || open.op, range(from, end), String(open.op === "__gte" ? Math.min(...ys) : Math.max(...ys)));
@@ -704,10 +708,17 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     i = end - 1;
   }
 
+  // "2022 or 2025": a list, unless another season is asked for too, since every filter must hold
+  for (const { years, ids } of lists) {
+    if (lists.length > 1 || relatives.length || drafts.some((d) => d.chip.kind === "season")) refuse(ids);
+    else season(years.length > 1 ? "__in" : "", ids, years.join(","));
+  }
+
   // "last season or this season", "2023 and last season": one of the two alone is half a condition, so neither holds.
   // "since 2020 and before last season" is one span.
   const times = [
     ...relatives,
+    ...lists.filter(({ ids }) => refused.has(ids[0])).map(({ ids }) => ({ op: "", toks: ids })),
     ...[...drafts, ...repeats].filter((d) => d.chip.kind === "season").map((d) => ({ op: d.chip.id.slice("season".length), toks: d.toks })),
   ].sort((a, b) => a.toks[0] - b.toks[0]);
   times.forEach((a, n) => {
@@ -721,29 +732,50 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     refuse(range(a.toks[0], b.toks[b.toks.length - 1] + 1));
   });
 
-  // 6b. "or", "and" between two teams or two positions, and "not". One filter holds one value and every filter must
-  // hold, so a filter one of these words changes is dropped and its words are reported.
+  // 6b. "or", "and" between teams or positions, and "not". Teams of one league, or positions of one table, become a
+  // list. Every filter must hold, so any other filter one of these words changes is dropped and its words are reported.
   const filterAt = (i: number) => drafts.find((d) => d.toks.includes(i));
   const stops = (i: number) => !toks[i] || (!toks[i].used && !refused.has(i) && FILLER.has(toks[i].w) && !LINK.has(toks[i].w));
   const punct = (i: number, j: number) => /[,;.?!()]/.test(question.slice(toks[i].end, toks[j].start));
   const JOINS = new Set(["and", "or", "nor"]);
   const same = (a: Draft, b: Draft) => String(a.chip.params) === String(b.chip.params);
+  /** One chip for "Bills, Chiefs or Jets": the last pair of each holds the value, and what comes before it (a position's
+   *  table) must agree. */
+  const listChip = (all: Draft[]): Chip | null => {
+    const parts = all.map((d) => ({ head: d.chip.params.slice(0, -1), last: d.chip.params[d.chip.params.length - 1], d }));
+    const [{ head, last, d }] = parts;
+    // a whole table ("receivers or defenses") is no value of a column, and no two leagues share a team column
+    if (last[0] === "table" || parts.some((p) => String(p.head) !== String(head) || p.last[0] !== last[0] || p.d.schema !== d.schema)) return null;
+    const values = [...new Set(parts.map((p) => p.last[1]))];
+    const names = [...new Set(parts.map((p) => p.d.chip.display.split(" · ").pop()!))];
+    const pre = d.chip.kind === "table" ? `${head[0][1]} · ` : "";
+    return { ...d.chip, id: d.chip.kind === "table" ? "table" : `${last[0]}__in`, display: pre + names.join(" or "), params: [...head, [`${last[0]}__in`, values.join(",")]], span: null };
+  };
   for (const kind of ["team", "table"] as const) {
     const all = [...drafts, ...repeats].filter((d) => d.chip.kind === kind).sort((a, b) => a.toks[0] - b.toks[0]);
+    let listed = all.length > 1; // every one joined to the next, with nothing between that a list can't say
     const clash = all.flatMap((d, n) => {
       const next = all[n + 1];
-      if (!next || same(d, next)) return [];
+      if (!next) return [];
       const [from, to] = [d.toks[d.toks.length - 1], next.toks[0]];
       const gap = range(from + 1, to);
       const joined = /^\s*[,/&]\s*$/.test(question.slice(toks[from].end, toks[to].start));
       // "the Chiefs or who are on the Bills", "on Alabama and not on Georgia": nothing but small words
       const small = gap.some((i) => JOINS.has(toks[i].w)) && gap.every((i) => !toks[i].used && (FILLER.has(toks[i].w) || JOINS.has(toks[i].w) || toks[i].w === "not"));
+      if (!(joined || small) || gap.some((i) => ["not", "nor"].includes(toks[i].w))) listed = false;
+      if (same(d, next)) return [];
       if (!joined && !small && gap.some((i) => stops(i) || OPPONENT.has(toks[i].w))) return [];
       return joined || gap.some((i) => JOINS.has(toks[i].w)) ? [d, next] : [];
     });
     if (!clash.length) continue;
     drafts.filter((d) => d.chip.kind === kind).forEach(withdraw);
-    // "WRs and TEs" are both in the receiving table: the table stays, the position can't
+    const chip = listed ? listChip(all) : null;
+    if (chip) {
+      const ids = range(all[0].toks[0], all[all.length - 1].toks[all[all.length - 1].toks.length - 1] + 1);
+      add(chip, ids, { column: all[0].column, schema: all[0].schema, onlyTable: all[0].onlyTable });
+      continue;
+    }
+    // "WRs and not TEs" are both in the receiving table: the table stays, the position can't
     const table = clash[0].chip.params[0][1];
     const first = clash[0].toks[0];
     const denied = [1, 2].some((n) => negatorAt(first - n)?.end === first);
@@ -796,7 +828,7 @@ export function parseAsk(question: string, ctx: AskContext = {}): AskResult {
     const d = filterAt(k);
     const plainTeam = d?.chip.kind === "team";
     // "neither … nor" denies two things and one filter holds one value, so what each half names is only dropped
-    if (not && !["neither", "nor"].includes(toks[i].w) && d && d.toks[0] === k && (plainTeam || d.chip.id === "season")) {
+    if (not && !["neither", "nor"].includes(toks[i].w) && d && d.toks[0] === k && ((plainTeam && !d.chip.id.endsWith("__in")) || d.chip.id === "season")) {
       const [[key, value]] = d.chip.params;
       d.chip = { ...d.chip, id: `${key}__ne`, label: `${d.chip.label} ≠`, params: [[`${key}__ne`, value]] };
       d.toks = [...range(i, not.end), ...d.toks];
@@ -916,6 +948,10 @@ export function editChip(chip: Chip, text: string): Chip | null {
     const m = metricOf(key.split("__")[0]);
     const v = m ? metricValue(m, { v: Number(n[1]), pct: n[2] === "%", plus: false, int: false }) : null;
     return v === null ? null : { ...chip, display: showValue(v, isPct(m)), params: [[key, fmt(v)]] };
+  }
+  if (chip.kind === "season" && key.endsWith("__in")) {
+    const years = t.split(/[\s,]+/).filter(Boolean);
+    return years.length && years.every((y) => /^(19|20)\d\d$/.test(y)) ? { ...chip, display: years.join(", "), params: [[key, years.join(",")]] } : null;
   }
   if (chip.kind === "season") return /^(19|20)\d\d$/.test(t) ? { ...chip, display: t, params: [[key, t]] } : null;
   if (chip.kind === "limit") {

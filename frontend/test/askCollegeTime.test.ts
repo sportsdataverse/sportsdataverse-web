@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLEGE_NAMES, SPORT_OF } from '../lib/platform/ask/college.ts';
-import { askHref, parseAsk, type AskContext } from '../lib/platform/ask/parse.ts';
+import { editChip, askHref, parseAsk, type AskContext } from '../lib/platform/ask/parse.ts';
 import { seasonsAt } from '../lib/platform/ask/season.ts';
 
 const SCHEMAS = ['cfb', 'nfl', 'nba', 'mbb', 'wbb'];
@@ -158,9 +158,21 @@ check([
   ['nfl', 'QBs in 2024 or 2025', `${NFL}&season__gte=2024&season__lte=2025`, []],
   ['nfl', 'QBs in 2022, 2023 and 2024', `${NFL}&season__gte=2022&season__lte=2024`, []],
   // the rest of "or": both sides go, none is picked
-  ['nfl', 'QBs in 2022 or 2025', NFL, ['2022 or 2025']],
-  ['nfl', 'Bills or Chiefs QBs', NFL, ['Bills or Chiefs']],
-  ['nfl', 'Bills and Chiefs QBs', NFL, ['Bills', 'Chiefs']],
+  ['nfl', 'QBs in 2022 or 2025', `${NFL}&season__in=2022%2C2025`, []],
+  ['nfl', 'Bills or Chiefs QBs', `${NFL}&pos_team__in=BUF%2CKC`, []],
+  ['nfl', 'Bills, Chiefs, or Jets QBs 2024', `${NFL}&season=2024&pos_team__in=BUF%2CKC%2CNYJ`, []],
+  ['nfl', 'QBs in 2019, 2021 or 2024', `${NFL}&season__in=2019%2C2021%2C2024`, []],
+  // a list is one column's: two leagues, two tables or a second season filter are not one
+  ['nfl', 'Chiefs or Alabama QBs', NFL, ['Chiefs or Alabama']],
+  ['nfl', 'Chiefs QBs or Bills QBs', NFL, ['Chiefs', 'or Bills QBs']],
+  ['nfl', 'QBs in 2022 or 2025 or last season', NFL, ['2022 or 2025 or last season']],
+  ['nfl', 'QBs since 2020 or 2022', NFL, ['since 2020 or 2022']],
+  // no filter says "none of these"
+  ['nfl', 'QBs not on the Bills or Chiefs', NFL, ['not', 'Bills or Chiefs']],
+  ['nfl', 'QBs except the Bills or Chiefs', NFL, ['except', 'Bills or Chiefs']],
+  ['nfl', 'QBs against the Bills or Chiefs', NFL, ['against', 'Bills or Chiefs']],
+  ['nfl', 'QBs not in 2020 or 2022', NFL, ['not', '2020 or 2022']],
+  ['nfl', 'Bills and Chiefs QBs', `${NFL}&pos_team__in=BUF%2CKC`, []],
   ['nfl', 'QBs with EPA/play over 0.2 or success rate over 50%', NFL, ['EPA/play over 0.2 or success rate over 50%']],
   ['nfl', 'QBs with at least 10 games or 200 dropbacks', NFL, ['at least 10 games or 200 dropbacks']],
   // "and" between thresholds is what every filter already does
@@ -178,11 +190,11 @@ check([
   ['nfl', 'QBs not between 2020 and 2022', NFL, ['not', '2020', '2022']],
   ['nfl', 'QBs with no more than 10 games', `${NFL}&games__lte=10`, []], // a comparator, not a negation
   // both positions are in one table: the table stays, the position can't
-  ['nfl', 'WRs and TEs with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024', ['WRs', 'TEs']],
-  ['nfl', 'WR or TE with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024', ['WR or TE']],
+  ['nfl', 'WRs and TEs with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024&position_group__in=WR%2CTE', []],
+  ['nfl', 'WR or TE with 80+ receptions 2024', 'schema=nfl&table=receiving&comp__gte=80&season=2024&position_group__in=WR%2CTE', []],
   ['nfl', 'not WRs or TEs 2024', 'schema=nfl&table=passing&season=2024', ['not WRs or TEs']],
   ['nfl', 'WRs, TEs and RBs 2024', 'schema=nfl&table=passing&season=2024', ['WRs, TEs', 'RBs']],
-  ['nfl', 'Bills/Chiefs QBs', NFL, ['Bills/Chiefs']],
+  ['nfl', 'Bills/Chiefs QBs', `${NFL}&pos_team__in=BUF%2CKC`, []],
   ['nfl', 'QBs 2024/2025', `${NFL}&season__gte=2024&season__lte=2025`, []],
   // "or" with a word no filter holds changes nothing; with a number or a metric it is half of a condition
   ['nfl', 'Chiefs QBs home or away 2024', `${NFL}&pos_team=KC&season=2024`, ['home or away']],
@@ -195,7 +207,7 @@ check([
   ['nfl', 'QBs with 10+ games, or 200+ dropbacks', NFL, ['10+ games, or 200+ dropbacks']],
   ['nfl', 'QBs on the Chiefs or so, in 2024', `${NFL}&pos_team=KC&season=2024`, ['or so']],
   ['nfl', 'Chiefs QBs home or away against the Bills 2024', `${NFL}&pos_team=KC&season=2024`, ['home or away against', 'Bills']],
-  ['nfl', 'QBs who are on the Chiefs or who are on the Bills', NFL, ['Chiefs or', 'Bills']],
+  ['nfl', 'QBs who are on the Chiefs or who are on the Bills', `${NFL}&pos_team__in=KC%2CBUF`, []],
   ['nfl', 'Chiefs QBs with or without 200+ dropbacks', `${NFL}&pos_team=KC`, ['or without 200+ dropbacks']],
   ['nfl', 'QBs, Chiefs or 2024', NFL, ['Chiefs or 2024']],
   ['nfl', 'QBs with 10 games or 200 dropbacks or more', NFL, ['10 games or 200 dropbacks or more']],
@@ -303,7 +315,7 @@ check([
   ['cfb', 'QBs on the team called Ohio State Buckeyes', `${CFB}&team_id=194`, ['team called']],
   ['cfb', 'clemson freshman QBs', `${CFB}&team_id=228`, ['freshman']],
   ['cfb', 'Rice freshman QBs', `${CFB}&team_id=242`, ['freshman']],
-  ['cfb', 'rice or marshall wrs', 'schema=cfb&table=receiving&position_group=WR', ['rice or marshall']],
+  ['cfb', 'rice or marshall wrs', 'schema=cfb&table=receiving&position_group=WR&team_id__in=242%2C276', []],
   ['cfb', 'Washington QBs named Penix', `${CFB}&team_id=264`, ['named Penix']],
 
   // seasons by the calendar
@@ -313,9 +325,9 @@ check([
   ['nfl', 'Alabama QBs this season', `${CFB}&team_id=333&season=2026`, []],
   ['mbb', 'Kansas this season', 'schema=mbb&table=player_box&team_id=2305&season=2027', []],
   // the season is the league's that is left once the teams are dropped
-  ['mbb', 'Chiefs or Bills this season', 'schema=mbb&table=player_box&season=2027', ['Chiefs or Bills']],
-  ['mbb', 'Chiefs or Bills since last season', 'schema=mbb&table=player_box&season__gte=2026', ['Chiefs or Bills']],
-  ['nba', 'Chiefs or Bills this season', 'schema=cfb&table=', ['Chiefs or Bills this season']],
+  ['mbb', 'Chiefs or Bills this season', 'schema=nfl&table=player_box&season=2026&pos_team__in=KC%2CBUF', []],
+  ['mbb', 'Chiefs or Bills since last season', 'schema=nfl&table=player_box&season__gte=2025&pos_team__in=KC%2CBUF', []],
+  ['nba', 'Chiefs or Bills this season', 'schema=nfl&table=player_box&season=2026&pos_team__in=KC%2CBUF', []],
   // two seasons joined, one of them relative: neither half alone
   ['nfl', 'QBs last season or this season', NFL, ['last season or this season']],
   ['nfl', 'QBs 2023 or last season', NFL, ['2023 or last season']],
@@ -323,7 +335,7 @@ check([
   ['nfl', 'QBs since 2020 and before last season', `${NFL}&season__lt=2025&season__gte=2020`, []],
   ['nfl', 'QBs last season, 10+ games', `${NFL}&games__gte=10&season=2025`, []],
   // small words between two teams don't part them
-  ['cfb', 'QBs on Alabama and on Georgia', CFB, ['Alabama', 'Georgia']],
+  ['cfb', 'QBs on Alabama and on Georgia', `${CFB}&team_id__in=333%2C61`, []],
   ['cfb', 'QBs on Alabama or not on Georgia', CFB, ['Alabama or not', 'Georgia']],
   // shorter stretches: the tables are one row a season
   ['nfl', 'QBs last week', NFL, ['last week']],
@@ -359,9 +371,23 @@ test('"this season" turns over at midnight in New York, and has no answer betwee
   assert.equal(url('nfl', 'QBs last season', july), `${NFL}&season=2025`);
 });
 
+test('a list is one chip that names every value and the words it came from', () => {
+  const question = 'WRs and TEs on the Bills or Chiefs in 2022 or 2024';
+  const chips = ask('nfl', question).chips.filter((c) => c.kind !== 'league').sort((a, b) => a.label.localeCompare(b.label));
+  assert.deepEqual(chips.map((c) => [c.label, c.display, c.span && question.slice(...c.span)]), [
+    ['Season one of', '2022, 2024', '2022 or 2024'],
+    ['Table', 'receiving · WR or TE', 'WRs and TEs'],
+    ['Team', 'BUF or KC', 'Bills or Chiefs'],
+  ]);
+  const [season] = chips;
+  assert.deepEqual(editChip(season, '2021, 2023')?.params, [['season__in', '2021,2023']]);
+  assert.equal(editChip(season, '2021, 23'), null);
+  assert.equal(editChip(season, ''), null);
+});
+
 test('a table kept for two positions says which words it came from', () => {
-  const chips = ask('cfb', 'WRs and TEs 2024').chips.filter((c) => c.kind === 'table');
-  assert.deepEqual(chips.map((c) => [c.display, c.implied]), [['receiving', 'from WRs and TEs']]);
+  const chips = ask('cfb', 'WRs and not TEs 2024').chips.filter((c) => c.kind === 'table');
+  assert.deepEqual(chips.map((c) => [c.display, c.implied]), [['receiving', 'from WRs and not TEs']]);
 });
 
 test('a school is not read when the Data API has no college football', () => {
