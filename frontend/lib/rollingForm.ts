@@ -22,6 +22,38 @@ function summary(games: Games) {
   };
 }
 
+type Window = ReturnType<typeof summary>;
+type Run = { hit: boolean; start: Window; finish: Window; count: number };
+
+function targetHistory(windows: Window[], metric: Metric, length: number, target: number | null) {
+  const runs: Run[] = [];
+  const lower = metric === "Allowed";
+  // A moving benchmark uses exactly the preceding disjoint block. No future games enter a comparison.
+  const skip = target === null ? length : 0;
+  const checks = windows.slice(skip).map((window, i) => {
+    const benchmark = target ?? windows[i][metric];
+    const gap = lower ? benchmark - window[metric] : window[metric] - benchmark;
+    const hit = gap >= 0;
+    const last = runs.at(-1);
+    if (last && last.hit === hit) {
+      last.count++;
+      last.finish = window;
+    } else {
+      runs.push({ hit, start: window, finish: window, count: 1 });
+    }
+    return { window, benchmark, gap, hit, run: runs.length, position: runs.at(-1)!.count,
+      prior: target === null ? windows[i] : null };
+  });
+  const longest = (hit: boolean) => runs.reduce<Run | null>((best,run) =>
+    run.hit === hit && run.count >= (best?.count ?? 0) ? run : best, null);
+  return {
+    target, lower, checks, runs, latest: checks.at(-1), hits: checks.filter(c => c.hit).length,
+    longestHit: longest(true), longestMiss: longest(false),
+    worst: checks.reduce<typeof checks[number] | null>((worst,c) =>
+      !c.hit && c.gap <= (worst?.gap ?? 0) ? c : worst, null),
+  };
+}
+
 export function rollingForm(search: RestSearch | URLSearchParams) {
   function read(key: string, fallback = "") {
     const raw = search instanceof URLSearchParams ? search.getAll(key) : search[key];
@@ -36,6 +68,10 @@ export function rollingForm(search: RestSearch | URLSearchParams) {
   const { team, season, rest, side } = filters;
   const metric = filters.metric as Metric;
   const length = Number(filters.length);
+  const rawTarget = read("target");
+  if (rawTarget === null || (rawTarget && !/^-?(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/.test(rawTarget))) return null;
+  const target = rawTarget === "" ? null : Number(rawTarget);
+  if (target !== null && (target < (metric === "Margin" ? -300 : 0) || target > (metric === "Win %" ? 100 : 300))) return null;
   const report = restReport({ team, season, side: side === "All" ? "" : side, rest: rest === "All" ? "" : rest });
   if (!report) return null;
   const schedule = clubGames.filter(g => g.season === report.source.year);
@@ -55,8 +91,10 @@ export function rollingForm(search: RestSearch | URLSearchParams) {
   const value = (w: typeof windows[number]) => w[metric];
   const extremes = (direction: number) => windows.length ? windows.reduce((best, w) =>
     direction * (value(w) - value(best)) >= 0 ? w : best) : null;
-  const query = (ref = "") => new URLSearchParams({ ...filters, through, ...(ref && { end: ref }) });
+  const query = (ref = "") => new URLSearchParams({ ...filters, through,
+    ...(target !== null && { target: String(target) }), ...(ref && { end: ref }) });
   return {
+    history: targetHistory(windows.slice(0,index + 1), metric, length, target),
     filters, source: report.source, metric, length, through, first, last, games, windows, index,
     current, prior, previous: windows[index - 1], next: windows[index + 1],
     high: extremes(1), low: extremes(-1), value, query,
@@ -73,6 +111,18 @@ export function formCsv(search: URLSearchParams) {
   const { filters, through, query, source, sample, current, windows, length, value } = report;
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   const link = (ref: string) => SITE + "/data/form?" + query(ref) + "#results";
+  if (search.get("detail") === "targets") {
+    const { checks, target, lower } = report.history;
+    if (!checks.length) return null;
+    return csv(checks.map(c => ({
+      ...filters, through, selected_end: current.last, window_start: c.window.first, window_end: c.window.last,
+      value: value(c.window), benchmark: c.benchmark, comparison: lower ? "at most" : "at least",
+      benchmark_type: target === null ? "prior block" : "fixed", favorable_gap: c.gap,
+      result: c.hit ? "met" : "missed", run_number: c.run, position_in_run: c.position,
+      benchmark_report: c.prior ? link(c.prior.end) : "", window_report: link(c.window.end),
+      report: link(current.end), ...credit,
+    })));
+  }
   if (search.has("detail")) {
     if (search.get("detail") !== "games") return null;
     return csv(sample.map(g => ({
