@@ -1,0 +1,109 @@
+{
+  "recipe": "2026-12-12",
+  "xgboost": "3.2.0",
+  "seed": 0,
+  "attribution": "ESPN via SportsDataverse · CC BY 4.0",
+  "sample": "Field goal attempts with 1–55 yards to goal. Training seasons 2024–25. Frozen evaluation on 2026.",
+  "training": {
+    "first": "2024-08-24",
+    "last": "2026-01-20",
+    "attempts": 5345,
+    "games": 1702
+  },
+  "evaluation": {
+    "first": "2026-08-29",
+    "last": "2026-11-29",
+    "attempts": 2478,
+    "games": 774
+  },
+  "sharedGames": 0,
+  "minimum": 30,
+  "modelSha256": "e3c2e49b94d2c6c9eaffb5587bd13ec9a1ba919e2cc38d869f7886a2639e1fbc",
+  "sources": {
+    "cfb_model_artifacts/fg_model.card.json": "4b0fbe63c98908b7b2b628b62cfabbbca22f05f84f8641ae7f4cbfcd521ed783",
+    "espn_cfb_model_pbp/cfb_pbp_train_2024.parquet": "d88b46a9399c31358b1e128032c5150b5588b42a5931c36ae68d672c08e98401",
+    "espn_cfb_model_pbp/cfb_pbp_train_2025.parquet": "cb9c3791951e5c689d2a3aed11a6787cf53b4113e6b4127e31e70fe465ac4815",
+    "espn_cfb_model_pbp/cfb_pbp_train_2026.parquet": "6ab66a0da39c25b0de476a4d1d4ba7974f9aa58d41e294e845b7802d3c12a751",
+    "cfb_schedules/cfb_schedules_2024.parquet": "71408bd515f72340637d32a55991747b45e57bd3764fd7217c6657d7fa4b84fc",
+    "cfb_schedules/cfb_schedules_2025.parquet": "dce2e87b1150496d852f7042aa1a30ed1311842b7e12e64c6b492f9270599a91",
+    "cfb_schedules/cfb_schedules_2026.parquet": "32e92f030bdb465760e63331a7b9221b4406794b1b453431bd759d7aa883f069"
+  },
+  "brier": 0.1643917844430289,
+  "baselineRate": 0.7567820392890552,
+  "baselineBrier": 0.18495537822712554,
+  "withoutLargestError": 0.16408792845157563,
+  "calibration": [
+    {
+      "label": "0–20%",
+      "attempts": 0,
+      "predicted": null,
+      "observed": null,
+      "brier": null
+    },
+    {
+      "label": "20–40%",
+      "attempts": 16,
+      "predicted": null,
+      "observed": null,
+      "brier": null
+    },
+    {
+      "label": "40–60%",
+      "attempts": 421,
+      "predicted": 0.5403794638476292,
+      "observed": 0.5225653206650831,
+      "brier": 0.24795504972971216
+    },
+    {
+      "label": "60–80%",
+      "attempts": 949,
+      "predicted": 0.7173383826325138,
+      "observed": 0.7112750263435195,
+      "brier": 0.20184179138597877
+    },
+    {
+      "label": "80–100%",
+      "attempts": 1092,
+      "predicted": 0.8839301064119234,
+      "observed": 0.8873626373626373,
+      "brier": 0.0984034322767146
+    }
+  ],
+  "yardage": [
+    {
+      "label": "1–19",
+      "attempts": 1161,
+      "predicted": 0.8770500800406286,
+      "observed": 0.8828596037898363,
+      "brier": 0.1017548718227912
+    },
+    {
+      "label": "20–29",
+      "attempts": 796,
+      "predicted": 0.7208996482530431,
+      "observed": 0.7135678391959799,
+      "brier": 0.20192231431515423
+    },
+    {
+      "label": "30–39",
+      "attempts": 494,
+      "predicted": 0.560302579813158,
+      "observed": 0.5344129554655871,
+      "brier": 0.24588582691908356
+    },
+    {
+      "label": "40–49",
+      "attempts": 27,
+      "predicted": null,
+      "observed": null,
+      "brier": null
+    },
+    {
+      "label": "50–55",
+      "attempts": 0,
+      "predicted": null,
+      "observed": null,
+      "brier": null
+    }
+  ]
+}
