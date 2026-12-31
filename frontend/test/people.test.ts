@@ -132,6 +132,9 @@ test('unsynced newsletter people are listed, excluding those with resendContactI
   await markNewsletterSynced(db, b.personId, 'c-synced', T0);
   const unsynced = await listUnsyncedNewsletter(db);
   assert.deepEqual(unsynced.map((p) => p.email), ['a@b.co'], 'excludes synced and non-newsletter people');
+  assert.equal(await deletePerson(db, a.personId), false, 'cannot bypass a pending removal');
+  dump('people')[0].deletionPending = true;
+  assert.equal((await listUnsyncedNewsletter(db)).length, 0);
   assert.equal(await deletePerson(db, a.personId), true);
   assert.equal(dump('people').length, 2);
 });

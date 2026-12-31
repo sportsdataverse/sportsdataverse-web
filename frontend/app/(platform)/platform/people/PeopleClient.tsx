@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@components/ui/badge";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
@@ -15,7 +15,7 @@ import {
 import PopulationPanel from "./PopulationPanel";
 import { AFFILIATION_LABELS, socialLinks } from "@lib/identity";
 
-type View = "queue" | "unsynced" | "all" | "population";
+type View = "queue" | "unsynced" | "all" | "population" | "deleting";
 type Action = "approve" | "decline" | "requeue" | "resend" | "retry-sync" | "delete";
 
 type PersonRow = {
@@ -42,6 +42,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "queue", label: "Queue" },
   { value: "unsynced", label: "Unsynced newsletter" },
   { value: "all", label: "All" },
+  { value: "deleting", label: "Pending removals" },
   { value: "population", label: "Population" },
 ];
 
@@ -54,6 +55,7 @@ const STATUS_VARIANT: Record<PersonRow["status"], "default" | "outline" | "destr
 };
 
 export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean }) {
+  const activeView = useRef<View>("queue");
   const [view, setView] = useState<View>("queue");
   const [people, setPeople] = useState<PersonRow[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -79,10 +81,11 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
       const res = await fetch(`/api/platform/people?view=${v}`);
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { people: PersonRow[]; total: number };
+      if (activeView.current !== v) return;
       setPeople(data.people);
       setTotal(data.total);
     } catch {
-      setLoadError(true);
+      if (activeView.current === v) setLoadError(true);
     }
   }, []);
 
@@ -108,7 +111,9 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
       }
       await load(view);
     } catch {
-      setResult({ success: false, message: "Request failed." });
+      setResult({ success: false, message: action === "delete"
+        ? "Removal status unknown. Check Pending removals and refresh before trying again."
+        : "Request failed." });
     } finally {
       setBusy(null);
     }
@@ -125,7 +130,7 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {VIEWS.map((v) => (
+        {VIEWS.filter((v) => isAdmin || v.value !== "deleting").map((v) => (
           <Button
             key={v.value}
             type="button"
@@ -135,6 +140,8 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
             aria-pressed={view === v.value}
             onClick={() => {
               if (v.value === view) return;
+              activeView.current = v.value;
+              setDeclineFor(null);
               setView(v.value);
               setPeople(null);
               setTotal(null);
@@ -207,8 +214,8 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
               {people.map((p) => {
                 // resendInvite mints against the CURRENT answer, so it refuses a row whose
                 // latest /join said no Discord — don't offer a button that can only error
-                const canResend = p.wantsDiscord && (p.hasInvite || p.status === "approved" || p.status === "auto");
-                const canRetrySync = p.wantsNewsletter && p.newsletterState !== "synced";
+                const canResend = view !== "deleting" && p.wantsDiscord && (p.hasInvite || p.status === "approved" || p.status === "auto");
+                const canRetrySync = view !== "deleting" && p.wantsNewsletter && p.newsletterState !== "synced";
                 return (
                   <TableRow key={p.id}>
                     <TableCell>
@@ -267,7 +274,7 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
                             newsletter or survey row is stamped "pending" too — offering
                             either on a row that never asked for Discord decides nothing
                             and used to be a one-way trip. lib/review.ts refuses both. */}
-                        {p.status === "pending" && p.wantsDiscord ? (
+                        {view !== "deleting" && p.status === "pending" && p.wantsDiscord ? (
                           <>
                             <Button type="button" size="sm" disabled={busy === `${p.id}:approve`} onClick={() => act(p.id, "approve")}>
                               Approve
@@ -285,7 +292,7 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
                         {/* the only way back out of `declined`: no queue lists them and
                             /join will not re-open them, so without this the sole exit is
                             Delete, which also destroys their newsletter record */}
-                        {p.status === "declined" && p.wantsDiscord ? (
+                        {view !== "deleting" && p.status === "declined" && p.wantsDiscord ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -321,10 +328,10 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
                             size="sm"
                             disabled={busy === `${p.id}:delete`}
                             onClick={() => {
-                              if (confirm(`Delete ${p.email ?? p.name ?? p.id}? This cannot be undone.`)) act(p.id, "delete");
+                              if (confirm(`Remove ${p.email ?? p.name ?? p.id} from the community database? This permanently removes private submissions and any linked Resend contact. API accounts and published packages are separate.`)) act(p.id, "delete");
                             }}
                           >
-                            Delete
+                            {view === "deleting" ? "Retry removal" : "Delete"}
                           </Button>
                         ) : null}
                       </div>

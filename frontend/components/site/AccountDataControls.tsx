@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { Button } from "@components/ui/button";
 
@@ -46,7 +47,7 @@ export default function AccountDataControls({ email }: { email: string }) {
   async function remove(e: React.FormEvent) {
     e.preventDefault();
     if (!matches || busy) return;
-    if (!window.confirm("Delete your account for good? Your plan is cancelled now, with no refund, and every API key stops working. This can't be undone.")) return;
+    if (!window.confirm("Delete your API account for good? Your plan is cancelled now, with no refund, and every API key stops working. This can't be undone.")) return;
     setBusy(true);
     setError("");
     const r = await fetch("/api/account/delete", {
@@ -59,11 +60,11 @@ export default function AccountDataControls({ email }: { email: string }) {
       setBusy(false);
       // no answer at all, or the handler's own "no answer": the next try checks
       setLost((was) => was || !out || out.lost === true);
-      return setError(out?.message ?? "No answer came back, so the account may already be deleted. Press Delete again to find out. If you are asked to sign in instead, it was deleted, and signing in again starts a new account.");
+      return setError(out?.message ?? "No answer came back, so the account may already be deleted. Press Delete again to find out. If asked to sign in, contact support to confirm before creating a new account.");
     }
-    setStatus("Account deleted. Signing you out.");
+    setStatus("API account deleted. Signing you out.");
     // the account is gone, so every session ends at its next check anyway
-    await signOut({ callbackUrl: "/" }).catch(() => setStatus("Account deleted. Close this tab; you are signed out within a minute."));
+    await signOut({ callbackUrl: "/" }).catch(() => setStatus("API account deleted. Close this tab; you are signed out within a minute."));
   }
 
   return (
@@ -84,10 +85,11 @@ export default function AccountDataControls({ email }: { email: string }) {
       </div>
 
       <form onSubmit={remove} className="space-y-3 border-t border-border pt-4">
-        <h3 className="font-semibold">Delete account</h3>
+        <h3 className="font-semibold">Delete API account</h3>
         <p className="text-sm text-muted-foreground">
           Cancels any plan at once (no refund for the rest of the period), stops every API key, and removes your email and name. Past invoices stay with
-          our payment provider. You can sign up again later with the same address, as a new account.
+          our payment provider. Community submissions and newsletter contacts are separate. See the{" "}
+          <Link className="underline" href="/privacy">privacy policy</Link> to request their removal. You can sign up again later with the same address, as a new account.
         </p>
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">Type {email} to confirm</span>

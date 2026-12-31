@@ -236,6 +236,6 @@ export async function setDoNotContact(db: Db, personId: ObjectId, on: boolean, b
   await audit(db, { kind: on ? "dnc_on" : "dnc_off", by, at: now, personId });
   const res = on
     ? await people(db).updateOne({ _id: personId }, { $set: { doNotContact: { at: now, by }, updatedAt: now } })
-    : await people(db).updateOne({ _id: personId }, { $unset: { doNotContact: "" }, $set: { updatedAt: now } });
+    : await people(db).updateOne({ _id: personId, deletionPending: { $ne: true } }, { $unset: { doNotContact: "" }, $set: { updatedAt: now } });
   return res.matchedCount === 1;
 }

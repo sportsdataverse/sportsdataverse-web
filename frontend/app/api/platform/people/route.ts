@@ -19,11 +19,13 @@ export async function GET(req: Request) {
   const view = new URL(req.url).searchParams.get("view") ?? "queue";
   const { db } = await connectToDatabase();
   const [people, total] = await Promise.all([
-    view === "unsynced"
-      ? listUnsyncedNewsletter(db, FETCH_CAP)
-      : view === "all"
-        ? listPeople(db, { wantsDiscord: isAdmin ? undefined : true, limit: FETCH_CAP })
-        : listPeople(db, { status: "pending", wantsDiscord: true, limit: FETCH_CAP }),
+    view === "deleting" && isAdmin
+      ? listPeople(db, { deleting: true, limit: FETCH_CAP })
+      : view === "unsynced"
+        ? listUnsyncedNewsletter(db, FETCH_CAP)
+        : view === "all"
+          ? listPeople(db, { wantsDiscord: isAdmin ? undefined : true, limit: FETCH_CAP })
+          : listPeople(db, { status: "pending", wantsDiscord: true, limit: FETCH_CAP }),
     db.collection("people").countDocuments(peopleViewFilter(view, isAdmin)),
   ]);
   return NextResponse.json({ people: people.map(personRow), total });

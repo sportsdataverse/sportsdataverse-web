@@ -21,6 +21,32 @@ async function call(deps: ResendDeps, path: string, init: RequestInit): Promise<
   });
 }
 
+/**
+ * Delete only by a stored ID, after checking that it still belongs to this
+ * address. A create may have succeeded without recording its ID. In that
+ * case look up by email only to verify absence, never to authorize deletion.
+ * https://resend.com/docs/api-reference/contacts/delete-contact
+ */
+export async function eraseContact(
+  deps: ResendDeps, email: string | undefined, contactId?: string
+): Promise<boolean> {
+  if (!deps.apiKey || !email || (contactId !== undefined && (typeof contactId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(contactId)))) return false;
+  const path = `/contacts/${contactId ?? encodeURIComponent(email)}`;
+  const options = { redirect: "error", cache: "no-store" } as const;
+  const existing = await call(deps, path, { ...options, method: "GET" });
+  const body = await existing.json();
+  // A prior DELETE can have committed before a timeout or local failure.
+  if (existing.status === 404) return body?.statusCode === 404 && body.name === "not_found" &&
+    typeof body.message === "string" && /^contact not found\.?$/i.test(body.message);
+  if (!existing.ok || !contactId || body?.id !== contactId || body.object !== "contact" ||
+      typeof body.email !== "string" || body.email.toLowerCase() !== email.toLowerCase()) return false;
+
+  const removed = await call(deps, path, { ...options, method: "DELETE" });
+  if (!removed.ok) return false;
+  const result = await removed.json();
+  return result?.object === "contact" && result.contact === contactId && result.deleted === true;
+}
+
 async function contactFrom(res: Response): Promise<{ contactId: string; unsubscribed: boolean }> {
   const body = (await res.json()) as { id?: unknown; unsubscribed?: unknown };
   if (typeof body.id !== "string" || !body.id) throw new Error("Resend response had no contact id");

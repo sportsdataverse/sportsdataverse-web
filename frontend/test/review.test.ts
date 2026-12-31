@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakeDb.ts';
-import { upsertJoin, recordDiscordInvite, findPersonById } from '../lib/people.ts';
+import { upsertJoin, recordDiscordInvite, findPersonById, listPeople, reserveContactWrite, reserveIntake } from '../lib/people.ts';
 import { approve, decline, requeue, resendInvite, retrySync, removePerson } from '../lib/review.ts';
 import { submitPackage } from '../lib/packageSubmission.ts';
 import { upsertStickerRequest } from '../lib/stickers.ts';
@@ -22,7 +22,8 @@ function fakeNet(discordStatus = 200, emailStatus = 200, contactUnsubscribed = f
     bodies.push(init?.body ? JSON.parse(String(init.body)) : undefined);
     if (u.includes('discord.com')) return new Response(JSON.stringify({ code: 'inv123' }), { status: discordStatus, headers: { 'content-type': 'application/json' } });
     if (u.endsWith('/emails')) return new Response(JSON.stringify({ id: 'em-1' }), { status: emailStatus, headers: { 'content-type': 'application/json' } });
-    return new Response(JSON.stringify({ object: 'contact', id: 'c-1', unsubscribed: contactUnsubscribed }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (init?.method === 'DELETE') return Response.json({ object: 'contact', contact: 'c-1', deleted: true });
+    return new Response(JSON.stringify({ object: 'contact', id: 'c-1', email: 'a@b.co', unsubscribed: contactUnsubscribed }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   return { fetchImpl, calls, bodies };
 }
@@ -499,4 +500,109 @@ test('if the responses cannot be removed, the person is kept', async () => {
   const r = await removePerson({ db, ...env }, id);
   assert.equal(r.ok, false);
   assert.equal(dump('people').length, 1);
+});
+
+test('an interruption leaves an admin retry record that cannot be invited, synced or exported', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db, { newsletter: true, discord: true });
+  await upsertStickerRequest(db, id, ADDR, T0);
+  const calls: string[] = [];
+  const logs: string[] = [];
+  const deps = { db, ...env, log: (m: string) => logs.push(m), fetchImpl: (async (url, init) => {
+    calls.push(String(init?.method));
+    if (init?.method === 'POST') return Response.json({ id: 'c-1' });
+    if (init?.method === 'GET') return Response.json({ object: 'contact', id: 'c-1', email: 'a@b.co' });
+    throw new Error('raw a@b.co contact c-1');
+  }) as typeof fetch };
+  assert.equal((await retrySync(deps, id)).ok, true);
+  const removed = await removePerson(deps, id);
+  assert.equal(removed.ok, false);
+  assert.doesNotMatch([removed.message, ...logs].join(' '), /a@b.co|c-1|id-1/);
+  assert.equal(dump('sticker_requests').length, 0);
+  assert.ok(dump('people')[0].doNotContact);
+  assert.equal((await listPeople(db)).length, 0);
+  assert.equal((await listPeople(db, { deleting: true })).length, 1);
+  assert.equal((await retrySync(deps, id)).ok, false);
+  assert.equal((await approve(deps, id)).ok, false);
+  assert.deepEqual(calls, ['POST', 'GET', 'DELETE']);
+  const net = fakeNet();
+  assert.ok((await removePerson({ db, ...env, fetchImpl: net.fetchImpl }, id)).ok);
+  assert.deepEqual(net.calls, Array(2).fill('https://api.resend.com/contacts/c-1'));
+  assert.equal(dump('people').length, 0);
+});
+
+test('a confirmed provider removal followed by local failure can resume after a contact-specific 404', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db, { newsletter: true, discord: false });
+  const net = fakeNet();
+  const deps = { db, ...env, fetchImpl: (async (url, init) => {
+    if (init?.method === 'DELETE') db.failNextWriteTo('people', new Error('interruption'));
+    return net.fetchImpl(url, init);
+  }) as typeof fetch };
+  await retrySync(deps, id);
+  assert.equal((await removePerson(deps, id)).ok, false);
+  assert.ok(dump('people')[0].deletionPending);
+  for (const message of ['The requested endpoint does not exist.', 'Contact not found']) {
+    const fetchImpl = async () => Response.json({ statusCode: 404, name: 'not_found', message }, { status: 404 });
+    const r = await removePerson({ ...deps, fetchImpl }, id);
+    assert.equal(r.ok, message === 'Contact not found');
+  }
+  assert.equal(dump('people').length, 0);
+});
+
+test('an active form leaves a pending removal until dependent writes have settled', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db);
+  assert.ok(await reserveIntake(db, id, T0));
+  assert.equal((await removePerson({ db, ...env }, id)).ok, false);
+  assert.equal(await reserveIntake(db, id, T0), false);
+  await upsertStickerRequest(db, id, ADDR, T0);
+  assert.ok((await removePerson({ db, ...env, now: () => new Date(T0.getTime() + 61_000) }, id)).ok);
+  assert.equal(dump('sticker_requests').length, 0);
+});
+
+test('a contact write blocks deletion, then a retry verifies rather than deleting an unlinked contact by email', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db, { newsletter: true, discord: false });
+  const net = fakeNet();
+  const deps = { db, ...env, fetchImpl: net.fetchImpl };
+  assert.ok(await reserveContactWrite(db, id, T0));
+  assert.equal((await removePerson(deps, id)).ok, false);
+  assert.equal(net.calls.length, 0);
+  const later = new Date(T0.getTime() + 61_000);
+  assert.equal(await reserveContactWrite(db, id, later), false);
+  assert.equal((await removePerson({ ...deps, now: () => later }, id)).ok, false);
+  assert.deepEqual(net.calls, ['https://api.resend.com/contacts/a%40b.co']);
+  assert.ok(dump('people')[0].deletionPending);
+});
+
+test('missing permission, contact mismatch and ambiguous provider replies never claim completion', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db, { newsletter: true, discord: false });
+  await retrySync({ db, ...env, fetchImpl: fakeNet().fetchImpl }, id);
+  const net = fakeNet();
+  assert.equal((await removePerson({ db, ...env, resendApiKey: undefined, fetchImpl: net.fetchImpl }, id)).ok, false);
+  assert.equal(net.calls.length, 0);
+  for (const email of ['other@b.co', 'a@b.co']) {
+    let deletes = 0;
+    const fetchImpl: typeof fetch = async (_, init) => {
+      if (init?.method === 'GET') return Response.json({ object: 'contact', id: 'c-1', email });
+      deletes++;
+      return Response.json({ deleted: true, object: 'contact', contact: 'another' });
+    };
+    assert.equal((await removePerson({ db, ...env, fetchImpl }, id)).ok, false);
+    assert.equal(deletes, email === 'a@b.co' ? 1 : 0);
+    assert.equal(dump('people').length, 1);
+  }
+});
+
+test('unconfirmed and skipped newsletter contacts are removed without sending addresses to a provider', async () => {
+  for (const newsletter of [{ pending: { sentAt: T0 } }, { skipped: 'reserved-domain' }]) {
+    const { db, dump } = fakeDb();
+    const id = await queued(db, { newsletter: true, discord: false });
+    dump('people')[0].newsletter = newsletter;
+    const net = fakeNet();
+    assert.ok((await removePerson({ db, ...env, fetchImpl: net.fetchImpl }, id)).ok);
+    assert.equal(net.calls.length, 0);
+  }
 });

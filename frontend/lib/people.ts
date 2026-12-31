@@ -29,6 +29,10 @@ export type PersonDoc = {
   lastSubmittedAt?: Date;
   /** set by an admin when someone asks not to be contacted; excluded from every export (lib/communityData.ts) */
   doNotContact?: { at: Date; by: string };
+  /** Blocks contact writes and keeps incomplete erasures in the admin retry queue. */
+  deletionPending?: true;
+  contactWriteUntil?: Date;
+  intakeUntil?: Date;
   profile?: Profile; // typed projection of the core answers — aggregations key on this
   answers?: Answers; // every answered question by id, incl. conditional follow-ups
   wants: { discord: boolean; newsletter: boolean; stickers: boolean; package: boolean };
@@ -89,6 +93,30 @@ export async function upsertNewsletterSignup(
   return { personId: res.value._id, created: Boolean(res.lastErrorObject?.upserted), newsletter: res.value.newsletter };
 }
 
+// A form writes responses, sticker requests and submissions after its upsert.
+// Either this guard wins and deletion waits for those writes, or deletion
+// wins and the handler must not insert anything for the old person ID.
+export async function reserveIntake(db: Db, personId: PersonId, now: Date): Promise<boolean> {
+  const result = await people(db).updateOne(
+    { _id: personId, deletionPending: { $ne: true } },
+    { $set: { intakeUntil: new Date(now.getTime() + 60_000) } }
+  );
+  return result.matchedCount === 1;
+}
+
+// Reserve before any outbound create. A concurrent removal sets deletionPending
+// atomically and waits for this write to finish or for the reservation to
+// expire. Even a crashed worker cannot strand a record indefinitely.
+export async function reserveContactWrite(db: Db, personId: PersonId, now: Date): Promise<boolean> {
+  const person = await people(db).findOneAndUpdate(
+    { _id: personId, deletionPending: { $ne: true },
+      $or: [{ contactWriteUntil: { $exists: false } }, { contactWriteUntil: { $lt: now } }] },
+    { $set: { contactWriteUntil: new Date(now.getTime() + 60_000) } },
+    { returnDocument: "after", projection: { _id: 1 } }
+  );
+  return !!person;
+}
+
 export async function markNewsletterSynced(
   db: Db,
   personId: PersonId,
@@ -101,6 +129,7 @@ export async function markNewsletterSynced(
   await people(db).updateOne(
     { _id: personId },
     {
+      $unset: { contactWriteUntil: "" },
       $set: {
         newsletter: {
           resendContactId,
@@ -244,7 +273,7 @@ export async function markNewsletterConfirmed(
 ): Promise<void> {
   await people(db).updateOne(
     { _id: personId },
-    { $set: { newsletter: { resendContactId, syncedAt: now, confirmedAt: now } } }
+    { $unset: { contactWriteUntil: "" }, $set: { newsletter: { resendContactId, syncedAt: now, confirmedAt: now } } }
   );
 }
 
@@ -269,9 +298,9 @@ const REVIEW_LIST_CAP = 200;
 
 export async function listPeople(
   db: Db,
-  filter: { status?: PersonDoc["status"]; wantsDiscord?: boolean; limit?: number } = {}
+  filter: { deleting?: boolean; status?: PersonDoc["status"]; wantsDiscord?: boolean; limit?: number } = {}
 ): Promise<PersonDoc[]> {
-  const q: Record<string, unknown> = {};
+  const q: Record<string, unknown> = { deletionPending: filter.deleting ? true : { $ne: true } };
   if (filter.status) q.status = filter.status;
   if (filter.wantsDiscord !== undefined) q["wants.discord"] = filter.wantsDiscord;
   return people(db)
@@ -355,13 +384,17 @@ export async function linkGithubLogin(db: Db, personId: PersonId, login: string)
 /** People who want the newsletter but have no Resend contact yet (failed sync, or never tried). */
 export async function listUnsyncedNewsletter(db: Db, limit = 50): Promise<PersonDoc[]> {
   return people(db)
-    .find({ "wants.newsletter": true, "newsletter.resendContactId": { $exists: false } })
+    .find({ deletionPending: { $ne: true }, "wants.newsletter": true, "newsletter.resendContactId": { $exists: false } })
     .sort({ createdAt: -1 })
     .limit(Math.min(limit, REVIEW_LIST_CAP))
     .toArray();
 }
 
-export async function deletePerson(db: Db, personId: PersonId): Promise<boolean> {
-  const res = await people(db).deleteOne({ _id: personId });
+/** Final step only, after removePerson has cleared all linked records. */
+export async function deletePerson(db: Db, personId: PersonId, expectedContactId?: string): Promise<boolean> {
+  const res = await people(db).deleteOne({
+    _id: personId, deletionPending: true,
+    "newsletter.resendContactId": expectedContactId ?? { $exists: false },
+  });
   return res.deletedCount === 1;
 }

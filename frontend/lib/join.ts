@@ -13,7 +13,7 @@ import { createInvite, inviteUrl } from "./discord.ts";
 import { submitPackage } from "./packageSubmission.ts";
 import { upsertStickerRequest } from "./stickers.ts";
 import {
-  findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterConfirmed, markNewsletterPending,
+  reserveContactWrite, reserveIntake, findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterConfirmed, markNewsletterPending,
   markNewsletterSkipped, markNewsletterSynced, clearNewsletterPending, promoteSurveyRespondent, recordDiscordInvite, setReviewStatus,
   upsertJoin, upsertSurvey, upsertNewsletterSignup, type PersonDoc, type PersonId,
   recordClaimedLogin,
@@ -57,6 +57,7 @@ export type JoinResult = { status: 200 | 400 | 429; body: { success: boolean; me
 const JOIN_LIMIT = { limit: 5, windowSec: 3600 };
 const SURVEY_LIMIT = { limit: 10, windowSec: 3600 };
 const DEFAULT_SITE = "https://www.sportsdataverse.org";
+const STICKER_NOTE = `Stickers are on the list. If you'd already asked, we'll use the first address you gave — to change it, write to ${CONTACT_EMAIL}.`;
 const CONFIRMED_MSG = "You're on the list.";
 /**
  * One sentence for "we just sent you a link" and for "this address is already
@@ -92,8 +93,8 @@ async function later(deps: JoinDeps, task: () => Promise<void>): Promise<void> {
   if (!deps.defer) return task();
   try {
     deps.defer(task);
-  } catch (e) {
-    deps.log?.(`could not schedule a deferred task: ${(e as Error).message}`);
+  } catch {
+    deps.log?.("could not schedule a deferred task");
   }
 }
 
@@ -124,6 +125,7 @@ async function syncContact(deps: JoinDeps, personId: PersonId, email: string, pr
   keepConfirmedAt?: Date): Promise<void> {
   const now = nowOf(deps);
   try {
+    if (!await reserveContactWrite(deps.db, personId, now)) return;
     const props = profile ? contactProperties(profile) : undefined;
     const { contactId, unsubscribed } = await subscribeToResend(
       email,
@@ -133,9 +135,9 @@ async function syncContact(deps: JoinDeps, personId: PersonId, email: string, pr
     );
     if (confirmed) await markNewsletterConfirmed(deps.db, personId, contactId, now);
     else await markNewsletterSynced(deps.db, personId, contactId, now, unsubscribed, keepConfirmedAt);
-  } catch (e) {
+  } catch {
     // best-effort: the person is saved; the admin retry-sync (PR 2b) picks it up
-    deps.log?.(`resend sync failed for person ${String(personId)}: ${(e as Error).message}`);
+    deps.log?.("resend sync failed");
   }
 }
 
@@ -187,8 +189,8 @@ async function beginOptIn(
   await later(deps, async () => {
     try {
       await sendEmail({ from, to: email, ...confirmEmail(url) }, { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl });
-    } catch (e) {
-      deps.log?.(`confirmation email failed for person ${String(personId)}: ${(e as Error).message}`);
+    } catch {
+      deps.log?.(`confirmation email failed for person ${String(personId)}`);
     }
   });
   return PENDING_MSG;
@@ -276,11 +278,11 @@ async function admitOrQueue(
     });
     await recordDiscordInvite(deps.db, personId, invite, now);
     url = inviteUrl(invite.code);
-  } catch (e) {
+  } catch {
     // the invite either never minted or never got recorded — either way, this
     // person must not sit in "auto" with no usable invite and no queue that
     // lists them: put them back in front of a human instead
-    deps.log?.(`discord invite failed for person ${String(personId)}: ${(e as Error).message}`);
+    deps.log?.(`discord invite failed for person ${String(personId)}`);
     await setReviewStatus(deps.db, personId, "pending", null, now);
     return QUEUED_MSG;
   }
@@ -293,8 +295,8 @@ async function admitOrQueue(
     await later(deps, async () => {
       try {
         await sendEmail({ from, to: email, ...discordInviteEmail(url) }, { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl });
-      } catch (e) {
-        deps.log?.(`discord invite email failed for person ${String(personId)}: ${(e as Error).message}`);
+      } catch {
+        deps.log?.(`discord invite email failed for person ${String(personId)}`);
       }
     });
   }
@@ -341,13 +343,25 @@ export async function handleJoin(rawBody: unknown, ip: string, deps: JoinDeps): 
   const lim = await limited(deps, `join:${ip}`, JOIN_LIMIT);
   if (lim) return lim;
 
-  const existing = answers && profile ? await findPersonByEmail(deps.db, email) : null;
+  // Never reveal a pending removal or start a new contact sync for it.
+  const existing = await findPersonByEmail(deps.db, email);
+  const noWriteReply = (): JoinResult => {
+    const parts = [wants.newsletter
+      ? (deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG)
+      : "Thanks — we've got your answers."];
+    if (wants.discord) parts.push(ON_FILE_MSG);
+    if (wants.stickers) parts.push(STICKER_NOTE);
+    if (wants.package && !isReservedEmail(email)) parts.push("Your package is queued for a member to review.");
+    return { status: 200, body: { success: true, message: parts.join(" ") } };
+  };
+  if (existing?.deletionPending) return noWriteReply();
   const now = nowOf(deps);
   const { personId, newsletter } = answers && profile
     ? await upsertJoin(deps.db, { email, identity, answers, profile, wants, placement }, now)
     : await upsertNewsletterSignup(deps.db, { email, placement }, now);
 
   if (answers && profile && identity) {
+    if (!await reserveIntake(deps.db, personId, now)) return noWriteReply();
     // Unconditional: a row still carrying "survey" from an earlier /survey must
     // reach the review queue like anyone else, and always issuing this same
     // update (a no-op for every other status) keeps the round trips identical
@@ -378,7 +392,7 @@ export async function handleJoin(rawBody: unknown, ip: string, deps: JoinDeps): 
   let stickerNote = "";
   let stickerCreated = false;
   if (wants.stickers && parsed.data.sticker) {
-    stickerNote = `Stickers are on the list. If you'd already asked, we'll use the first address you gave — to change it, write to ${CONTACT_EMAIL}.`;
+    stickerNote = STICKER_NOTE;
     if (!isReservedEmail(email)) {
       try {
         stickerCreated = (await upsertStickerRequest(deps.db, personId, parsed.data.sticker, now)).created;
@@ -426,8 +440,13 @@ export async function handleSurvey(rawBody: unknown, ip: string, deps: JoinDeps)
   const now = nowOf(deps);
   const profile = projectProfile(v.answers);
   const { email, identity } = parsed.data;
-  const { personId } = await upsertSurvey(deps.db, { email, identity, answers: v.answers, profile }, now);
-  await recordResponse(deps, { personId, source: "survey", createdAt: now, identity, answers: v.answers, profile });
+  const existing = await findPersonByEmail(deps.db, email);
+  if (!existing?.deletionPending) {
+    const { personId } = await upsertSurvey(deps.db, { email, identity, answers: v.answers, profile }, now);
+    if (await reserveIntake(deps.db, personId, now)) {
+      await recordResponse(deps, { personId, source: "survey", createdAt: now, identity, answers: v.answers, profile });
+    }
+  }
   // one fixed reply, whether the email was new or known (membership-oracle rule)
   return { status: 200, body: { success: true, message: "Thanks — that helps us decide what to build next." } };
 }
@@ -440,7 +459,7 @@ export async function handleConfirm(
   const v = verifyConfirmToken(token, deps.tokenSecret, nowOf(deps));
   if (!v.ok) return { redirect: v.reason === "expired" ? "/join/confirmed?state=expired" : "/join/confirmed?state=invalid" };
   const person = await findPersonById(deps.db, v.personId);
-  if (!person?.email) return { redirect: "/join/confirmed?state=invalid" };
+  if (!person?.email || person.deletionPending) return { redirect: "/join/confirmed?state=invalid" };
   if (person.newsletter && "skipped" in person.newsletter) return { redirect: "/join/confirmed" }; // reserved-domain: never reaches Resend
   // the person turned the newsletter off after the link was sent: an old link must not subscribe them
   if (person.wants?.newsletter === false) return { redirect: "/join/confirmed?state=invalid" };

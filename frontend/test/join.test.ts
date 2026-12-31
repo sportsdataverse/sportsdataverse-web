@@ -237,7 +237,7 @@ test('a confirmed click survives a Resend outage; a later retry completes the sy
   assert.match(logs.join('\n'), /resend sync failed/);
 
   failContacts = false;
-  const c2 = await handleConfirm(link![1], deps);
+  const c2 = await handleConfirm(link![1], { ...deps, now: () => new Date(Date.now() + 61_000) });
   assert.equal(c2.redirect, '/join/confirmed');
   const nl2 = dump('people')[0].newsletter as { resendContactId?: string };
   assert.equal(nl2.resendContactId, 'c-1');
