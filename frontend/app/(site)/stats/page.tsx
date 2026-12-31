@@ -59,7 +59,7 @@ export default async function StatsPage() {
         </div>
         <p className="text-sm text-muted-foreground">
           How fresh is it?{" "}
-          <Link href="/status" className="text-accent underline-offset-4 hover:underline">
+          <Link href="/status" className="text-accent underline underline-offset-4">
             Release freshness and pipeline status
           </Link>
           , from a nightly snapshot.
