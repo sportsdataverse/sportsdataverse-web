@@ -3,6 +3,17 @@ import assert from "node:assert/strict";
 export default async function tools(page, base) {
   await page.goto(base + "/data/tools", { waitUntil: "networkidle" });
   const main = page.locator("main");
+  const matches = main.locator("#browse li");
+  assert.equal(await matches.count(), 12);
+  await main.getByRole("button", { name: /Show more tools/ }).press("Enter");
+  await matches.nth(23).waitFor();
+  await main.getByRole("button", { name: "Prepare matching tools (Markdown)" }).click();
+  const directory = main.getByRole("link", { name: "Download 51 matching tools" });
+  const notes = decodeURIComponent((await directory.getAttribute("href")).split(",")[1]);
+  assert.equal(notes.split("\n").filter(line => /^\d+\. /.test(line)).length, 51);
+  await main.getByRole("button", { name: "Cancel export" }).click();
+  assert.equal(await directory.count(), 0);
+  assert.equal(await matches.count(), 24);
   await main.getByRole("button", { name: "Learn SQL" }).press("Enter");
   await main.getByRole("searchbox").fill("group csv");
   await main.getByRole("combobox", { name: "Source" }).selectOption("Local files");
