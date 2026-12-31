@@ -99,6 +99,8 @@ function Field({ rows, focused }: { rows: Matches; focused: boolean }) {
         <a className={link} href={r.coverage}>Check coverage</a>
         <a className={link} href={r.catalog}>See sample</a>
         <a className={link} href={r.verify}>Verify file</a>
+        <a className={link} href={"/data/quality/report?" +
+          new URLSearchParams({ dataset: r.dataset, season: String(r.season), field })}>Report field</a>
       </div>
     </section>)}
   </details>;
