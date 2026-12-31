@@ -1,3 +1,4 @@
+import Continuity from "./Continuity";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { buttonVariants } from "@components/ui/buttonVariants";
@@ -97,6 +98,7 @@ function Summary({ report }: { report: RosterReport }) {
     <p className="tabular-nums">{total} distinct names · {flagged} listed on multiple teams in at least one selected season.</p>
     <div className="flex flex-wrap gap-x-5">
       <a className={link} href="#teams">Choose teams</a>
+      <a className={link} href="#continuity">Review continuity</a>
       <a className={link} href="#names">Explore names</a>
       <a className={link} href={href(reverse, "compare")}>Swap rosters</a>
       {samples.map((sample, i) => <a className={link} key={sample} href={href({ ...selection, sample }, "names")}>
@@ -204,6 +206,7 @@ export default async function RostersPage({ searchParams }: { searchParams: Prom
     </nav>
     {report ? <>
       <Summary report={report}/>
+      <Continuity report={report}/>
       <Overlap report={report} expanded={search.overlap === "all"}/>
       <TeamFinder report={report} search={search}/>
       <Names report={report} search={search}/>
