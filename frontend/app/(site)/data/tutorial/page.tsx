@@ -1,3 +1,4 @@
+import RequestBuilder from "@components/site/RequestBuilder";
 import FirstProject from "@components/site/FirstProject";
 import { signupEnabled } from "@lib/accountApi";
 import ApiSandbox from "@components/site/ApiSandbox";
@@ -42,6 +43,7 @@ export default function TutorialPage() {
         <summary className="cursor-pointer py-3 font-medium">{language}</summary>
         <CodeSnippet label={language + " example"} format={language} code={code} rows={code.split("\n").length + 2} />
       </details>)}
+      <RequestBuilder />
       <p className="text-sm">A Free read allows up to {fmtCalls(TIERS.free.maxRows!)} rows.
         The example orders by descending game ID for repeatable paging. Each page uses one call.
         For the next three games set <code>offset=3</code>. Stop when a page contains fewer than three rows.</p>

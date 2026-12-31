@@ -6,6 +6,8 @@ import PublicDataPage, { control, panel, textLink } from "@components/site/Publi
 import { signupEnabled } from "@lib/accountApi";
 import { audience } from "@lib/flags";
 import { guideExamples, matchupStart } from "@lib/publicGuide";
+import ContractBrowser from "@components/site/ContractBrowser";
+import { selectContract, type ContractSearch } from "@lib/publicContract";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "SportsDataverse and Game on Paper" };
@@ -60,8 +62,9 @@ function MatchupGuide({ search }: { search: GuideSearch }) {
   </section>;
 }
 
-export default async function GuidePage({ searchParams }: { searchParams: Promise<GuideSearch> }) {
+export default async function GuidePage({ searchParams }: { searchParams: Promise<GuideSearch & ContractSearch> }) {
   const search = await searchParams;
+  const contract = selectContract(search);
   const comparing = search.team !== undefined || search.opponent !== undefined || search.season !== undefined;
   const examples = guideExamples(signupEnabled(), comparing);
   return <PublicDataPage current="guide" title="Which product fits?"
@@ -81,6 +84,7 @@ export default async function GuidePage({ searchParams }: { searchParams: Promis
           <a className={action} href={comparing ? "#compare" : matchupStart}>Compare NBA teams</a>
           <a className={action} href="/data/research">Plan an NBA study</a>
           <Link prefetch={false} className={action} href="/data/tutorial">Build your first historical query</Link>
+          <a className={action} href="#contract">Compare API contracts</a>
         </div>
       </article>
     </section>
@@ -94,6 +98,7 @@ export default async function GuidePage({ searchParams }: { searchParams: Promis
           <span className="text-sm text-muted-foreground md:text-right">{item.label}</span>}
       </li>)}</ul>
     </section>
+    <ContractBrowser key={contract?.snapshot.revision + ":" + contract?.read.id} initial={contract} />
     <section className={panel}>
       <h2 className="text-xl font-bold">What access includes</h2>
       <p><Link prefetch={false} href="/data/releases" className={textLink}>Open packages and releases</Link> work without a subscription.
