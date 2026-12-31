@@ -4,6 +4,19 @@ import { teamTrips, tripsCsv } from "../lib/teamTrips.ts";
 import { leagueSample, years } from "../lib/standings.ts";
 import { sqlTeams } from "../lib/sqlTeams.ts";
 
+test("paired runs preserve sorted evidence, reject invalid positions and withhold empty exports", () => {
+  const r = teamTrips({ side: "Home", min: "3", pause: "3", order: "Longest", position: "3" })!;
+  assert.equal(r.starts.count, 4);
+  assert.deepEqual(r.paired.pairs.map(p => p.later), r.rows.map(row => row.games[2]));
+  const csv = tripsCsv(r.query({ detail: "pairs" }))!.split("\r\n");
+  assert.equal(csv.length, 5);
+  assert.ok(csv[1].includes("record=" + r.rows[0].games[2].ref));
+  assert.ok(csv[1].includes(r.source.sha256));
+  assert.equal(tripsCsv(new URLSearchParams("detail=pairs&position=7")), null);
+  assert.equal(teamTrips({ position: "1" }), null);
+  assert.equal(teamTrips({ position: ["2", "3"] }), null);
+});
+
 test("away runs split on a home game and compare only multi-game openers and closers", () => {
   const r = teamTrips({})!;
   assert.deepEqual([r.rows.length, r.available, r.total.count, r.total.wins], [14,42,39,30]);

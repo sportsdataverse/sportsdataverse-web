@@ -16,7 +16,44 @@ const record = (t: Report["total"]) => [t.wins, t.losses, t.ties].join("–");
 const labels = {
   season: "Season ending", side: "Designation", min: "Minimum games per run",
   pause: "Split after days off", order: "Sort runs",
+  position: "Compare opener with game",
 };
+
+function PairReport({ report }: { report: Report }) {
+  const { paired, starts, later, filters, query } = report;
+  const label = filters.position === "Last observed" ? "Last observed" : "Game " + filters.position;
+  return <section className={panel} aria-labelledby="pairs">
+    <h3 id="pairs" className="text-lg font-bold scroll-mt-24">Opener comparison</h3>
+    <p>{label} · {plural(paired.pairs.length, "matched run")} · {paired.excluded} too short</p>
+    {paired.pairs.length ? <>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {([["Opener", starts], [label, later]] as const).map(([title, t]) =>
+          <div key={title}><h4 className="font-semibold">{title}</h4>
+            {record(t)} · {signed.format(t.margin!)} points per game</div>)}
+        <div><h4 className="font-semibold">Mean change</h4>
+          {signed.format(paired.swing!)} margin · {signed.format(paired.scoring!)} scored · {signed.format(paired.allowed!)} allowed</div>
+      </div>
+      <p>Margin improved in {paired.improved}, held in {paired.unchanged} and fell in {paired.declined}.
+        {" "}Loss to win · {paired.rebounds} · Win to loss · {paired.reversals}</p>
+      <p>Both records use only runs reaching the selected game. Changes are later minus opener.
+        Opponents can differ and the last observed game may precede the end of a run.</p>
+      <details>
+        <summary className="cursor-pointer py-3">Compare scores by run</summary>
+        <ul className="divide-y">{paired.pairs.map(p => <li className="py-1" key={p.start.ref}>
+          <strong>{p.start.side} · {p.transition} · Margin change {signed.format(p.swing)}</strong>
+          <div className="grid sm:grid-cols-2">{[p.start, p.later].map((g,i) =>
+            <a key={g.ref} className={link} href={"/data/lookup?record=" + g.ref + "#record"}>
+              Game {i ? p.position : 1} · {g.date} · {g.opponent} · {g.scored}–{g.allowed}
+            </a>)}</div>
+        </li>)}</ul>
+      </details>
+      <a className={link} download href={"/data/trips/results.csv?" + query({ detail: "pairs" })}>Download comparisons CSV</a>
+    </> : report.longest < 2 ? <p>No multi-game runs. Include more dates or relax the split rule.</p> :
+    <a className={link} href={"/data/trips?" + query({ position: "Last observed" }) + "#pairs"}>
+      Choose the last observed game of each multi-game run
+    </a>}
+  </section>;
+}
 
 function Results({ report }: { report: Report }) {
   const { team, filters, through, rows, total, opening, closing, consecutive, available, longest, query, source } = report;
@@ -62,6 +99,7 @@ function Results({ report }: { report: Report }) {
           </details>)}
         </div>
       </section>
+      <PairReport report={report}/>
     </>}
     <div className="flex flex-wrap items-center gap-x-4">
       ESPN via SportsDataverse <a className={link} href={source.url}>Season source CSV</a>
