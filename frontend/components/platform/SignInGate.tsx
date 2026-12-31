@@ -9,7 +9,7 @@ import { Button } from "@components/ui/button";
 export default function SignInGate({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center gap-5 px-6 text-center">
+    <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col items-center justify-center gap-5 px-6 text-center">
       <h1 className="font-display text-4xl font-bold uppercase tracking-tight">
         SportsDataverse Platform
       </h1>
@@ -39,6 +39,6 @@ export default function SignInGate({ signedIn }: { signedIn: boolean }) {
           </Button>
         )}
       </div>
-    </div>
+    </main>
   );
 }

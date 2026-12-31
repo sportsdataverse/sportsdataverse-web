@@ -17,6 +17,14 @@ export type DisplayPlan = Omit<Tier, "name"> & {
   streams: number;
 };
 
+// Planning limits are also used for admin previews when the staged plan is absent.
+export const scaleLimits = {
+  priceUsd: 30,
+  monthlyCalls: 300000,
+  perMinute: 450,
+  maxRows: 15000,
+} as const;
+
 export function scalePreview(env: Record<string, string | undefined>) {
   return (
     env.SDV_SCALE_TEST === "1" &&
@@ -92,10 +100,10 @@ export function catalog(raw: unknown, preview = false): DisplayPlan[] {
   if (
     preview &&
     staged.length === 1 &&
-    scale.price_usd_month === 30 &&
-    scale.quota === 300000 &&
-    scale.rate_per_min === 450 &&
-    scale.max_rows === 15000 &&
+    scale.price_usd_month === scaleLimits.priceUsd &&
+    scale.quota === scaleLimits.monthlyCalls &&
+    scale.rate_per_min === scaleLimits.perMinute &&
+    scale.max_rows === scaleLimits.maxRows &&
     scale.label === "Scale" &&
     scale.max_streams === 0 &&
     strings(scale.features) &&
@@ -116,7 +124,7 @@ export function catalog(raw: unknown, preview = false): DisplayPlan[] {
         label: "Scale",
         ...datasetAccess(true, scale.features, scale.available_datasets),
         verified: true,
-        priceUsd: 30,
+        priceUsd: scaleLimits.priceUsd,
         monthlyCalls: scale.quota,
         perMinute: scale.rate_per_min,
         maxRows: scale.max_rows,
