@@ -131,7 +131,7 @@ export function repairImpact(report: Report, selected: number[]) {
   const covered = new Set(selected);
   const rows = report.issues.map(({row,ids})=>{
     const left = ids.filter(id=>!covered.has(id));
-    const group = !left.length ? "Covered" : left.length === ids.length ? "Untouched" : "Partial";
+    const group: "Covered" | "Untouched" | "Partial" = !left.length ? "Covered" : left.length === ids.length ? "Untouched" : "Partial";
     return {row,ids,left,group};
   });
   const counts = {All:rows.length,Single:0,Multiple:0,Covered:0,Partial:0,Untouched:0};
