@@ -145,7 +145,7 @@ function Inspect({ left, right, sources }: CsvSheets) {
     </section>
     {columns ? <Results key={JSON.stringify([marker, fold, limit])} columns={columns} marker={marker} fold={fold} tolerance={limit}/> :
       <p role="alert">Several headers match when ignoring case. Match exactly or rename the ambiguous columns.</p>}
-    {sources && columns && <DriftDecisions key={JSON.stringify([marker, fold, limit])} sources={sources} left={left} right={right}
+    {sources && columns && <DriftDecisions key={"decisions-" + JSON.stringify([marker, fold, limit])} sources={sources} left={left} right={right}
       fields={columns.filter(c => c.changes.length)} marker={marker} fold={fold} limit={limit} />}
     {matches.length>0 && <Values key={JSON.stringify([marker,fold])} matches={matches} marker={marker} left={left} right={right}/>}
   </>;

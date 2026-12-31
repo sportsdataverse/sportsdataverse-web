@@ -29,4 +29,6 @@ export default async function run(page, base) {
   await area.getByText("1 conflicting decision · id").waitFor();
   await page.getByLabel("Ignore case when matching headers").check();
   await area.getByText("Start a review").waitFor();
+  await page.getByLabel("Missing values", { exact: true }).selectOption("NA");
+  assert.equal(await page.getByText(/fields flagged$/).count(), 1);
 }
