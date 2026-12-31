@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { audit } from "./communityData.ts";
 import { createInvite, inviteUrl } from "./discord.ts";
 import { discordInviteEmail, sendEmail } from "./email.ts";
 import { isReservedEmail } from "./joinSchema.ts";
@@ -7,7 +8,7 @@ import { deleteResponsesForPerson } from "./responses.ts";
 import { deleteStickerRequestsForPerson } from "./stickers.ts";
 import { contactProperties } from "./survey.ts";
 import {
-  deletePerson, reserveContactWrite, findPersonById, markNewsletterSynced, recordDiscordInvite, setReviewStatus,
+  deletePerson, syncNewsletterContact, findPersonById, recordDiscordInvite, setReviewStatus,
   type PersonDoc, type PersonId,
 } from "./people.ts";
 
@@ -259,29 +260,22 @@ export async function retrySync(deps: ReviewDeps, personId: PersonId): Promise<{
   if (person.newsletter && "unsubscribed" in person.newsletter && person.newsletter.unsubscribed) {
     return { ok: false, message: "This person unsubscribed from the newsletter — a retry won't resubscribe them." };
   }
-  let contactId: string, unsubscribed: boolean;
-  try {
-    if (!await reserveContactWrite(deps.db, person._id, now)) return { ok: false, message: "Contact unavailable or busy. Check again in one minute." };
-    const props = person.profile ? contactProperties(person.profile) : undefined;
-    ({ contactId, unsubscribed } = await subscribeToResend(
-      person.email,
-      { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
-      props
-    ));
-  } catch (e) {
-    deps.log?.(`retry sync failed for person ${String(personId)}: ${summarizeError(e)}`);
-    return { ok: false, message: `Newsletter sync failed (${summarizeError(e)}). Try again in one minute.` };
-  }
+  const email = person.email;
   const confirmedAt = person.newsletter && "confirmedAt" in person.newsletter ? person.newsletter.confirmedAt : undefined;
   try {
-    await markNewsletterSynced(deps.db, person._id, contactId, now, unsubscribed, confirmedAt);
+    const result = await syncNewsletterContact(deps.db, person._id, now, () => subscribeToResend(
+      email,
+      { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
+      person.profile ? contactProperties(person.profile) : undefined
+    ), confirmedAt);
+    if (result === "busy") return { ok: false, message: "Contact unavailable or busy. Check again in one minute." };
+    if (result === "failed") return { ok: false, message: "Newsletter sync failed. Try again in one minute." };
+    if (result === "unrecorded") return { ok: false, message: "Could not record the contact. Verify in Resend before retrying." };
+    return { ok: true, message: result === "unsubscribed" ? "Synced — the contact is unsubscribed in Resend." : "Synced." };
   } catch {
-    // subscribeToResend is a create-or-find by email — a later retry finds the
-    // same contact rather than duplicating it, so this is safe to say plainly
-    deps.log?.(`retry sync record failed for person ${String(personId)}`);
-    return { ok: false, message: "Resend has the contact, but we couldn't record it here — try Retry sync again." };
+    deps.log?.("Newsletter sync interrupted");
+    return { ok: false, message: "Newsletter sync failed. Check the contact before retrying." };
   }
-  return { ok: true, message: unsubscribed ? "Synced — the contact is unsubscribed in Resend." : "Synced." };
 }
 
 /**
@@ -293,12 +287,27 @@ export async function removePerson(deps: ReviewDeps, personId: PersonId): Promis
   const now = nowOf(deps);
   let stage = "starting removal";
   try {
-    const person = await people.findOneAndUpdate(
-      { _id: personId },
-      { $set: { deletionPending: true, doNotContact: { at: now, by: deps.reviewer } } },
-      { returnDocument: "after" }
-    );
+    let person = await people.findOne({ _id: personId });
     if (!person) return { ok: false, message: "No such person." };
+    if (!person.deletionPending) {
+      // As with the community toggle, audit the attempt first. The conditional
+      // claim preserves a pre-existing suppression and the original actor on retry.
+      const suppressed = !!person.doNotContact;
+      if (!suppressed) {
+        stage = "recording the no-contact request";
+        await audit(deps.db, { kind: "dnc_on", by: deps.reviewer, at: now, personId });
+      }
+      stage = "claiming removal";
+      person = await people.findOneAndUpdate(
+        { _id: personId, deletionPending: { $ne: true }, doNotContact: { $exists: suppressed } },
+        { $set: { deletionPending: true, updatedAt: now, ...(!suppressed && { doNotContact: { at: now, by: deps.reviewer } }) } },
+        { returnDocument: "after" }
+      );
+      if (!person) return { ok: false, message: "Record changed. Refresh before retrying." };
+    }
+    if (person.contactWriteActive) {
+      return { ok: false, message: "Contact update unresolved. Check again in one minute. If still pending, verify the write with the operator." };
+    }
     if (person.intakeUntil && person.intakeUntil >= now) {
       return { ok: false, message: "A submission may still be saving. Retry removal in one minute." };
     }

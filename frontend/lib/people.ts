@@ -298,14 +298,15 @@ const REVIEW_LIST_CAP = 200;
 
 export async function listPeople(
   db: Db,
-  filter: { deleting?: boolean; status?: PersonDoc["status"]; wantsDiscord?: boolean; limit?: number } = {}
+  filter: { deleting?: boolean; status?: PersonDoc["status"]; wantsDiscord?: boolean; skip?: number; limit?: number } = {}
 ): Promise<PersonDoc[]> {
   const q: Record<string, unknown> = { deletionPending: filter.deleting ? true : { $ne: true } };
   if (filter.status) q.status = filter.status;
   if (filter.wantsDiscord !== undefined) q["wants.discord"] = filter.wantsDiscord;
   return people(db)
     .find(q)
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(filter.skip ?? 0)
     .limit(Math.min(filter.limit ?? 50, REVIEW_LIST_CAP))
     .toArray();
 }

@@ -561,7 +561,7 @@ test('an active form leaves a pending removal until dependent writes have settle
   assert.equal(dump('sticker_requests').length, 0);
 });
 
-test('a contact write blocks deletion, then a retry verifies rather than deleting an unlinked contact by email', async () => {
+test('an unfinished contact write blocks deletion even after the retry delay', async () => {
   const { db, dump } = fakeDb();
   const id = await queued(db, { newsletter: true, discord: false });
   const net = fakeNet();
@@ -572,7 +572,7 @@ test('a contact write blocks deletion, then a retry verifies rather than deletin
   const later = new Date(T0.getTime() + 61_000);
   assert.equal(await reserveContactWrite(db, id, later), false);
   assert.equal((await removePerson({ ...deps, now: () => later }, id)).ok, false);
-  assert.deepEqual(net.calls, ['https://api.resend.com/contacts/a%40b.co']);
+  assert.deepEqual(net.calls, []);
   assert.ok(dump('people')[0].deletionPending);
 });
 
@@ -643,4 +643,59 @@ test('isolated fixture restore replays a removal without dropping another owner 
     assert.deepEqual(restored.dump(name), source.dump(name));
   }
   assert.deepEqual(net.calls, []);
+});
+
+test('a removal requires a suppression audit and retries preserve its original reviewer', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db);
+  db.failNextWriteTo('admin_audit', new Error('offline'));
+  assert.equal((await removePerson({ db, ...env }, id)).ok, false);
+  assert.equal(dump('people')[0].deletionPending, undefined);
+  assert.equal(dump('people')[0].doNotContact, undefined);
+
+  db.failNextWriteTo('responses', new Error('offline'));
+  assert.equal((await removePerson({ db, ...env }, id)).ok, false);
+  const first = { at: T0, by: env.reviewer };
+  assert.deepEqual(dump('people')[0].doNotContact, first);
+  const next = { db, ...env, reviewer: 'second', now: () => new Date(T0.getTime() + 1000) };
+  db.failNextWriteTo('responses', new Error('offline'));
+  assert.equal((await removePerson(next, id)).ok, false);
+  assert.deepEqual(dump('people')[0].doNotContact, first);
+  assert.ok((await removePerson(next, id)).ok);
+  assert.equal(dump('admin_audit').length, 1);
+  assert.deepEqual(dump('admin_audit')[0], { _id: dump('admin_audit')[0]._id, kind: 'dnc_on', personId: id, ...first });
+});
+
+test('pending removals after the first 200 can be reached without including active people', async () => {
+  const { db, dump } = fakeDb();
+  await queued(db);
+  for (let i = 0; i < 201; i++) {
+    dump('people').push({ _id: 'queued-' + i, deletionPending: true, createdAt: new Date(T0.getTime() + i) });
+  }
+  const first = await listPeople(db, { deleting: true, limit: 200 });
+  const last = await listPeople(db, { deleting: true, limit: 200, skip: 200 });
+  assert.equal(first.length, 200);
+  assert.deepEqual(last.map(p => String(p._id)), ['queued-0']);
+  assert.equal((await listPeople(db)).length, 1);
+});
+
+test('an in-flight provider result is recorded for removal even after the original deadline', async () => {
+  const { db, dump } = fakeDb();
+  const id = await queued(db, { newsletter: true, discord: false });
+  const later = { ...env, db, now: () => new Date(T0.getTime() + 65_000) };
+  const net = fakeNet();
+  let attempted = false;
+  const sync = await retrySync({ db, ...env, fetchImpl: async () => {
+    const result = await removePerson({ ...later, fetchImpl: net.fetchImpl }, id);
+    assert.equal(result.ok, false);
+    assert.equal(net.calls.length, 0);
+    attempted = true;
+    return Response.json({ id: 'c-1' });
+  } }, id);
+  assert.equal(attempted, true);
+  assert.equal(sync.ok, false);
+  assert.ok(dump('people')[0].deletionPending);
+  assert.ok((await removePerson({ ...later, fetchImpl: net.fetchImpl }, id)).ok);
+  assert.deepEqual(net.calls, Array(2).fill('https://api.resend.com/contacts/c-1'));
+  assert.equal(dump('people').length, 0);
 });

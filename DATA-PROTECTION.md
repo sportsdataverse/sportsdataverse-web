@@ -4,7 +4,7 @@ Report concerns via [the private channel](SECURITY.md). Keep case notes and supp
 
 ## One case for each request
 
-Verify the requester through a trusted channel for each account. A shared email address alone does not establish ownership across services. Record a random case reference, scope, owner, request and due dates, identity check result, processor status, exceptions and next check. Limit identifiers to the minimum required for matching. Remove the mapping once verification and the relevant backup retention window are complete, subject to applicable holds.
+Verify the requester through a trusted channel for each account. A shared email address alone does not establish ownership across services. Record a random case reference, scope, owner, request and due dates, identity check result, processor status, exceptions and next check. Limit identifiers to the minimum required for matching. Remove the mapping only after the entire requested scope is verified complete, every processor result is reconciled and the relevant backup retention window has expired, subject to applicable holds.
 
 | Scope | Operator check | Completion evidence |
 | --- | --- | --- |
@@ -20,6 +20,10 @@ Keep partial cases open. Use the same reference for retries. Escalate unknown re
 Before expanding access, after role changes and at least quarterly, have each service owner attest to named admins, MFA, service identities, backup access, log retention and last use. Review GitHub, the deployment provider, database, email and billing separately. Remove unnecessary access via the normal approval path. Use separate production and preview credentials, data and roles. Keep publishing privileges out of jobs that run PR code.
 
 Record the reviewed revision, advisory reviewer outcome or gap, tests, deployment, previous good revision and rollback owner. Recheck late results against the deployed revision. For dependency alerts record affected versions, build or runtime usage, urgency, tested upgrade and closure result. Hold an affected release until material findings are addressed. Record any emergency exception with scope, owner, expiry and next-day follow-up.
+
+### Rolling back with pending removals
+
+Pause intake, automated sync and People actions before returning to a version that cannot honor pending removals. Drain active workers. Finish each open removal or carry its restricted case mapping forward to a compatible version. Keep intake and actions paused while any pending case lacks protection. Check each person's dependent records, contact suppression and Resend outcome before resuming. Do not release a stalled contact reservation on elapsed time alone. Verify the worker has stopped, reconcile the provider result with the same owner and record the operator decision before clearing the marker.
 
 ## Exercise in isolation
 

@@ -249,6 +249,7 @@ export function fakeDb() {
               });
               return api;
             },
+            skip(n: number) { out = out.slice(n); return api; },
             limit(n: number) { out = out.slice(0, n); return api; },
             async toArray() { return out.map(cloned); },
           };
