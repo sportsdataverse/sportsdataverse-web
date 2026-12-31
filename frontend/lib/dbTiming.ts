@@ -1,6 +1,6 @@
 import type { MongoClient } from "mongodb";
 
-type Operation = "pool.checkout" | "client.connect" | "packages.api" | "packages.directory" | "packages.count" | "warehouse.status";
+type Operation = "pool.checkout" | "client.connect" | "packages.api" | "packages.directory" | "packages.count" | "projects.list" | "warehouse.status";
 type Outcome = "ok" | "error" | "timeout";
 type Measurement = {
   operation: Operation;
