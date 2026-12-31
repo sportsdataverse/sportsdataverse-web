@@ -1,16 +1,16 @@
 import { cache } from "react";
-import { connectToDatabase } from "@lib/mongodb";
-import { packageCount } from "@lib/packageDirectory";
+import packageTotals from "@content/packageSnapshot.json";
+import { packageSnapshot } from "@lib/packageSnapshot";
 import { getSiteFacts } from "@lib/siteFacts";
 
-// Reuse the count within this server render, including /about and /stats.
-export const tickerPackageCount = cache(() => packageCount(connectToDatabase));
+// All visitors see the same dated aggregate. A missing figure never triggers a live read.
+export const tickerPackages = cache(() => packageSnapshot(packageTotals));
 
 /**
- * The ticker's three reads (package count, warehouse heartbeat, release tags), once per render. Each
- * gives up after 3 seconds and becomes null, so this never throws.
- *
- * A page that then holds the thread for seconds must await this first. The deadlines keep running
- * while the thread is held, so answers that have already arrived are thrown away as late.
+ * Resolve the two optional warehouse reads before compiling a slow article.
+ * Their deadlines keep running while compilation holds the thread.
  */
-export const tickerReads = cache(() => Promise.all([tickerPackageCount(), getSiteFacts()]));
+export const tickerReads = cache(async () => ({
+  packages: tickerPackages(),
+  facts: await getSiteFacts(),
+}));

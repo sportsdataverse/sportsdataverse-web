@@ -1,16 +1,17 @@
 /**
  * The scoreboard ticker — the site's signature element. A slim broadcast-style
  * strip under the nav carrying true facts about the ecosystem. Server
- * component; the package count comes from Mongo and the warehouse figures from
+ * component; the package count comes from a dated snapshot and the warehouse figures from
  * the snapshot /stats reads. A figure that does not load is left out, never guessed.
  */
 import { tickerReads } from "@lib/tickerReads";
+import { packageCaption } from "@lib/packageSnapshot";
 import { tickerFacts } from "@lib/warehouseFigures";
 
 export default async function Ticker() {
-  const [count, facts] = await tickerReads();
+  const { packages, facts } = await tickerReads();
   const items = [
-    ...(count != null ? [`${count} open-source packages`] : []),
+    ...(packages ? [packageCaption(packages)] : []),
     "R · Python · Node.js",
     ...tickerFacts(facts),
     "EPA · win probability · ratings models",

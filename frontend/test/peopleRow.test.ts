@@ -66,11 +66,20 @@ test('an admin "all" filter matches both', async () => {
 test('queue and unsynced filters are unchanged by admin status', () => {
   assert.deepEqual(peopleViewFilter('queue', false), peopleViewFilter('queue', true));
   assert.deepEqual(peopleViewFilter('unsynced', false), peopleViewFilter('unsynced', true));
-  assert.deepEqual(peopleViewFilter('queue', false), { status: 'pending', 'wants.discord': true });
+  assert.deepEqual(peopleViewFilter('queue', false), { deletionPending: { $ne: true }, status: 'pending', 'wants.discord': true });
   assert.deepEqual(peopleViewFilter('unsynced', false), {
+    deletionPending: { $ne: true },
     'wants.newsletter': true,
     'newsletter.resendContactId': { $exists: false },
   });
+});
+
+test('pending removals are accessible only from the admin retry view', () => {
+  assert.deepEqual(peopleViewFilter('deleting', true), { deletionPending: true });
+  assert.deepEqual(peopleViewFilter('deleting', false), peopleViewFilter('queue', false));
+  for (const v of ['all', 'queue', 'unsynced']) {
+    for (const admin of [true, false]) assert.deepEqual(peopleViewFilter(v, admin).deletionPending, { $ne: true });
+  }
 });
 
 // Mutation check (run by hand, not committed as code): replacing the non-admin

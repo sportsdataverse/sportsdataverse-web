@@ -73,6 +73,9 @@ function matches(doc: Doc, filter: Doc): boolean {
       const exists = path !== undefined;
       return exists === (v as { $exists: boolean }).$exists;
     }
+    if (typeof v === 'object' && v !== null && '$lt' in v && v.$lt instanceof Date) {
+      return path instanceof Date && path.getTime() < v.$lt.getTime();
+    }
     // Support $ne operator (e.g. `published: { $ne: true }` — an "open" row:
     // absent or anything other than the excluded value, same as real Mongo).
     if (typeof v === 'object' && v !== null && '$ne' in v) {
@@ -246,6 +249,7 @@ export function fakeDb() {
               });
               return api;
             },
+            skip(n: number) { out = out.slice(n); return api; },
             limit(n: number) { out = out.slice(0, n); return api; },
             async toArray() { return out.map(cloned); },
           };

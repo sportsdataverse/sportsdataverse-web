@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server";
+import { finishIntake } from "@lib/intakeTiming";
 import { connectToDatabase } from "@lib/mongodb";
 import { auth } from "@lib/auth";
 import { handleJoin } from "@lib/join";
@@ -31,13 +32,14 @@ export async function POST(req: Request) {
   const viewer = session?.login
     ? { login: session.login, isOrgMember: Boolean(session.isOrgMember), isContributor: Boolean(session.isContributor) }
     : null;
+  const start = performance.now();
   const result = await handleJoin(raw, ip, {
     db,
     resendApiKey: process.env.RESEND_API_KEY,
     resendFrom: process.env.RESEND_FROM,
     tokenSecret: process.env.JOIN_TOKEN_SECRET ?? process.env.NEXTAUTH_SECRET,
     siteUrl: process.env.NEXTAUTH_URL ?? "https://www.sportsdataverse.org",
-    log: (m) => console.warn(m),
+    log: () => console.warn("join operation failed"),
     viewer,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordChannelId: process.env.DISCORD_INVITE_CHANNEL_ID,
@@ -46,5 +48,6 @@ export async function POST(req: Request) {
     // awaiting them here would leak that state through response timing.
     defer: (task) => after(task),
   });
+  await finishIntake(start, result.status);
   return NextResponse.json(result.body, { status: result.status });
 }

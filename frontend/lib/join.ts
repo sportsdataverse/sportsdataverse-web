@@ -4,6 +4,7 @@ import { QUESTIONS, JOIN_SECTIONS, SURVEY_SECTIONS } from "../content/survey.ts"
 import { affiliationError } from "./identity.ts";
 import { isReservedEmail, joinBodySchema, surveyBodySchema } from "./joinSchema.ts";
 import { subscribeToResend } from "./newsletter.ts";
+import { matchIntakeReads } from "./intakeTiming.ts";
 import { allowRequest } from "./rateLimit.ts";
 import { insertResponse } from "./responses.ts";
 import { contactProperties, projectProfile, validateAnswers, type Profile } from "./survey.ts";
@@ -13,8 +14,8 @@ import { createInvite, inviteUrl } from "./discord.ts";
 import { submitPackage } from "./packageSubmission.ts";
 import { upsertStickerRequest } from "./stickers.ts";
 import {
-  findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterConfirmed, markNewsletterPending,
-  markNewsletterSkipped, markNewsletterSynced, clearNewsletterPending, promoteSurveyRespondent, recordDiscordInvite, setReviewStatus,
+  syncNewsletterContact, reserveIntake, findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterPending,
+  markNewsletterSkipped, clearNewsletterPending, promoteSurveyRespondent, recordDiscordInvite, setReviewStatus,
   upsertJoin, upsertSurvey, upsertNewsletterSignup, type PersonDoc, type PersonId,
   recordClaimedLogin,
 } from "./people.ts";
@@ -57,6 +58,7 @@ export type JoinResult = { status: 200 | 400 | 429; body: { success: boolean; me
 const JOIN_LIMIT = { limit: 5, windowSec: 3600 };
 const SURVEY_LIMIT = { limit: 10, windowSec: 3600 };
 const DEFAULT_SITE = "https://www.sportsdataverse.org";
+const STICKER_NOTE = `Stickers are on the list. If you'd already asked, we'll use the first address you gave — to change it, write to ${CONTACT_EMAIL}.`;
 const CONFIRMED_MSG = "You're on the list.";
 /**
  * One sentence for "we just sent you a link" and for "this address is already
@@ -92,8 +94,8 @@ async function later(deps: JoinDeps, task: () => Promise<void>): Promise<void> {
   if (!deps.defer) return task();
   try {
     deps.defer(task);
-  } catch (e) {
-    deps.log?.(`could not schedule a deferred task: ${(e as Error).message}`);
+  } catch {
+    deps.log?.("could not schedule a deferred task");
   }
 }
 
@@ -121,22 +123,18 @@ async function limited(deps: JoinDeps, key: string, lim: { limit: number; window
 /** Immediate contact create (single opt-in, or the confirm step of double opt-in). */
 async function syncContact(deps: JoinDeps, personId: PersonId, email: string, profile: Profile | undefined, confirmed: boolean,
   /** an earlier double opt-in on this person; a refresh must not erase it */
-  keepConfirmedAt?: Date): Promise<void> {
+  keepConfirmedAt?: Date): Promise<boolean> {
   const now = nowOf(deps);
-  try {
-    const props = profile ? contactProperties(profile) : undefined;
-    const { contactId, unsubscribed } = await subscribeToResend(
+  const result = await syncNewsletterContact(deps.db, personId, now, () =>
+    subscribeToResend(
       email,
       { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
-      props,
+      profile ? contactProperties(profile) : undefined,
       { resubscribe: confirmed }
-    );
-    if (confirmed) await markNewsletterConfirmed(deps.db, personId, contactId, now);
-    else await markNewsletterSynced(deps.db, personId, contactId, now, unsubscribed, keepConfirmedAt);
-  } catch (e) {
-    // best-effort: the person is saved; the admin retry-sync (PR 2b) picks it up
-    deps.log?.(`resend sync failed for person ${String(personId)}: ${(e as Error).message}`);
-  }
+    ), confirmed ? now : keepConfirmedAt
+  );
+  if (result === "failed" || result === "unrecorded") deps.log?.("resend sync failed");
+  return result === "synced";
 }
 
 async function beginOptIn(
@@ -150,7 +148,7 @@ async function beginOptIn(
     // already synced (e.g. re-signup after confirming once before): refresh properties, don't re-send a
     // link, and keep the confirmation timestamp — it is this person's proof of consent
     const confirmedAt = existing.confirmedAt;
-    await later(deps, () => syncContact(deps, personId, email, profile, false, confirmedAt));
+    await later(deps, async () => { await syncContact(deps, personId, email, profile, false, confirmedAt); });
     // under double opt-in, answer exactly as an unknown address is answered
     return deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG;
   }
@@ -159,7 +157,7 @@ async function beginOptIn(
     return CONFIRMED_MSG;
   }
   if (!deps.resendFrom || !deps.tokenSecret) {
-    await later(deps, () => syncContact(deps, personId, email, profile, false));
+    await later(deps, async () => { await syncContact(deps, personId, email, profile, false); });
     return CONFIRMED_MSG;
   }
   const now = nowOf(deps);
@@ -187,8 +185,8 @@ async function beginOptIn(
   await later(deps, async () => {
     try {
       await sendEmail({ from, to: email, ...confirmEmail(url) }, { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl });
-    } catch (e) {
-      deps.log?.(`confirmation email failed for person ${String(personId)}: ${(e as Error).message}`);
+    } catch {
+      deps.log?.(`confirmation email failed for person ${String(personId)}`);
     }
   });
   return PENDING_MSG;
@@ -276,11 +274,11 @@ async function admitOrQueue(
     });
     await recordDiscordInvite(deps.db, personId, invite, now);
     url = inviteUrl(invite.code);
-  } catch (e) {
+  } catch {
     // the invite either never minted or never got recorded — either way, this
     // person must not sit in "auto" with no usable invite and no queue that
     // lists them: put them back in front of a human instead
-    deps.log?.(`discord invite failed for person ${String(personId)}: ${(e as Error).message}`);
+    deps.log?.(`discord invite failed for person ${String(personId)}`);
     await setReviewStatus(deps.db, personId, "pending", null, now);
     return QUEUED_MSG;
   }
@@ -293,8 +291,8 @@ async function admitOrQueue(
     await later(deps, async () => {
       try {
         await sendEmail({ from, to: email, ...discordInviteEmail(url) }, { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl });
-      } catch (e) {
-        deps.log?.(`discord invite email failed for person ${String(personId)}: ${(e as Error).message}`);
+      } catch {
+        deps.log?.(`discord invite email failed for person ${String(personId)}`);
       }
     });
   }
@@ -341,13 +339,35 @@ export async function handleJoin(rawBody: unknown, ip: string, deps: JoinDeps): 
   const lim = await limited(deps, `join:${ip}`, JOIN_LIMIT);
   if (lim) return lim;
 
-  const existing = answers && profile ? await findPersonByEmail(deps.db, email) : null;
+  // Never reveal a pending removal or start a new contact sync for it.
+  const existing = await findPersonByEmail(deps.db, email);
+  const noWriteReply = async (personId: PersonId, completed = 0): Promise<JoinResult> => {
+    // Newsletter signup upserts once. A full join also reserves intake,
+    // promotes an earlier survey and records the response. Mirror optional
+    // writes from the public inputs, never the stored person's preferences.
+    const reserved = isReservedEmail(email);
+    let reads = answers ? 4 : 1;
+    if (wants.newsletter && (reserved || (deps.resendFrom && deps.tokenSecret))) reads++;
+    if (wants.stickers && !reserved) reads++;
+    if (wants.package && !reserved) reads++;
+    if (wants.discord && deps.viewer) reads++;
+    await matchIntakeReads(deps.db, personId, reads - completed);
+    const parts = [wants.newsletter
+      ? (!reserved && deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG)
+      : "Thanks — we've got your answers."];
+    if (wants.discord) parts.push(ON_FILE_MSG);
+    if (wants.stickers) parts.push(STICKER_NOTE);
+    if (wants.package && !reserved) parts.push("Your package is queued for a member to review.");
+    return { status: 200, body: { success: true, message: parts.join(" ") } };
+  };
+  if (existing?.deletionPending) return noWriteReply(existing._id);
   const now = nowOf(deps);
   const { personId, newsletter } = answers && profile
     ? await upsertJoin(deps.db, { email, identity, answers, profile, wants, placement }, now)
     : await upsertNewsletterSignup(deps.db, { email, placement }, now);
 
   if (answers && profile && identity) {
+    if (!await reserveIntake(deps.db, personId, now)) return noWriteReply(personId, 2);
     // Unconditional: a row still carrying "survey" from an earlier /survey must
     // reach the review queue like anyone else, and always issuing this same
     // update (a no-op for every other status) keeps the round trips identical
@@ -378,7 +398,7 @@ export async function handleJoin(rawBody: unknown, ip: string, deps: JoinDeps): 
   let stickerNote = "";
   let stickerCreated = false;
   if (wants.stickers && parsed.data.sticker) {
-    stickerNote = `Stickers are on the list. If you'd already asked, we'll use the first address you gave — to change it, write to ${CONTACT_EMAIL}.`;
+    stickerNote = STICKER_NOTE;
     if (!isReservedEmail(email)) {
       try {
         stickerCreated = (await upsertStickerRequest(deps.db, personId, parsed.data.sticker, now)).created;
@@ -426,8 +446,18 @@ export async function handleSurvey(rawBody: unknown, ip: string, deps: JoinDeps)
   const now = nowOf(deps);
   const profile = projectProfile(v.answers);
   const { email, identity } = parsed.data;
-  const { personId } = await upsertSurvey(deps.db, { email, identity, answers: v.answers, profile }, now);
-  await recordResponse(deps, { personId, source: "survey", createdAt: now, identity, answers: v.answers, profile });
+  const existing = await findPersonByEmail(deps.db, email);
+  if (existing?.deletionPending) {
+    // Upsert, reservation, history insert.
+    await matchIntakeReads(deps.db, existing._id, 3);
+  } else {
+    const { personId } = await upsertSurvey(deps.db, { email, identity, answers: v.answers, profile }, now);
+    if (await reserveIntake(deps.db, personId, now)) {
+      await recordResponse(deps, { personId, source: "survey", createdAt: now, identity, answers: v.answers, profile });
+    } else {
+      await matchIntakeReads(deps.db, personId, 1);
+    }
+  }
   // one fixed reply, whether the email was new or known (membership-oracle rule)
   return { status: 200, body: { success: true, message: "Thanks — that helps us decide what to build next." } };
 }
@@ -435,12 +465,12 @@ export async function handleSurvey(rawBody: unknown, ip: string, deps: JoinDeps)
 export async function handleConfirm(
   token: string,
   deps: JoinDeps
-): Promise<{ redirect: "/join/confirmed" | "/join/confirmed?state=expired" | "/join/confirmed?state=invalid" }> {
+): Promise<{ redirect: "/join/confirmed" | "/join/confirmed?state=expired" | "/join/confirmed?state=invalid" | "/join/confirmed?state=retry" }> {
   if (!deps.tokenSecret) return { redirect: "/join/confirmed?state=invalid" };
   const v = verifyConfirmToken(token, deps.tokenSecret, nowOf(deps));
   if (!v.ok) return { redirect: v.reason === "expired" ? "/join/confirmed?state=expired" : "/join/confirmed?state=invalid" };
   const person = await findPersonById(deps.db, v.personId);
-  if (!person?.email) return { redirect: "/join/confirmed?state=invalid" };
+  if (!person?.email || person.deletionPending) return { redirect: "/join/confirmed?state=invalid" };
   if (person.newsletter && "skipped" in person.newsletter) return { redirect: "/join/confirmed" }; // reserved-domain: never reaches Resend
   // the person turned the newsletter off after the link was sent: an old link must not subscribe them
   if (person.wants?.newsletter === false) return { redirect: "/join/confirmed?state=invalid" };
@@ -451,6 +481,6 @@ export async function handleConfirm(
     return { redirect: "/join/confirmed" };
   }
   await markConfirmedAt(deps.db, person._id, nowOf(deps));
-  await syncContact(deps, person._id, person.email, person.profile, true);
-  return { redirect: "/join/confirmed" };
+  const synced = await syncContact(deps, person._id, person.email, person.profile, true);
+  return { redirect: synced ? "/join/confirmed" : "/join/confirmed?state=retry" };
 }

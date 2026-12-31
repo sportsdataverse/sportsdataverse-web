@@ -78,8 +78,8 @@ export async function feedbackPost(req: Request, deps: FeedbackDeps): Promise<Re
   let res: Response;
   try {
     res = await deps.send(owner, body);
-  } catch (e) {
-    console.warn(`feedback failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("feedback failed");
     res = new Response(null, { status: 503 });
   }
   if (res.status === 201) return Response.json({ ok: true, message: "Thanks. The team reads every one." }, { status: 201 });

@@ -26,7 +26,7 @@ export async function POST(req: Request, ctx: Ctx) {
       { status: ok ? 200 : 404, headers: NO_STORE }
     );
   } catch {
-    console.warn(`do-not-contact failed for person ${id}`);
+    console.warn("do-not-contact failed");
     return NextResponse.json({ success: false, message: "Couldn't update — try again." }, { status: 500, headers: NO_STORE });
   }
 }

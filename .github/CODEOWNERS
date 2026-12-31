@@ -1,0 +1,7 @@
+# Primary maintainer for reporting and release controls. Review is advisory.
+/SECURITY.md @saiemgilani
+/.github/ @saiemgilani
+/frontend/app/api/ @saiemgilani
+/frontend/lib/ @saiemgilani
+/frontend/proxy.ts @saiemgilani
+/DATA-PROTECTION.md @saiemgilani

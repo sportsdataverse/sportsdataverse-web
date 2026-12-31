@@ -230,14 +230,17 @@ test('a confirmed click survives a Resend outage; a later retry completes the sy
   assert.ok(link, 'confirm link present');
 
   const c1 = await handleConfirm(link![1], deps);
-  assert.equal(c1.redirect, '/join/confirmed');
+  assert.equal(c1.redirect, '/join/confirmed?state=retry');
   const nl1 = dump('people')[0].newsletter as { confirmedAt?: Date; resendContactId?: string };
   assert.ok(nl1.confirmedAt);
   assert.equal(nl1.resendContactId, undefined);
   assert.match(logs.join('\n'), /resend sync failed/);
 
   failContacts = false;
-  const c2 = await handleConfirm(link![1], deps);
+  const before = calls.length;
+  assert.equal((await handleConfirm(link![1], deps)).redirect, '/join/confirmed?state=retry');
+  assert.equal(calls.length, before, 'no duplicate contact request during the cooldown');
+  const c2 = await handleConfirm(link![1], { ...deps, now: () => new Date(Date.now() + 61_000) });
   assert.equal(c2.redirect, '/join/confirmed');
   const nl2 = dump('people')[0].newsletter as { resendContactId?: string };
   assert.equal(nl2.resendContactId, 'c-1');
@@ -329,6 +332,25 @@ test('an unsubscribed address that re-signs up and clicks the new link is resubs
   const c = await handleConfirm(signConfirmToken(personId, 's3cret'), deps);
   assert.equal(c.redirect, '/join/confirmed');
   assert.ok(calls.some((u) => u.includes('/contacts')), 'the click is not swallowed as "already confirmed"');
+  assert.equal((dump('people')[0].newsletter as { unsubscribed?: true }).unsubscribed, undefined);
+});
+
+test('an interrupted resubscription shows retry until the provider actually accepts the confirmation', async () => {
+  const { db, dump } = fakeDb();
+  await handleJoin({ email: 'a@b.co' }, '1.1.1.1', { db, resendApiKey: 'k', fetchImpl: okResend().fetchImpl });
+  dump('people')[0].newsletter = { resendContactId: 'c-1', syncedAt: new Date(), confirmedAt: new Date(), unsubscribed: true };
+  const token = signConfirmToken(String(dump('people')[0]._id), 's3cret');
+  let calls = 0;
+  const deps = { db, ...site, resendApiKey: 'k', fetchImpl: async () => {
+    if (++calls === 1) throw new Error('timeout');
+    return Response.json({ object: 'contact', id: 'c-1' });
+  } };
+  assert.equal((await handleConfirm(token, deps)).redirect, '/join/confirmed?state=retry');
+  assert.equal((await handleConfirm(token, deps)).redirect, '/join/confirmed?state=retry');
+  assert.equal(calls, 1);
+  const later = { ...deps, now: () => new Date(Date.now() + 61_000) };
+  assert.equal((await handleConfirm(token, later)).redirect, '/join/confirmed');
+  assert.equal(calls, 2);
   assert.equal((dump('people')[0].newsletter as { unsubscribed?: true }).unsubscribed, undefined);
 });
 

@@ -422,8 +422,8 @@ export async function accountPost(
   let res: Response;
   try {
     res = await authApi({ path, body, clientIp }, env, fetchImpl);
-  } catch (e) {
-    console.warn(`account ${path} failed: ${(e as Error).message}`);
+  } catch {
+    console.warn("account authentication failed");
     const { status, message } = publicError(503);
     return Response.json({ ok: false, message }, { status });
   }

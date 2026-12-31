@@ -23,6 +23,17 @@ export async function upsertDbStatus(status: DbStatusInput, actor: string): Prom
   );
 }
 
+/** The public warehouse count needs one source and no publisher or diagnostic fields. */
+export async function readWarehouseFigures() {
+  const { db } = await connectToDatabase();
+  return measureDb("warehouse.status", () =>
+    db.collection(COLLECTION).findOne<Pick<DbStatusDoc, "ok" | "row_estimate" | "table_count" | "collected_at">>(
+      { source: "sdv-db" },
+      { projection: { _id: 0, ok: 1, row_estimate: 1, table_count: 1, collected_at: 1 }, maxTimeMS: 3000 },
+    )
+  );
+}
+
 export async function listDbStatuses(): Promise<DbStatusDoc[]> {
   const { db } = await connectToDatabase();
   const docs = await measureDb("warehouse.status", () =>

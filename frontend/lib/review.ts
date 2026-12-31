@@ -1,12 +1,14 @@
 import type { Db } from "mongodb";
+import { audit } from "./communityAudit.ts";
 import { createInvite, inviteUrl } from "./discord.ts";
 import { discordInviteEmail, sendEmail } from "./email.ts";
-import { subscribeToResend } from "./newsletter.ts";
+import { isReservedEmail } from "./joinSchema.ts";
+import { eraseContact, subscribeToResend } from "./newsletter.ts";
 import { deleteResponsesForPerson } from "./responses.ts";
 import { deleteStickerRequestsForPerson } from "./stickers.ts";
 import { contactProperties } from "./survey.ts";
 import {
-  deletePerson, findPersonById, markNewsletterSynced, recordDiscordInvite, setReviewStatus,
+  deletePerson, syncNewsletterContact, findPersonById, recordDiscordInvite, setReviewStatus,
   type PersonDoc, type PersonId,
 } from "./people.ts";
 
@@ -43,16 +45,16 @@ function liveInvite(person: PersonDoc | null, now: Date): { code: string } | nul
 }
 
 /**
- * For a log sink, not a response: reduce a caught error down to a category and
+ * For both logs and responses, reduce a caught error down to a category and
  * an HTTP status, never the raw body. Resend's own error responses can echo
  * the request back on a validation failure, and that request carries the
- * person's email address — the response returned to the admin (who already
- * knows who they're acting on) is unaffected by this, only what reaches `log`.
+ * person's email address — never repeat it in logs or reviewer messages.
  */
 function summarizeError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const http = /^(Discord|Resend) (\d{3}):/.exec(msg);
   if (http) return `${http[1]} ${http[2]}`;
+  if (/^DISCORD_(BOT_TOKEN|INVITE_CHANNEL_ID) is not set$/.test(msg)) return msg;
   if (/not set$/.test(msg)) return "missing config";
   return "request failed";
 }
@@ -68,7 +70,7 @@ async function safeFindPerson(deps: ReviewDeps, personId: PersonId): Promise<Fou
     deps.log?.(`db read failed for person ${String(personId)}`);
     return { ok: false, message: "Couldn't read that record — try again." };
   }
-  if (!person) return { ok: false, message: "No such person." };
+  if (!person || person.deletionPending) return { ok: false, message: "No such person." };
   return { ok: true, person };
 }
 
@@ -87,7 +89,7 @@ async function mintAndSend(deps: ReviewDeps, person: PersonDoc, now: Date): Prom
         now: () => now,
       });
     } catch (e) {
-      const msg = (e as Error).message;
+      const msg = summarizeError(e);
       deps.log?.(`discord invite failed for person ${String(person._id)}: ${msg}`);
       return { ok: false, emailed: false, message: msg };
     }
@@ -258,66 +260,88 @@ export async function retrySync(deps: ReviewDeps, personId: PersonId): Promise<{
   if (person.newsletter && "unsubscribed" in person.newsletter && person.newsletter.unsubscribed) {
     return { ok: false, message: "This person unsubscribed from the newsletter — a retry won't resubscribe them." };
   }
-  let contactId: string, unsubscribed: boolean;
-  try {
-    const props = person.profile ? contactProperties(person.profile) : undefined;
-    ({ contactId, unsubscribed } = await subscribeToResend(
-      person.email,
-      { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
-      props
-    ));
-  } catch (e) {
-    deps.log?.(`retry sync failed for person ${String(personId)}: ${summarizeError(e)}`);
-    return { ok: false, message: (e as Error).message };
-  }
+  const email = person.email;
   const confirmedAt = person.newsletter && "confirmedAt" in person.newsletter ? person.newsletter.confirmedAt : undefined;
   try {
-    await markNewsletterSynced(deps.db, person._id, contactId, now, unsubscribed, confirmedAt);
+    const result = await syncNewsletterContact(deps.db, person._id, now, () => subscribeToResend(
+      email,
+      { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
+      person.profile ? contactProperties(person.profile) : undefined
+    ), confirmedAt);
+    if (result === "busy") return { ok: false, message: "Contact unavailable or busy. Check again in one minute." };
+    if (result === "failed") return { ok: false, message: "Newsletter sync failed. Try again in one minute." };
+    if (result === "unrecorded") return { ok: false, message: "Resend has the contact, but we couldn't record it here. Have an operator reconcile it before retrying." };
+    return { ok: true, message: result === "unsubscribed" ? "Synced — the contact is unsubscribed in Resend." : "Synced." };
   } catch {
-    // subscribeToResend is a create-or-find by email — a later retry finds the
-    // same contact rather than duplicating it, so this is safe to say plainly
-    deps.log?.(`retry sync record failed for person ${String(personId)}`);
-    return { ok: false, message: "Resend has the contact, but we couldn't record it here — try Retry sync again." };
+    deps.log?.("Newsletter sync interrupted");
+    return { ok: false, message: "Newsletter sync failed. Check the contact before retrying." };
   }
-  return { ok: true, message: unsubscribed ? "Synced — the contact is unsubscribed in Resend." : "Synced." };
 }
 
 /**
- * Erase a person, and first their sticker requests and package submissions
- * still awaiting review. Addresses go first because they are the most
- * sensitive thing the record points at — left behind, a postal address
- * would be stranded with no owner; a pending package, left behind, would
- * stay publishable in the CMS pointing at nobody. If any delete fails, the
- * person is kept, so a retry can finish the rest. A published package stays:
- * it is a public org listing, not the person's record.
+ * Claim first and remove the owner last. A crash leaves a retryable queue
+ * entry, even after a partial cascade. Published listings are public records.
  */
 export async function removePerson(deps: ReviewDeps, personId: PersonId): Promise<{ ok: boolean; message: string }> {
+  const people = deps.db.collection<PersonDoc>("people");
+  const now = nowOf(deps);
+  let stage = "starting removal";
   try {
+    let person = await people.findOne({ _id: personId });
+    if (!person) return { ok: false, message: "No such person." };
+    if (!person.deletionPending) {
+      // As with the community toggle, audit the attempt first. The conditional
+      // claim preserves a pre-existing suppression and the original actor on retry.
+      const suppressed = !!person.doNotContact;
+      if (!suppressed) {
+        stage = "recording the no-contact request";
+        await audit(deps.db, { kind: "dnc_on", by: deps.reviewer, at: now, personId });
+      }
+      stage = "claiming removal";
+      person = await people.findOneAndUpdate(
+        { _id: personId, deletionPending: { $ne: true }, doNotContact: { $exists: suppressed } },
+        { $set: { deletionPending: true, updatedAt: now, ...(!suppressed && { doNotContact: { at: now, by: deps.reviewer } }) } },
+        { returnDocument: "after" }
+      );
+      if (!person) return { ok: false, message: "Record changed. Refresh before retrying." };
+    }
+    if (person.contactWriteActive) {
+      return { ok: false, message: "Contact update unresolved. Check again in one minute. If still pending, verify the write with the operator." };
+    }
+    if (person.intakeUntil && person.intakeUntil >= now) {
+      return { ok: false, message: "A submission may still be saving. Retry removal in one minute." };
+    }
+    if (person.contactWriteUntil && person.contactWriteUntil >= now) {
+      return { ok: false, message: "Newsletter sync may still be running. Retry removal in one minute." };
+    }
+    stage = "removing sticker requests";
     await deleteStickerRequestsForPerson(deps.db, personId);
-  } catch {
-    deps.log?.(`sticker delete failed for person ${String(personId)}`);
-    return { ok: false, message: "Couldn't remove their sticker request — nothing was deleted. Try again." };
-  }
-  try {
+    stage = "removing survey responses";
     await deleteResponsesForPerson(deps.db, personId);
-  } catch {
-    deps.log?.(`response delete failed for person ${String(personId)}`);
-    return { ok: false, message: "Couldn't remove their survey responses, so the record was kept — try again." };
-  }
-  try {
+    stage = "removing pending submissions";
     await deps.db.collection("packages").deleteMany({ submittedBy: personId, published: { $ne: true } });
+
+    const n = person.newsletter;
+    const linked = n && "resendContactId" in n;
+    // A failed create can leave an unrecorded contact. Never send skipped
+    // or unconfirmed addresses to Resend just to check for one.
+    const possibleOrphan = !n ? person.wants?.newsletter : "pending" in n && !!n.confirmedAt;
+    if (linked || person.contactWriteUntil || (possibleOrphan && (!person.email || !isReservedEmail(person.email)))) {
+      stage = "checking the newsletter contact";
+      const cleared = await eraseContact(
+        { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl }, person.email, linked ? n.resendContactId : undefined
+      );
+      if (!cleared) {
+        return { ok: false, message: "Removal incomplete. Check the contact and permissions in Resend, then retry from Pending removals." };
+      }
+    }
+
+    stage = "removing the community record";
+    const gone = await deletePerson(deps.db, personId, linked ? n.resendContactId : undefined);
+    if (!gone) return { ok: false, message: "Record changed. Refresh Pending removals before retrying." };
+    return { ok: true, message: "Community record and associated private submissions removed. Published packages and API accounts are separate." };
   } catch {
-    deps.log?.(`package delete failed for person ${String(personId)}`);
-    return { ok: false, message: "Couldn't delete that person's pending package submissions, so the record was kept — try again." };
+    deps.log?.(`Community removal interrupted while ${stage}`);
+    return { ok: false, message: `Could not confirm completion while ${stage}. Refresh and retry any pending removal.` };
   }
-  let gone: boolean;
-  try {
-    gone = await deletePerson(deps.db, personId);
-  } catch {
-    deps.log?.(`db delete failed for person ${String(personId)}`);
-    return { ok: false, message: "Couldn't delete that record — try again." };
-  }
-  return gone
-    ? { ok: true, message: "Deleted, with their responses, any sticker request and pending package. Remove the Resend contact by hand if they had one." }
-    : { ok: false, message: "No such person." };
 }

@@ -25,8 +25,8 @@ concurrency:
   group: pr-evidence-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# Read-only by default. The evidence job widens it, and even there the token is handed only to
-# steps that run no PR-controlled code (checkouts never persist it; the PR's scripts run tokenless).
+# PR scripts run on read-only runners. A fresh runner publishes results
+# with the renderer from the base commit.
 permissions:
   contents: read
 
@@ -34,17 +34,18 @@ jobs:
   scripts:
     # the verdict rules are the part of the evidence that can be wrong silently
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: node --test scripts/lighthouse-verdicts.test.mjs
         working-directory: frontend
 
-  evidence:
+  capture:
     # A fork PR gets a read-only token (it could not post) and no Vercel preview without
     # authorization. Drafts wait until ready for review.
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
@@ -52,9 +53,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write        # push screenshots + clips to the pr-previews branch (publish step only)
-      pull-requests: write   # post / update the evidence comment (comment step only)
-      deployments: read      # find the Vercel deployments
+      contents: read
+      pull-requests: read
+      deployments: read
+    outputs:
+      report: ${{ steps.archive.outputs.artifact-id }}
     env:
       PR: ${{ github.event.pull_request.number }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -63,7 +66,7 @@ jobs:
       LIVE_SITE: https://sportsdataverse.org
       REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -71,7 +74,7 @@ jobs:
       - name: Evidence directory (outside the checkout)
         run: echo "EVIDENCE_DIR=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -79,7 +82,7 @@ jobs:
         # recordVideo (walkthrough.mjs) needs Playwright's own ffmpeg build; the mp4 conversion
         # needs a real one, which ubuntu-latest no longer ships
         run: |
-          npm i -g --no-audit --no-fund lighthouse@12 playwright-core@1
+          npm i -g --no-audit --no-fund lighthouse@12.8.2 playwright-core@1.66.1
           mkdir -p "$EVIDENCE_DIR"
           {
             node --version
@@ -205,23 +208,73 @@ jobs:
         run: node scripts/check-directory.mjs
 
       - name: Keep raw reports
-        if: always()
-        uses: actions/upload-artifact@v7
+        id: archive
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pr-evidence-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
           path: ${{ env.EVIDENCE_DIR }}
           retention-days: 14
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+      - name: Enforce complete evidence and the mobile LCP budget
+        if: steps.compare.outputs.exit != '0' || steps.walkthrough.outputs.exit != '0'
+        run: |
+          echo "::error::Evidence checks failed. Review the comparison and walkthrough logs."
+          exit 1
+
+  evidence:
+    needs: capture
+    if: >-
+      needs.capture.result != 'skipped' && !cancelled() &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      DEFAULT_ROUTES: / /packages
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Evidence directory
+        run: echo "EVIDENCE_DIR=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+
+      - name: Restore only the report from the capture job
+        if: needs.capture.outputs.report != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.capture.outputs.report }}
+          merge-multiple: true
+          path: ${{ env.EVIDENCE_DIR }}
 
       - name: Publish screenshots + walkthrough clips to pr-previews
         id: publish
-        if: always() && (steps.compare.outcome == 'success' || steps.walkthrough.outcome == 'success')
+        if: needs.capture.outputs.report != ''
         env:
-          PUSH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           shots="$EVIDENCE_DIR/shots"
           clips="$EVIDENCE_DIR/walkthrough"
-          if ! ls "$shots"/*.jpg "$clips"/*.mp4 "$clips"/*.webm >/dev/null 2>&1; then echo "nothing to publish"; exit 0; fi
+          shopt -s nullglob
+          media=("$shots"/*.jpg "$clips"/*.mp4 "$clips"/*.webm)
+          if (( ! ${#media[@]} )); then echo "nothing to publish"; exit 0; fi
+          for file in "${media[@]}"; do
+            [[ -f "$file" && ! -L "$file" && "${file##*/}" =~ ^[A-Za-z0-9_-]+\.(jpg|mp4|webm)$ ]] || exit 1
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           wt="$RUNNER_TEMP/pr-previews"
@@ -238,17 +291,18 @@ jobs:
           mkdir -p "$wt/frontend"
           echo '{"git":{"deploymentEnabled":{"pr-previews":false}}}' > "$wt/frontend/vercel.json"
           mkdir -p "$wt/$dest"
-          cp "$shots"/*.jpg "$wt/$dest/" 2>/dev/null || true
-          # mp4 when the conversion ran, else the webm (browsers play both from a raw link)
-          for w in "$clips"/*.webm; do [ -f "$w" ] || continue; [ -f "${w%.webm}.mp4" ] && cp "${w%.webm}.mp4" "$wt/$dest/" || cp "$w" "$wt/$dest/"; done
+          # Prefer the smaller mp4 when both formats exist.
+          for file in "${media[@]}"; do
+            if [[ "$file" == *.webm && -f "${file%.webm}.mp4" ]]; then continue; fi
+            cp -- "$file" "$wt/$dest/"
+          done
           git -C "$wt" add "$dest" frontend/vercel.json
           # a re-run of the same commit can reproduce identical images: nothing to commit, still publish
           if ! git -C "$wt" diff --cached --quiet; then
             git -C "$wt" commit -qm "chore(previews): PR #$PR @ ${PR_HEAD_SHA:0:7}"
-            auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
             # other PRs push here concurrently; their paths never overlap, so rebase and retry
             for attempt in 1 2 3 4 5; do
-              git -C "$wt" -c "http.https://github.com/.extraheader=$auth" push -q origin HEAD:refs/heads/pr-previews && break
+              git -C "$wt" -c 'credential.https://github.com.helper=!gh auth git-credential' push -q origin HEAD:refs/heads/pr-previews && break
               git -C "$wt" fetch -q origin pr-previews
               git -C "$wt" rebase -q FETCH_HEAD
               [ "$attempt" = 5 ] && exit 1
@@ -257,7 +311,8 @@ jobs:
           echo "image_base=https://raw.githubusercontent.com/$REPO/$(git -C "$wt" rev-parse HEAD)/$dest" >> "$GITHUB_OUTPUT"
 
       - name: Render the evidence comment
-        # runs the PR's comment script, so it gets no token
+        id: render
+        # The base renderer reads the downloaded report as data only.
         if: always() && !cancelled()
         env:
           IMAGE_BASE: ${{ steps.publish.outputs.image_base }}
@@ -274,7 +329,7 @@ jobs:
 
       - name: Post or update the evidence comment
         # workflow-defined shell only: reads the rendered file, never executes repo code
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.render.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -287,8 +342,6 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$body" --jq .html_url
           fi
 
-      - name: Enforce complete evidence and the mobile LCP budget
-        if: steps.compare.outputs.exit != '0' || steps.walkthrough.outputs.exit != '0'
-        run: |
-          echo "lighthouse-compare exited '${{ steps.compare.outputs.exit }}', walkthrough exited '${{ steps.walkthrough.outputs.exit }}'; the posted comment lists what failed."
-          exit 1
+      - name: Require capture to pass
+        if: needs.capture.result != 'success'
+        run: exit 1

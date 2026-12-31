@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@lib/mongodb";
 import { requireMemberApp } from "@lib/platform/auth";
 import { listPeople, listUnsyncedNewsletter } from "@lib/people";
+import { pendingRemovalPage } from "@lib/pendingRemovalPage";
 import { peopleViewFilter, personRow } from "@lib/peopleRow";
 
 // Same cap every view uses to fetch, and the same filter each view's query
@@ -16,15 +17,23 @@ export async function GET(req: Request) {
   // requireAdminApp). C1: a non-admin's "all" view is narrowed to Discord
   // requesters — see peopleViewFilter.
   const isAdmin = session.role === "admin";
-  const view = new URL(req.url).searchParams.get("view") ?? "queue";
+  const params = new URL(req.url).searchParams;
+  const view = params.get("view") ?? "queue";
   const { db } = await connectToDatabase();
+  const count = db.collection("people").countDocuments(peopleViewFilter(view, isAdmin));
+  if (view === "deleting" && isAdmin) {
+    const total = await count;
+    const { page, pages, skip } = pendingRemovalPage(params.get("page"), total, FETCH_CAP);
+    const people = await listPeople(db, { deleting: true, limit: FETCH_CAP, skip });
+    return NextResponse.json({ people: people.map(personRow), total, pagination: { page, pages } });
+  }
   const [people, total] = await Promise.all([
     view === "unsynced"
       ? listUnsyncedNewsletter(db, FETCH_CAP)
       : view === "all"
         ? listPeople(db, { wantsDiscord: isAdmin ? undefined : true, limit: FETCH_CAP })
         : listPeople(db, { status: "pending", wantsDiscord: true, limit: FETCH_CAP }),
-    db.collection("people").countDocuments(peopleViewFilter(view, isAdmin)),
+    count,
   ]);
   return NextResponse.json({ people: people.map(personRow), total });
 }

@@ -10,9 +10,11 @@ import type { PersonDoc } from "./people.ts";
  * further would just hide rows a member can legitimately act on.
  */
 export function peopleViewFilter(view: string, isAdmin: boolean): Record<string, unknown> {
-  if (view === "unsynced") return { "wants.newsletter": true, "newsletter.resendContactId": { $exists: false } };
-  if (view === "all") return isAdmin ? {} : { "wants.discord": true };
-  return { status: "pending", "wants.discord": true };
+  if (view === "deleting" && isAdmin) return { deletionPending: true };
+  const active = { deletionPending: { $ne: true } };
+  if (view === "unsynced") return { ...active, "wants.newsletter": true, "newsletter.resendContactId": { $exists: false } };
+  if (view === "all") return isAdmin ? active : { ...active, "wants.discord": true };
+  return { ...active, status: "pending", "wants.discord": true };
 }
 
 /** The review queue. Any org member may read it: vouching is a community job,

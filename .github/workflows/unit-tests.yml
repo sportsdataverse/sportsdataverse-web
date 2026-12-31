@@ -22,11 +22,12 @@ jobs:
   lib:
     # needs no database or secrets
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
@@ -39,17 +40,21 @@ jobs:
       - run: npm run tsc
         if: ${{ !cancelled() }}
         working-directory: frontend
+      - run: npm run test:scripts
+        if: ${{ !cancelled() }}
+        working-directory: frontend
       - run: npm run test:lib
         if: ${{ !cancelled() }}
         working-directory: frontend
 
   catalog:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m unittest python.test_catalog
@@ -73,14 +78,14 @@ jobs:
       SUPABASE_KEY: local-only
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - run: npm install -g --no-audit --no-fund playwright-core@1
+      - run: npm install -g --no-audit --no-fund playwright-core@1.66.1
       - run: npm run build
       - name: Check membership gates, SQL race, grid state and sign-out
         run: node scripts/check-platform.mjs

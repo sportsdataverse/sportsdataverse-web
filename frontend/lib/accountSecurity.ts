@@ -35,9 +35,9 @@ export async function securityPost(req: Request, action: "password" | "revoke", 
     } else {
       res = await deps.send(owner, "POST", "/v1/me/sessions/revoke");
     }
-  } catch (e) {
+  } catch {
     // no answer (lost, or past the timeout): the change may have landed, so don't invite a retry
-    console.warn(`account ${action} failed: ${(e as Error).message}`);
+    console.warn("account security failed");
     return json(503, { ok: false, message: UNSURE });
   }
   if (res.ok) return json(200, { ok: true });

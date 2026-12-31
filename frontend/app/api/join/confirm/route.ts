@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     resendFrom: process.env.RESEND_FROM,
     tokenSecret: process.env.JOIN_TOKEN_SECRET ?? process.env.NEXTAUTH_SECRET,
     siteUrl: url.origin,
-    log: (m) => console.warn(m),
+    log: () => console.warn("join confirmation operation failed"),
   });
   return NextResponse.redirect(new URL(redirect, url.origin), { status: 303 });
 }

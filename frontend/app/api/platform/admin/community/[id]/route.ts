@@ -18,7 +18,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     if (!found) return NextResponse.json({ error: "No such person." }, { status: 404, headers: NO_STORE });
     return NextResponse.json(found, { headers: NO_STORE });
   } catch {
-    console.warn(`community person ${id} failed`);
+    console.warn("community person failed");
     return NextResponse.json({ error: "Couldn't load that person." }, { status: 500, headers: NO_STORE });
   }
 }

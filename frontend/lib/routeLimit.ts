@@ -61,7 +61,7 @@ export async function rateLimited(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
-      console.warn(`rate limiter timed out (${key.split(":")[0]})`);
+      console.warn("rate limiter timed out");
       resolve(null);
     }, budgetMs);
   });
@@ -86,8 +86,8 @@ async function check(key: string, opts: RateLimitOpts, getDb: () => Promise<Db>)
       { success: false, message: "Too many requests. Try again later." },
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
-  } catch (e) {
-    console.warn(`rate limiter unavailable (${key.split(":")[0]}): ${(e as Error).message}`);
+  } catch {
+    console.warn("rate limiter unavailable");
     return null;
   }
 }

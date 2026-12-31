@@ -38,7 +38,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     return NextResponse.json({ success: false, message: "unknown action" }, { status: 404 });
   } catch {
     // never log the name or an address field — only which action and which request
-    console.warn(`sticker ${action} failed for request ${id}`);
+    console.warn("sticker update failed");
     return NextResponse.json({ success: false, message: "Couldn't update that request — try again." }, { status: 500 });
   }
 }
