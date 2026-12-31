@@ -1,5 +1,5 @@
 // R packages currently on CRAN, checked against cloud.r-project.org/src/contrib/PACKAGES
-// on 2026-09-30. Update when a package is accepted or archived.
+// on 2026-12-31. Update when a package is accepted or archived.
 export const CRAN_PACKAGES = new Set([
   "baseballr",
   "cfbfastR",
@@ -8,6 +8,7 @@ export const CRAN_PACKAGES = new Set([
   "hoopR",
   "mlbplotR",
   "oddsapiR",
+  "sdvplotR",
   "sportyR",
   "wehoop",
 ]);
