@@ -62,7 +62,7 @@ type Loaded = {
  *  one, then each plotted mark's image through the combiner (48 px), 16 at a
  *  time, into one round atlas at the device's pixel ratio. A mark with no
  *  ESPN id fires no request; an image that fails is counted and its mark
- *  stays a dot. */
+ *  stays a square. */
 /** `rows`: how many the read returned; at API_MAX_ROWS it was cut and the
  *  oldest seasons are missing, which the note says. */
 type XwalkRead = { pairs: Xwalk[]; rows: number };
@@ -194,7 +194,7 @@ export default function ScatterClient({ initial }: { initial: ScatterView }) {
   // Faces: one atlas per (source, season) read, per theme for logos (which
   // have a dark variant), per device pixel ratio and per plotted set
   // (`atlasKey`), built from the PLOTTED marks (at most FACE_CAP: past it the
-  // Faces option is off and the marks stay dots) and kept, the last few, for
+  // Faces option is off and the marks stay squares) and kept, the last few, for
   // the session: a highlight, zoom or theme switch never reloads, and an axis
   // switch only when it plots other marks (their images are then cached).
   const { resolvedTheme } = useTheme();
@@ -209,7 +209,7 @@ export default function ScatterClient({ initial }: { initial: ScatterView }) {
   // The crosswalk read, once per schema (it is season-independent).
   const xwalks = useRef(new Map<string, Promise<XwalkRead>>());
   const [atlas, setAtlas] = useState<{ key: string; a: Atlas } | null>(null);
-  // A failed build, for its key alone: a switch to Dots or another view drops it.
+  // A failed build, for its key alone: a switch to Squares or another view drops it.
   const [atlasError, setAtlasError] = useState<{ key: string; text: string } | null>(null);
   const overCap = points.length > FACE_CAP;
   const atlasId =
@@ -307,7 +307,7 @@ export default function ScatterClient({ initial }: { initial: ScatterView }) {
           ? `${faceNoun[0].toUpperCase()}${faceNoun.slice(1)} are available up to ${FACE_CAP.toLocaleString("en-US")} marks (this view has ${points.length.toLocaleString("en-US")}).`
           : "",
         atlasError?.key === atlasId ? atlasError.text : atlasId && !ready ? `Loading ${faceNoun}…` : "",
-        noId ? `${noId.toLocaleString("en-US")} ${noun} have no ESPN id and stay dots.` : "",
+        noId ? `${noId.toLocaleString("en-US")} ${noun} have no ESPN id and stay squares.` : "",
         ready?.failed ? `${faceNoun} unavailable: ${ready.failed} of ${ready.total} images failed.` : "",
         ready && ready.xwalkRows >= Number(API_MAX_ROWS) ? `crosswalk truncated at ${ready.xwalkRows.toLocaleString("en-US")} rows.` : "",
       ].filter(Boolean)

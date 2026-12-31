@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { formatValue } from "@lib/platform/trends";
 import { resolveColor, sizeCanvas } from "@lib/platform/viz/canvas";
 import { labelIndices } from "@lib/platform/viz/labels";
-import { isBaseView, nearest, panView, zoomView, type ScatterPoint, type ZoomView } from "@lib/platform/viz/scatterMath";
+import { nextVisibleMark, isBaseView, nearest, panView, zoomView, type ScatterPoint, type ZoomView } from "@lib/platform/viz/scatterMath";
 import {
   drawScatter,
   drawScatterExport,
@@ -22,7 +22,7 @@ import {
 import { canvasToPng, type SubtitleRun } from "@lib/platform/svgExport";
 
 /**
- * One canvas of dots (a scatter often holds thousands of marks): CSS px ×
+ * One canvas of squares (a scatter often holds thousands of marks): CSS px ×
  * devicePixelRatio, redrawn in a requestAnimationFrame whenever the marks,
  * the box width, the hover, the highlight, the zoom or the theme change.
  * Colours come from the theme tokens at draw time (`resolveColor`). Tick
@@ -117,11 +117,11 @@ export default function ScatterCanvas({
   yLabel: string;
   /** Each mark's highlight slot (-1: not highlighted), or null with no highlight. */
   slots?: readonly number[] | null;
-  /** Faces (or logos) for the marks with a frame, or dots for every mark. */
+  /** Faces (or logos) for the marks with a frame, or squares for every mark. */
   marks?: ScatterScene["marks"];
-  /** The round atlas and each mark's id into it; null until loaded (dots meanwhile). */
+  /** The round atlas and each mark's id into it; null until loaded (squares meanwhile). */
   sprites?: ScatterScene["sprites"];
-  /** Shows the Dots | Faces control, which sets `marks` through it. */
+  /** Shows the Squares | Faces control, which sets `marks` through it. */
   onMarks?: (marks: ScatterScene["marks"]) => void;
   /** The face option's text: "Logos" for a team source. */
   faceLabel?: string;
@@ -137,8 +137,8 @@ export default function ScatterCanvas({
   const [showLabels, setShowLabels] = useState(true);
   // The hovered mark (and where it was drawn), tied to the marks it indexes:
   // a new set of marks (source, season or axis switch) drops it without an effect.
-  const [hovered, setHovered] = useState<{ of: readonly ScatterPoint[]; i: number; px: number; py: number } | null>(null);
-  const hover = hovered?.of === points ? hovered : null;
+  const [hovered, setHovered] = useState<{ of: readonly ScatterPoint[]; i: number; px: number; py: number; width:number; keyboard:boolean } | null>(null);
+  const hover = hovered?.of === points && hovered.width === W ? hovered : null;
   // Token colours and the font, read off the DOM once per theme, not per frame.
   const style = useRef<{ theme: number; colors: ScatterColors; font: string } | null>(null);
   // The zoom, tied to its marks the same way: new marks start unzoomed.
@@ -148,6 +148,8 @@ export default function ScatterCanvas({
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const draw = useRef<() => void>(() => {});
   const frame = useRef(0);
+  const [emptyFor, setEmptyFor] = useState<readonly ScatterPoint[] | null>(null);
+  const empty = emptyFor === points;
   const [hint, setHint] = useState(false);
   const hintTimer = useRef(0);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
@@ -188,6 +190,7 @@ export default function ScatterCanvas({
     (v: ZoomView) => {
       zoom.current = { of: points, v };
       setHovered(null);
+      setEmptyFor(null);
       schedule();
     },
     [points, schedule]
@@ -280,8 +283,21 @@ export default function ScatterCanvas({
 
   function onPointer(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
+    if (empty) setEmptyFor(null);
     const i = nearest(drawnAt.current, e.clientX - r.left, e.clientY - r.top, HIT_PX);
-    if (i !== (hover?.i ?? -1)) setHovered(i < 0 ? null : { of: points, i, ...drawnAt.current[i] });
+    if (i !== (hover?.i ?? -1)) setHovered(i < 0 ? null : { of:points, i, width:W, keyboard:false, ...drawnAt.current[i] });
+  }
+
+  function inspect(key:string) {
+    const i = nextVisibleMark(drawnAt.current,hover?.i ?? -1,key);
+    setEmptyFor(i < 0 && key!=="Escape" ? points : null);
+    setHovered(i < 0 || !points[i] ? null : { of:points, i, width:W, keyboard:true, ...drawnAt.current[i] });
+  }
+
+  function onKey(e:React.KeyboardEvent<HTMLCanvasElement>) {
+    if (e.ctrlKey || e.altKey || e.metaKey || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","Escape"].includes(e.key)) return;
+    e.preventDefault();
+    inspect(e.key);
   }
 
   // A mouse drag pans (a pen too, where the browser lets it); a finger drag,
@@ -317,7 +333,7 @@ export default function ScatterCanvas({
         <p className="mr-auto text-xs text-muted-foreground" aria-hidden="true">
           ↑ {yLabel}
         </p>
-        <div className="flex gap-1" role="group" aria-label="Chart view">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Chart view">
           {onMarks ? (
             // weight as well as fill: the chosen one reads without colour
             <div role="group" aria-label="Marks" className="flex h-7 items-center divide-x divide-border overflow-hidden rounded-md border border-border">
@@ -330,7 +346,7 @@ export default function ScatterCanvas({
                   onClick={() => onMarks(m)}
                   className={`h-full px-2 font-inter text-sm transition-colors disabled:opacity-50 ${marks === m ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-muted"}`}
                 >
-                  {m === "dot" ? "Dots" : faceLabel}
+                  {m === "dot" ? "Squares" : faceLabel}
                 </button>
               ))}
             </div>
@@ -365,9 +381,11 @@ export default function ScatterCanvas({
           ref={canvas}
           role="img"
           tabIndex={0}
-          aria-label={`${yLabel} against ${xLabel}: ${points.length} marks${slots ? `, ${highlighted} highlighted` : ""} with median lines. Focused, the mouse wheel zooms; the buttons above zoom too. The table view lists every value.`}
+          aria-label={`${yLabel} against ${xLabel}: ${points.length} marks${slots ? `, ${highlighted} highlighted` : ""} with median lines. Arrow keys step through visible marks in source order. Home and End jump to the first and last. Escape clears. Focused, the mouse wheel zooms; the buttons above zoom too. The table view lists every value.`}
           className="block cursor-grab active:cursor-grabbing"
           style={{ width: W, height: H }}
+          onKeyDown={onKey}
+          onBlur={() => { if (hover?.keyboard) setHovered(null); }}
           onPointerMove={onMove}
           onPointerDown={onDown}
           onPointerUp={onUp}
@@ -375,7 +393,7 @@ export default function ScatterCanvas({
           // A finger lift fires pointerleave too: only a mouse leaving clears
           // the label. A tap on empty space clears it (onPointer, no mark).
           onPointerLeave={(e) => {
-            if (e.pointerType === "mouse" && !drag.current) setHovered(null);
+            if (e.pointerType === "mouse" && !drag.current && !hover?.keyboard) setHovered(null);
           }}
         />
         <p
@@ -386,13 +404,13 @@ export default function ScatterCanvas({
         >
           Click to zoom with the wheel
         </p>
-        {hp && hover ? (
+        {hp && hover && !hover.keyboard ? (
           <div
             data-testid="scatter-hover"
-            className="pointer-events-none absolute z-10 max-w-[14rem] rounded-md border border-border bg-card px-2.5 py-1.5 font-inter text-xs shadow-sm"
+            className="pointer-events-none absolute z-10 max-w-[min(14rem,90%)] [overflow-wrap:anywhere] rounded-md border border-border bg-card px-2.5 py-1.5 font-inter text-xs shadow-sm"
             style={{
-              top: Math.max(0, hover.py - 14),
-              ...(flip ? { right: W - hover.px + 12 } : { left: hover.px + 12 }),
+              top: W < 460 ? Math.max(0,hover.py > H/2 ? hover.py-100 : hover.py+14) : Math.max(0,hover.py-14),
+              ...(W < 460 ? { left:8 } : flip ? { right: W - hover.px + 12 } : { left: hover.px + 12 }),
             }}
           >
             <p className="font-semibold text-foreground">{hp.label}</p>
@@ -403,6 +421,14 @@ export default function ScatterCanvas({
             </p>
           </div>
         ) : null}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+        <button className={toolClass} type="button" onClick={() => inspect("ArrowLeft")}>Previous mark</button>
+        <button className={toolClass} type="button" onClick={() => inspect("ArrowRight")}>Next mark</button>
+        <p role="status" className="min-w-0 tabular-nums [overflow-wrap:anywhere]">
+          {hp && hover?.keyboard ? <>Mark {hover.i+1} of {points.length} · {hp.label} {hp.team} · {xLabel} {formatValue(hp.x)} · {yLabel} {formatValue(hp.y)}</>
+            : empty ? "No marks in view. Reset zoom to review all points." : "Use arrow keys on the chart to review visible marks."}
+        </p>
       </div>
     </div>
   );

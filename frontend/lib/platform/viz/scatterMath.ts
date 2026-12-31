@@ -356,3 +356,17 @@ export function scatterExportText(
       .join(" · "),
   };
 }
+
+/** Source order keeps coincident marks independently reachable. Skip points
+ * outside the current domain and wrap the previous/next controls. */
+export function nextVisibleMark(points: readonly {px:number; py:number}[], current:number, key:string) {
+  if (key==="Escape") return -1;
+  const step = ["ArrowLeft","ArrowUp","End"].includes(key) ? -1 : 1;
+  const reset = key==="Home" || key==="End" || current<0 || current>=points.length;
+  let i = reset ? (step===1 ? -1 : points.length) : current;
+  for (let n=0; n<points.length; n++) {
+    i = (i+step+points.length)%points.length;
+    if (Number.isFinite(points[i].px) && Number.isFinite(points[i].py)) return i;
+  }
+  return -1;
+}
