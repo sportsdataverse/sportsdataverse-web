@@ -11,6 +11,8 @@ export function resetAfter(start: string, months = 1) {
 }
 
 export function baseline(series: Observations) {
+  // Date.UTC treats years 0–99 as 1900–1999. Reject them before expanding a month into days.
+  if (!/^[1-8]\d{3}-\d\d-\d\d$/.test(series.reset) || !Number.isFinite(Date.parse(series.reset))) return null;
   const samples = series.days.flatMap(d => d.partial || d.attempts === null ? []
     : [{ weekday: new Date(d.date).getUTCDay(), calls: d.attempts }]);
   if (!samples.length) return null;

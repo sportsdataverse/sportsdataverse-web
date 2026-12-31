@@ -1,3 +1,4 @@
+import ExtractionPlanner from "@components/site/ExtractionPlanner";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
@@ -114,5 +115,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <a href="/data/practice" className={link}>Practice paging with fictional scores</a>
       </details>
     </section>
+    <ExtractionPlanner plans={plans} />
   </div>;
 }

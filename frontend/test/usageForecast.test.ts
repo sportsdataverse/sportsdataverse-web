@@ -43,3 +43,12 @@ test("Exact reserve fits, overdraw prevents deferral even with daily capacity", 
   assert.equal(typeof forecast(window, { ...plan, date: window.end }), "string");
   assert.equal(typeof forecast(window, { ...plan, daily: "" }), "string");
 });
+
+test("A two-digit UTC year cannot expand one billing cycle into centuries", () => {
+  for (const reset of ["0001-01-01", "0099-12-01", "0999-01-01", "9000-01-01", "9999-12-31"]) {
+    assert.equal(baseline({ reset, days }), null);
+  }
+  for (const reset of ["1000-01-01", "8999-12-01"]) {
+    assert.equal(baseline({ reset, days })?.days.length, 31);
+  }
+});

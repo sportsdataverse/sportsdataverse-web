@@ -65,6 +65,6 @@ export default function UsageForecast({ series }: { series: UsageSeries }) {
   const window = baseline(series);
   return <section className="space-y-3 border-t pt-4" aria-labelledby="usage-forecast">
     <h3 id="usage-forecast" className="text-xl font-bold">Next cycle forecast</h3>
-    {window ? <Comparison key={series.reset} window={window} /> : <p>Add at least one complete day of attempts to forecast usage.</p>}
+    {window ? <Comparison key={series.reset} window={window} /> : <p>Use a reset year from 1000 to 8999 and at least one complete day of attempts.</p>}
   </section>;
 }
