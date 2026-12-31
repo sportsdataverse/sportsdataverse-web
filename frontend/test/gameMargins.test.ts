@@ -3,6 +3,19 @@ import test from "node:test";
 import { gameMargins, marginsCsv, marginSides } from "../lib/gameMargins.ts";
 import { years } from "../lib/standings.ts";
 
+test("margin adjustments preserve original game order, scores and export context", () => {
+  const r = gameMargins({ side: "Away", close: "3", wide: "12", shift: "-3" })!;
+  assert.deepEqual([r.scenario.count, r.scenario.changed.length, r.scenario.crossings], [6,4,2]);
+  assert.deepEqual(r.scenario.rows.map(row => row.game), r.evidence);
+  const csv = marginsCsv(r.query({ detail: "scenario" }))!.split("\r\n");
+  assert.equal(csv.length, 7);
+  assert.ok(csv[1].includes("record=" + r.evidence[0].ref));
+  assert.ok(csv[1].includes(r.source.sha256));
+  assert.ok(csv[1].includes('"-3"'));
+  assert.equal(marginsCsv(new URLSearchParams("through=2024-10-22&detail=scenario")), null);
+  for (const q of ["shift=-0","shift=3&shift=5","shift=21"]) assert.equal(gameMargins(new URLSearchParams(q)), null);
+});
+
 test("team margins use the club schedule and the baseline counts each league fixture once", () => {
   const report = gameMargins({})!;
   assert.deepEqual([report.teamCount, report.leagueCount], [93, 1321]);

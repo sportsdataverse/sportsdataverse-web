@@ -3,10 +3,12 @@ import { license } from "./publicData.ts";
 import { sqlTeams } from "./sqlTeams.ts";
 import { leagueSample, tally, type Line } from "./standings.ts";
 import { csv } from "./workspaceQuery.ts";
+import { shiftMargins } from "./marginShift.ts";
 
 export const marginSides = ["All", "Home", "Away"];
 export const marginOrders = ["Closest", "Widest", "Newest"];
 export const marginBands = ["Close", "Middle", "Wide"];
+export const marginShifts = ["-10", "-5", "-4", "-3", "-2", "-1", "1", "2", "3", "4", "5", "10"];
 export type MarginSearch = Record<string, string | string[] | undefined>;
 
 const margin = (g: Line) => Math.abs(g.scored - g.allowed);
@@ -29,7 +31,8 @@ export function gameMargins(search: MarginSearch | URLSearchParams) {
   const team = read("team", "BOS"), focus = sqlTeams.find(t => t.code === team);
   const season = read("season", "2025"), side = read("side", "All"), cutoff = read("through", "");
   const close = read("close", "5"), wide = read("wide", "15"), band = read("band", "Close"), order = read("order", "Closest");
-  if (!season || !focus || !side || !marginSides.includes(side) || cutoff === null ||
+  const shift = read("shift", "3");
+  if (!shift || !marginShifts.includes(shift) || !season || !focus || !side || !marginSides.includes(side) || cutoff === null ||
       !close || !/^[1-9]\d?$/.test(close) || Number(close) > 20 ||
       !wide || !/^[1-9]\d?$/.test(wide) || Number(wide) > 50 || Number(wide) <= Number(close) + 1 ||
       !band || !marginBands.includes(band) || !order || !marginOrders.includes(order)) return null;
@@ -41,7 +44,7 @@ export function gameMargins(search: MarginSearch | URLSearchParams) {
   // The absolute margin is identical from both perspectives. Count each
   // fixture once for the league baseline, including games involving this club.
   const league = side === "All" ? sample.filter(g => g.side === "Home") : sample;
-  const filters = { season, team: focus.code, through, side, close, wide, band, order };
+  const filters = { season, team: focus.code, through, side, close, wide, band, order, shift };
   const query = (patch: Record<string,string> = {}) => new URLSearchParams({ ...filters, ...patch });
   const low = Number(close), high = Number(wide);
   function group<T extends number | null>(min: number, max: T) {
@@ -64,6 +67,7 @@ export function gameMargins(search: MarginSearch | URLSearchParams) {
   const sensitivity = [...new Set([1, 2, 3, 5, 10, 15, 20, low])].sort((a,b) => a-b).map(n => group(0, n));
   return {
     filters, source, first, end, query, focus, selected, evidence, bands, sensitivity,
+    scenario: shiftMargins(evidence, Number(shift), selected.min, selected.max),
     teamSpread: spread(games), leagueSpread: spread(league), teamCount: games.length, leagueCount: league.length,
     outside: tally(games.filter(g => margin(g) > low)),
   };
@@ -74,10 +78,21 @@ export function marginsCsv(params: URLSearchParams) {
   if (!report?.teamCount || params.getAll("detail").length > 1) return null;
   const { filters, bands, query, source, teamCount, leagueCount, evidence, sensitivity, teamSpread, leagueSpread } = report;
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
+  if (params.get("detail") === "scenario") {
+    if (!evidence.length) return null;
+    return csv(report.scenario.rows.map(r => ({
+      ...filters, shift: Number(filters.shift), date: r.game.date, opponent: r.game.opponent, designation: r.game.side,
+      actual_scored: r.game.scored, actual_allowed: r.game.allowed, actual_margin: r.before, actual_outcome: r.actual,
+      hypothetical_margin: r.after, hypothetical_outcome: r.adjusted, changed_result: r.changed, outside_original_band: r.leaves,
+      record: SITE + "/data/lookup?record=" + r.game.ref + "#record", report: SITE + "/data/margins?" + query(), ...credit,
+    })));
+  }
   if (params.has("detail")) {
     if (params.get("detail") !== "games" || !evidence.length) return null;
     return csv(evidence.map(g => ({
-      ...filters, date: g.date, opponent: g.opponent, designation: g.side, scored: g.scored, allowed: g.allowed,
+      season: filters.season, team: filters.team, through: filters.through, side: filters.side,
+      close: filters.close, wide: filters.wide, band: filters.band, order: filters.order,
+      date: g.date, opponent: g.opponent, designation: g.side, scored: g.scored, allowed: g.allowed,
       margin: g.scored - g.allowed, absolute_margin: margin(g), record: SITE + "/data/lookup?record=" + g.ref + "#record",
       report: SITE + "/data/margins?" + query(), ...credit,
     })));

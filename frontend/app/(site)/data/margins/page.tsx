@@ -2,7 +2,7 @@ import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
-import { gameMargins, marginOrders, marginSides, type MarginSearch } from "@lib/gameMargins";
+import { gameMargins, marginOrders, marginShifts, marginBands, marginSides, type MarginSearch } from "@lib/gameMargins";
 import { license } from "@lib/publicData";
 import { sqlTeams } from "@lib/sqlTeams";
 import { years } from "@lib/standings";
@@ -13,8 +13,38 @@ const link = textLink + " inline-flex min-h-11 items-center";
 const signed = new Intl.NumberFormat("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 1 });
 const percent = (n: number | null) => n === null ? "No games" : (n * 100).toFixed(1) + "%";
 type Report = NonNullable<ReturnType<typeof gameMargins>>;
-const record = (r: Report["outside"]) => [r.wins, r.losses, r.ties].join("–");
+const record = (r: Pick<Report["outside"], "wins" | "losses" | "ties">) => [r.wins, r.losses, r.ties].join("–");
 const url = "/data/margins?";
+
+function Scenario({ report }: { report: Report }) {
+  const { scenario, filters, selected, focus, query } = report;
+  const shift = Number(filters.shift);
+  return <section aria-labelledby="scenario" className={panel}>
+    <h3 id="scenario" className="text-lg font-bold scroll-mt-24">What if every margin changed?</h3>
+    <p>{selected.name} finishes · {signed.format(shift)} points to each {focus.code} margin.
+      Only the differential changes. Zero counts as a tie.</p>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div><h4 className="font-semibold">Actual</h4>{record(selected)} · {percent(selected.rate)}</div>
+      <div><h4 className="font-semibold">Hypothetical</h4>{record(scenario)} · {percent(scenario.rate)}</div>
+      <div><h4 className="font-semibold">Change</h4>{signed.format(scenario.gained)} win equivalents · {signed.format(scenario.gained * 100 / scenario.count)} pp</div>
+    </div>
+    <p>{scenario.changed.length} of {scenario.count} outcomes change · {scenario.flips} win/loss flips · {scenario.changed.length - scenario.flips} changes involving ties</p>
+    <p>{scenario.crossings} outside the original band after adjustment. All {scenario.count} games stay in this comparison.
+      Win equivalents count each win as one and each tie as half.</p>
+    {scenario.changed.length > 0 && <details>
+      <summary className="py-3 cursor-pointer">Inspect changed outcomes</summary>
+      <ul className="divide-y">{scenario.changed.map(r => <li key={r.game.ref} className="flex flex-wrap items-center gap-x-4 py-1">
+        <a className={link} href={"/data/lookup?record=" + r.game.ref + "#record"}>{r.game.date} vs. {r.game.opponent}</a>
+        <span>{r.actual} {signed.format(r.before)} → {r.adjusted} {signed.format(r.after)}
+          {r.leaves && " · Outside band"}</span>
+      </li>)}</ul>
+    </details>}
+    <div className="flex flex-wrap gap-x-4">
+      <a className={link} href={url + query({ shift: String(-shift) }) + "#scenario"}>Try {signed.format(-shift)} instead</a>
+      <a className={link} download href={"/data/margins/results.csv?" + query({ detail: "scenario" })}>Download scenario CSV</a>
+    </div>
+  </section>;
+}
 
 function Evidence({ report }: { report: Report }) {
   const { selected, evidence, filters, query, focus } = report;
@@ -71,6 +101,7 @@ function Distribution({ report }: { report: Report }) {
         <span>{b.count} games · {record(b)} · Win rate {percent(b.rate)}</span>
       </li>)}</ul>
     </details>
+    {selected.count > 0 && <Scenario report={report}/>}
     <Evidence report={report}/>
   </>;
 }
@@ -105,7 +136,14 @@ export default async function MarginsPage({ searchParams }: { searchParams: Prom
         <label className="grid min-w-0 gap-1">Game order
           <select name="order" className={input} defaultValue={filters.order}>{marginOrders.map(o => <option key={o}>{o}</option>)}</select>
         </label>
-        <input type="hidden" name="band" value={filters.band}/>
+        <label className="grid min-w-0 gap-1">Finish band to inspect
+          <select name="band" className={input} defaultValue={filters.band}>{marginBands.map(b => <option key={b}>{b}</option>)}</select>
+        </label>
+        <label className="grid min-w-0 gap-1">Hypothetical margin change
+          <select name="shift" className={input} defaultValue={filters.shift}>
+            {marginShifts.map(n => <option key={n} value={n}>{signed.format(Number(n))} {Math.abs(Number(n)) === 1 ? "point" : "points"}</option>)}
+          </select>
+        </label>
       </div>
       <p>Choose a close limit from 1 to 20 and a wide cutoff at least two points higher, up to 50. Both limits count.
         Choose {first} to {end} for {source.year} or clear the date for a full season.</p>
