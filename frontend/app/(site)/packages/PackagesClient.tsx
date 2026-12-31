@@ -1,119 +1,103 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { PipelineLink } from "@lib/ecosystemStatus";
-import type { PublicPackage } from "@lib/packageVisibility";
-
-// A lazy card can suspend during hydration and replace the visible filters
-// with the route fallback between pointerdown and click.
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DirectorySection, DirectoryStatus } from "@lib/packageCards";
+import { defaults, directoryFilters, packageIndex, packageLink, packageMatch, resources, type DirectoryFilters } from "@lib/packageFilters";
 import PackageCard from "@components/PackageCard";
 
-export interface DirectorySection {
-  title: string;
-  note: string;
-  items: {
-    search: string;
-    flagship: boolean;
-    pkg: PublicPackage;
-    pipelines?: PipelineLink[];
-  }[];
-}
+const field = "block w-full min-w-0 min-h-11 rounded-md border border-input bg-background px-3 py-2 text-base";
+const action = "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4";
 
-function Section({ section, query }: { section: DirectorySection; query: string }) {
-  const { title, note, items } = section;
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  // Keep the same element for each matching card as the visitor types.
-  const cards = useMemo(() => items.map(({ pkg, pipelines, search, flagship }) => ({
-    search,
-    flagship,
-    card: <PackageCard key={pkg._id} pkg={pkg} pipelines={pipelines} />,
-  })), [items]);
-  const shown = cards.filter((item) => terms.every((term) => item.search.includes(term)));
-  const total = shown.length;
-  const flagship = shown.filter((item) => item.flagship);
-  const rest = shown.filter((item) => !item.flagship);
-  return (
-    <section className="mt-12">
-      <div className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
-        <h2 className="font-headline text-3xl font-bold uppercase tracking-wide">
-          {title}
-        </h2>
-        <p className="font-mono text-xs text-muted-foreground">
-          {total} package{total === 1 ? "" : "s"} · {note}
-        </p>
-      </div>
-      {total === 0 ? (
-        <p className="py-8 text-sm text-muted-foreground">
-          {query
-            ? `No ${title} packages match “${query}”.`
-            : `No ${title} packages listed yet.`}
-        </p>
-      ) : (
-        <>
-          {flagship.length > 0 && (
-            <div className="mt-4 grid grid-cols-1 gap-2">{flagship.map((item) => item.card)}</div>
-          )}
-          {rest.length > 0 && (
-            <div className="mt-2 grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {rest.map((item) => item.card)}
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Keep filtering local. The server supplies ordered sections and search text. */
-export default function PackagesClient({
-  sections,
-  search,
-  banner,
-}: {
-  sections: DirectorySection[];
-  search: ReactNode;
-  banner: ReactNode;
+export default function PackagesClient({ sections, status, examples, initial }: {
+  sections: DirectorySection[]; status: DirectoryStatus; examples: boolean; initial: DirectoryFilters;
 }) {
-  const controls = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState("");
-  const [language, setLanguage] = useState("");
-
-  // Native controls can change before the client bundle arrives. Read their
-  // current values on hydration as well as on subsequent input changes.
+  const controls = useRef<HTMLFormElement>(null);
+  const [filters, setFilters] = useState(initial);
+  // The streamed controls can receive a tap before React attaches. Read
+  // their native values on hydration and after browser history restoration.
   function readFilters() {
-    const root = controls.current;
-    if (!root) return;
-    setQuery(root.querySelector<HTMLInputElement>('input[name="package-search"]')?.value ?? "");
-    setLanguage(root.querySelector<HTMLInputElement>('input[name="language"]:checked')?.value ?? "");
+    if (!controls.current) return;
+    const data = new FormData(controls.current);
+    const value = (key: string) => String(data.get(key) ?? "");
+    setFilters(directoryFilters({ q: value("package-search"), language: value("language"), has: value("has") }));
   }
-  useEffect(readFilters, []);
+  useEffect(() => {
+    readFilters();
+    window.addEventListener("pageshow", readFilters);
+    return () => window.removeEventListener("pageshow", readFilters);
+  }, []);
 
-  return (
-    <>
-      <div ref={controls} onChange={readFilters} className="mt-8 flex flex-wrap items-center gap-4">
-        <div className="relative w-full max-w-sm">{search}</div>
-        <div role="radiogroup" aria-label="Filter packages by language" className="flex flex-wrap gap-2">
-          {["", ...sections.map((section) => section.title)].map((value) => (
-            <label key={value} className="cursor-pointer">
-              <input
-                className="peer sr-only"
-                type="radio"
-                name="language"
-                value={value}
-                defaultChecked={value === ""}
-              />
-              <span className="inline-flex min-h-8 items-center rounded-full border border-border px-3 font-headline text-sm font-bold uppercase tracking-wide text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
-                {value || "All"}
-              </span>
-            </label>
-          ))}
-        </div>
-        {banner}
+  const catalog = useMemo(() => sections.map(section => {
+    const index = packageIndex(section.items);
+    const entries = section.items.map((pkg, i) => ({
+      pkg, search: index[i], card: <PackageCard key={pkg._id} pkg={pkg} status={status}/>,
+    }));
+    return { ...section, entries };
+  }), [sections, status]);
+
+  const matches = packageMatch(filters);
+  const visible = catalog.filter(s => !filters.language || s.title === filters.language).map(s => ({
+    ...s, results: s.entries.filter(e => matches(e.pkg, e.search)),
+  }));
+  const count = visible.reduce((n,s) => n + s.results.length, 0);
+  const total = catalog.reduce((n,s) => n + s.entries.length, 0);
+  const active = packageLink(filters) !== packageLink(defaults);
+  const unit = examples ? "example" : "package";
+
+  function reset() {
+    const form = controls.current;
+    if (!form) return;
+    const search = form.querySelector<HTMLInputElement>('input[name="package-search"]')!;
+    search.value = "";
+    form.querySelector<HTMLInputElement>('input[name="language"][value=""]')!.checked = true;
+    form.querySelector<HTMLSelectElement>("select")!.value = "all";
+    setFilters(defaults);
+    search.focus();
+  }
+  return <>
+    <form action="/packages#directory" role="search" aria-label="Package directory" ref={controls} onChange={readFilters}
+      className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto]">
+      <label className="min-w-0 text-sm font-medium">Search packages
+        <input className={field + " mt-1"} name="package-search" maxLength={120} defaultValue={initial.q}
+          placeholder="Name, sport or description" aria-controls="matches"
+          onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+            e.preventDefault(); e.currentTarget.value = ""; readFilters();
+          }}}/>
+      </label>
+      <label className="min-w-0 text-sm font-medium">Available resources
+        <select className={field + " mt-1"} name="has" defaultValue={initial.has} aria-controls="matches">
+          {Object.entries(resources).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+        </select>
+      </label>
+      <div role="radiogroup" aria-label="Filter packages by language" className="flex flex-wrap gap-2 max-lg:sm:col-span-2">
+        {["", ...sections.map(s => s.title)].map(value => <label key={value} className="cursor-pointer">
+          <input className="peer sr-only" type="radio" name="language" value={value} defaultChecked={initial.language === value}/>
+          <span className="inline-flex min-h-11 items-center rounded-full border border-border px-3 font-headline text-sm font-bold uppercase tracking-wide text-muted-foreground hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
+            {value || "All"}
+          </span>
+        </label>)}
       </div>
-
-      {sections
-        .filter((section) => language === "" || section.title === language)
-        .map((section) => <Section key={section.title} section={section} query={query} />)}
-    </>
-  );
+      <noscript><button type="submit" className={action}>Filter packages</button></noscript>
+    </form>
+    <div className="mt-2 flex flex-wrap items-center gap-x-5 text-sm">
+      <p role="status" aria-atomic="true" className="font-medium tabular-nums">{count} of {total} {unit}{total === 1 ? "" : "s"}</p>
+      <a href="#matches" className={action}>Skip to results</a>
+      <a href={packageLink(filters)} className={action}>Link to results</a>
+      {active && <button type="button" onClick={reset} className={action}>Reset filters</button>}
+    </div>
+    <div id="matches" tabIndex={-1} className="space-y-8 pt-4 scroll-mt-24">
+      {visible.map(({ title, note, results, entries }) => <section key={title}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-border pb-2">
+          <h2 className="font-headline text-3xl font-bold uppercase tracking-wide">{title}</h2>
+          <p className="font-mono text-xs text-muted-foreground">{results.length} of {entries.length} · {note}</p>
+        </div>
+        {!results.length ? <p className="py-4 text-sm text-muted-foreground wrap-anywhere">
+          {!entries.length ? "No " + title + " " + unit + "s listed yet." :
+            "No " + title + " " + unit + "s match" + (filters.q ? " “" + filters.q + "”" : " these filters") + "."}
+        </p> : <div className="mt-3 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {results.map(({ pkg, card }) => <div key={pkg._id} className={pkg.flagship ? "col-span-full" : "min-w-0"}>{card}</div>)}
+        </div>}
+      </section>)}
+    </div>
+  </>;
 }

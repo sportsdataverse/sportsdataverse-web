@@ -6,12 +6,14 @@ const steps = async (page, base) => {
   // rows below sm, cards from sm up: count whichever is displayed
   const names = () => page.locator('main h3:visible').allInnerTexts();
   const sections = () => page.locator('main h2:visible').allInnerTexts();
+  await page.locator("main section h3").first().waitFor();
   const all = await names();
+  const fallback = await page.getByText(/Showing three installation examples/).count();
   await page.waitForTimeout(1000);
 
-  const chips = page.getByRole('group', { name: 'Filter packages by language' });
+  const chips = page.getByRole('radiogroup', { name: 'Filter packages by language' });
   // the chips are styled uppercase; match their names case-insensitively
-  await chips.getByRole('button', { name: /^r$/i }).click();
+  await chips.getByText(/^r$/i).click();
   await page.waitForTimeout(900);
   const r = await names();
   if ((await sections()).join() !== 'R') throw new Error(`R chip shows sections ${await sections()}`);
@@ -21,17 +23,17 @@ const steps = async (page, base) => {
   await page.waitForTimeout(900);
   const both = await names();
   // the search reads title, sports and description, so a match need not have "hoop" in its name
-  if (!(both.length > 0 && both.length < r.length)) throw new Error(`R + "hoop": ${both.join(', ')}`);
+  if (!(both.length > 0 && (fallback ? both.length === 1 : both.length < r.length))) throw new Error(`R + "hoop": ${both.join(', ')}`);
   await page.waitForTimeout(1000);
 
   // a search that empties the chosen section says so, in that section
   await page.getByLabel('Search packages').fill('zzzz-no-such-package');
-  await page.getByText('No R packages match', { exact: false }).waitFor({ state: 'visible', timeout: 5000 });
+  await page.getByText(/No R (packages|examples) match/).waitFor({ state: 'visible', timeout: 5000 });
   await page.waitForTimeout(900);
   await page.getByLabel('Search packages').fill('hoop');
   await page.waitForTimeout(700);
 
-  await chips.getByRole('button', { name: /^all$/i }).click();
+  await chips.getByText(/^all$/i).click();
   await page.waitForTimeout(900);
   if ((await sections()).length !== 3) throw new Error(`All chip shows sections ${await sections()}`);
   await page.getByLabel('Search packages').fill('');
