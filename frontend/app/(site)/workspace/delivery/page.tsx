@@ -6,6 +6,7 @@ import { evidenceAccess } from "@lib/workspaceEvidence";
 import PageHeader from "@components/site/PageHeader";
 import MatchupPreview from "@components/site/MatchupPreview";
 import { example, approved } from "@lib/matchupReport";
+import ReleaseWatch from "@components/site/ReleaseWatch";
 import DeliveryPreview from "@components/site/DeliveryPreview";
 
 export const metadata = { title: "Delivery previews", robots: { index: false } };
@@ -22,13 +23,22 @@ function approvedArchive() {
   } catch { return null; }
 }
 
+async function checkAccess(owner: string) {
+  const usage = await ownerApi({ owner, method: "GET", path: "/v1/me/usage" })
+    .then(r => r.ok ? r.json() : null).catch(() => null);
+  return evidenceAccess(usage, owner);
+}
+
 export default async function DeliveryPage() {
   if (!signupEnabled()) notFound();
   const owner = (await auth())?.owner;
   if (!owner) redirect("/signin?callbackUrl=%2Fworkspace%2Fdelivery");
-  const usage = await ownerApi({ owner, method: "GET", path: "/v1/me/usage" })
-    .then(r => r.ok ? r.json() : null).catch(() => null);
-  const access = evidenceAccess(usage, owner);
+  const access = await checkAccess(owner);
+  async function verifyAction() {
+    "use server";
+    if (!signupEnabled() || !owner || (await auth())?.owner !== owner) return false;
+    return (await checkAccess(owner)) === "available";
+  }
   const archive = access === "available" ? approvedArchive() : null;
   return <div className="mx-auto max-w-5xl space-y-6 px-4 pb-20">
     <PageHeader title="Delivery previews">Plan a recurring report and check its format.</PageHeader>
@@ -40,6 +50,7 @@ export default async function DeliveryPage() {
         <p className="rounded-md border bg-muted p-4 text-sm"><strong>Preview only.</strong> No email is sent, no background job runs and no quota is spent.
           Settings and simulated history are cleared when you leave this page.</p>
         {archive && <MatchupPreview key={owner} archive={archive} />}
+        {access === "available" && <ReleaseWatch key={"watch-" + owner} verifyAction={verifyAction} />}
         <DeliveryPreview />
       </>}
   </div>;
