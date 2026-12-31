@@ -142,6 +142,7 @@ export default async function StandingsPage({ searchParams }: {
         </nav>
         <Focus report={report}/>
         <Target report={report}/>
+        <a className={action} href={"/data/standings/flips?" + new URLSearchParams({ ...Object.fromEntries(query()), sample:"All" })}>Test close-game reversals across all games</a>
         <div className="flex flex-wrap gap-x-5 text-sm">
           {rows.length > 0 && <a className={action} download href={"/data/standings/table.csv?" + query()}>Download standings CSV</a>}
           <a className={action} href={"/data/standings?" + query() + "#results"}>Link to standings</a>
