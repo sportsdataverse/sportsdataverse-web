@@ -26,12 +26,13 @@ for (const name of ["visibility", "access"]) {
     await signIn.focus();
     await expect(signIn).toBeFocused();
     await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.locator('a[href="/platform/admin/access"]')).toHaveCount(0);
     const flight = await page.request.get(path + "&_rsc", { headers: { RSC: "1" }, maxRedirects: 0 });
     expect(flight.status()).toBe(200);
     expect(flight.headers()["content-type"]).toContain("text/x-component");
     for (const body of [await response!.text(), await flight.text()]) {
       // Avoid logging whole server payloads when a check fails.
-      expect(/Swap visitors|Reset preview|Exact plan match|Scale \(staged\)|Compare plan access|Swap plans|Staged only/.test(body)).toBe(false);
+      expect(/Swap visitors|Reset preview|Exact plan match|Scale \(staged\)|Compare plan access|Organization owner|Revoked seat|Manage seats|Swap plans|Staged only/.test(body)).toBe(false);
     }
     await accessible(page);
   });

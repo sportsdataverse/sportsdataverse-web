@@ -11,11 +11,11 @@ const staged: DisplayPlan = {
   ...developer, ...scaleLimits, name: "scale", label: "Scale",
   graphql: true, audience: "Staged historical plan",
 };
-const plans = offers.flatMap(plan => plan.name === "team" ? [staged, plan] : [plan]);
+export const modeledPlans = offers.flatMap(plan => plan.name === "team" ? [staged, plan] : [plan]);
 
 // Keep the intended offer and the observed catalog separate. Never grant access from this report.
 export function accessPreview(current: DisplayPlan[], ready: Readiness) {
-  const accounts = plans.map(offer => {
+  const accounts = modeledPlans.map(offer => {
     const active = current.find(plan => plan.name === offer.name);
     const benefits = kinds.map((service): Benefit => {
       const title = services[service];
