@@ -48,6 +48,16 @@ export default async function releases(page, base) {
   assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 0);
   await button("Undo change").click();
   assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 4);
+  const editions = main.getByLabel("File and checksum check (UTC)");
+  const first = await editions.locator("option").first().getAttribute("value");
+  await editions.selectOption(first);
+  await button("Show edition").click();
+  await page.waitForURL(url => url.searchParams.get("edition") === first);
+  assert.equal(await groups.getByRole("checkbox", { checked: true }).count(), 4);
+  const receipt = await main.getByText("Save source receipt").getAttribute("href");
+  const source = JSON.parse(decodeURIComponent(receipt.split(",")[1]));
+  assert.equal(first, [source.slug, source.year, Date.parse(source.checked)].join("."));
+  assert.equal(source.url, undefined);
   await main.getByText("Restore a saved plan").click();
   await main.getByLabel(/Plan file/).setInputFiles({
     name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}"),

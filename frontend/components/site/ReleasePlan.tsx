@@ -72,23 +72,24 @@ function PlanActions({ plan, license }: { plan: ReturnType<typeof releasePlan>; 
   </>;
 }
 
-type Props = { releases: PlanFile[]; initial: string[] | null; license: string };
+type Props = { releases: PlanFile[]; initial: string[] | null; edition?: string; license: string };
 
-export default function ReleasePlan({ releases, initial, license }: Props) {
+export default function ReleasePlan({ releases, initial, edition, license }: Props) {
   const [selection, setSelection] = useState(initial);
   const [previous, setPrevious] = useState<string[] | null>(null);
   const [restore, setRestore] = useState(false);
   const ids = selection ?? [];
-  const plan = releasePlan(releases, ids);
+  const plan = releasePlan(releases, ids, edition);
   const count = plan.selected.length;
 
   function select(next: string[], undo = false) {
     setPrevious(undo ? null : ids);
     setSelection(next);
-    window.history.replaceState(null, "", releasePlan(releases, next).path + window.location.hash);
+    window.history.replaceState(null, "", releasePlan(releases, next, edition).path + window.location.hash);
   }
 
   return <>
+    {ids.length > 0 && <input type="hidden" name="files" form="edition-form" value={ids.join(",")} />}
     <div className="scroll-mt-24 space-y-2 rounded-lg bg-muted p-3" id="download-plan">
       <div className="flex flex-wrap items-center">
         <h3 className="mr-auto font-headline text-lg font-bold uppercase max-sm:w-full">Download plan</h3>

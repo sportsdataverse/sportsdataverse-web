@@ -1,4 +1,5 @@
 import { releaseAudit } from "@lib/releaseAudit";
+import ChangeReview from "@components/site/ChangeReview";
 import AuditHistory from "@components/site/AuditHistory";
 import Link from "next/link";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
@@ -13,10 +14,11 @@ export const metadata = { title: "Release quality and coverage" };
 const heading = "font-headline text-xl font-bold uppercase";
 
 export default async function QualityPage({ searchParams }: {
-  searchParams: Promise<{ dataset?: string | string[]; season?: string | string[] }>;
+  searchParams: Promise<{ dataset?: string | string[]; season?: string | string[]; triage?: string | string[] }>;
 }) {
   const audit = releaseAudit(releases);
-  const initial = catalogSelection(await searchParams);
+  const search = await searchParams;
+  const initial = catalogSelection(search);
   if (!initial) return <PublicDataPage current="quality" title="Release quality"
     intro="Select a public file to check its version.">
     <section className={panel}>
@@ -54,6 +56,7 @@ export default async function QualityPage({ searchParams }: {
         gap: r.intervening_seasons, age: r.days_at_snapshot, flags: r.flags,
       }))} />
     </section>
+    {search.triage === "1" && <ChangeReview {...initial} />}
     {qualityReports.map(({ dataset, rows, cadence }) =>
       <section key={dataset.slug} id={dataset.slug} className={panel + " scroll-mt-24 [&_h3]:font-sans"}>
         <h2 className={heading}>{dataset.league} — {dataset.title}</h2>
