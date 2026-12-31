@@ -6,6 +6,8 @@ import { buttonVariants } from "@components/ui/buttonVariants";
 import { archive, license } from "@lib/publicData";
 import { releaseText, rowChange, type Dataset, type Release } from "@lib/catalogView";
 import CatalogPreview from "./CatalogPreview";
+import { sampleComparison } from "@lib/catalogSample";
+import { csv } from "@lib/csvRows";
 import { control, textLink } from "./PublicDataPage";
 
 const action = buttonVariants({ variant: "outline", className: "min-h-11" });
@@ -16,7 +18,8 @@ function CompareRelease({ dataset, release }: { dataset: Dataset; release: Relea
   if (!others.length) return <p className="text-sm">No other season is available for comparison.</p>;
   const baseline = others.find(r => String(r.year) === year);
   const change = baseline && rowChange(release.rowCount, baseline.rowCount);
-  return <div className="space-y-2 text-sm">
+  const fields = baseline && sampleComparison(dataset, baseline, release);
+  return <div className="min-w-0 space-y-2 text-sm">
     <label className="flex items-center gap-3">Compare with
       <select className={control + " min-h-11 w-auto"} value={year} onChange={e => setYear(e.target.value)}>
         <option value="">Choose season</option>
@@ -32,6 +35,22 @@ function CompareRelease({ dataset, release }: { dataset: Dataset; release: Relea
         <p className="text-muted-foreground">Counts cover both full CSVs. Differences can reflect coverage or repeated entries.</p>
       </>}
     </div>
+    {fields && baseline && <details className="max-w-lg">
+      <summary className="cursor-pointer py-3 font-medium">Compare sample schemas</summary>
+      <p>{baseline.year} → {release.year}. These checks use only the displayed projections.
+        Full CSVs can contain additional fields. Shared counts compare distinct nonblank values exactly.</p>
+      <p className="py-2">{fields.filter(f => f.review).length} fields need review for blanks or unexpected types.</p>
+      <ol className="divide-y">
+        {fields.map(f => <li className="break-words py-2" key={f.field}>
+          <b>{f.field}</b> · {f.type}{f.key_field && " · Key"}{f.review && " · Review"}<br />
+          Populated {f.before_count}/{f.before_rows} → {f.after_count}/{f.after_rows} · Unexpected type {f.before_invalid} → {f.after_invalid}<br />
+          Distinct {f.before_distinct} → {f.after_distinct} · Shared {f.shared} · Only in {baseline.year} {f.before_only} · Only in {release.year} {f.after_only}
+        </li>)}
+      </ol>
+      <a className={textLink + " inline-flex min-h-11 items-center"} download="catalog-sample-check.csv"
+        href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(fields))}>Download sample comparison (CSV)</a>
+      <a className={textLink + " flex min-h-11 items-center"} href={baseline.url}>Open {baseline.year} source CSV</a>
+    </details>}
   </div>;
 }
 
