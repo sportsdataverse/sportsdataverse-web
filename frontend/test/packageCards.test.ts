@@ -24,6 +24,16 @@ test("card transport keeps safe resources and drops redundant search text, publi
   assert.doesNotMatch(JSON.stringify(pkg), /javascript|user@|updatedAt|published|search/);
 });
 
+test("a package with its own sheet also links the combined one, and a package without one links it once", () => {
+  const row = { _id: "x", repoType: "R" as const, sports: "Football", content: "", sourceHref: "https://github.com/sportsdataverse/sdvplotR" };
+  const [cfb, plot] = ["cfb4th", "sdvplotR"].map(title => directorySections([{ ...row, title }])[1].items[0]);
+  const combined = "/cheatsheets/sdvplotR-cfb4th-cfbseedR.pdf";
+  assert.equal(plot.sheet, "/cheatsheets/sdvplotR.pdf");
+  assert.deepEqual(plot.extraSheets, [{ href: combined, label: "College football cheat sheet" }]);
+  assert.equal(cfb.sheet, combined);
+  assert.deepEqual(cfb.extraSheets, []);
+});
+
 test("pending and unavailable status reads leave the static directory intact", async () => {
   const groups = directorySections(null);
   let resolve!: (s: ReturnType<typeof normalizeSummary>) => void;

@@ -1,4 +1,4 @@
-import { cheatsheetHref } from "./cheatsheets.ts";
+import { cheatsheetHref, extraCheatsheets } from "./cheatsheets.ts";
 import { pipelinesByPackage, pipelinesForPackage, type EcosystemSummary, type PipelineLink } from "./ecosystemStatus.ts";
 import { cranDoi, cranHref, isFlagship, packageOrder } from "./packageOrder.ts";
 import type { PublicPackage } from "./packageVisibility.ts";
@@ -6,7 +6,7 @@ import { packages as examples } from "./publicPackages.ts";
 
 export type DirectoryPackage = Pick<PublicPackage, "_id" | "title" | "repoType" | "sports" | "content" | "sourceHref" |
   "docsHref" | "dataRepoHref" | "logoHref"> & {
-  flagship: boolean; releaseHref?: string; sheet: string | null; cran: string | null; doi: string | null;
+  flagship: boolean; releaseHref?: string; sheet: string | null; extraSheets: { href: string; label: string }[]; cran: string | null; doi: string | null;
 };
 export type DirectorySection = { title: string; note: string; items: DirectoryPackage[] };
 export type DirectoryStatus = Promise<Record<string, PipelineLink[]> | null>;
@@ -35,7 +35,7 @@ function card(pkg: PublicPackage, releaseHref?: string): DirectoryPackage {
     _id, title, sports, content, repoType, releaseHref, flagship: isFlagship(pkg),
     docsHref: webLink(pkg.docsHref), sourceHref: webLink(pkg.sourceHref) ?? "",
     dataRepoHref: webLink(pkg.dataRepoHref), logoHref: webLink(pkg.logoHref),
-    sheet: cheatsheetHref(title, repoType), cran: cranHref(pkg), doi: cranDoi(pkg),
+    sheet: cheatsheetHref(title, repoType), extraSheets: extraCheatsheets(title), cran: cranHref(pkg), doi: cranDoi(pkg),
   };
 }
 
