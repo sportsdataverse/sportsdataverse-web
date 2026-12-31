@@ -58,7 +58,7 @@ export default function PrepareHandoff() {
       </label>
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={suffix} onChange={e => rename(e.target.checked)} />
-        Suggest suffixes for matching project names
+        Suggest a numbered copy when a name is already in use
       </label>
       {!publicOnly && <label className="block">Recipient notes (exclude passwords, keys and file paths)
         <textarea className={control} maxLength={2000} value={notes} onChange={e => edit(e.target.value)} />
