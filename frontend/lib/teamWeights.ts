@@ -73,6 +73,26 @@ export function teamWeights(options: Choices) {
   return { population, rows, weights, total, equal, selected, link, count:reports.length };
 }
 
+/** Vary only one magnitude, holding the eligible population and direction fixed. */
+export function weightSteps({ selected, rows, link, total, weights }: NonNullable<ReturnType<typeof teamWeights>>) {
+  if (!selected) return [];
+  const sums = rows.map(row => row.parts.reduce((sum, p) => sum + p.weighted, 0));
+  return selected.parts.flatMap(({ metric, weight, label }, index) => [-1, 1].flatMap(step => {
+    const next = weight + Math.sign(weight) * step;
+    if (!next || !levels.includes(next)) return [];
+    const changed = rows.map((row, i) => sums[i] + row.parts[index].units * step);
+    const ranks = changed.map(value => 1 + changed.filter(n => n > value).length);
+    const focus = rows.indexOf(selected);
+    return [{
+      metric, label, weight, next, rank: ranks[focus], change: selected.rank - ranks[focus],
+      score: 100 * changed[focus] / (2 * (rows.length - 1) * (total + step)),
+      moved: rows.filter((r,i) => r.rank !== ranks[i]).length,
+      leaders: rows.filter((_,i) => ranks[i] === 1).map(r => r.code),
+      url: link({ ...weights, [metric]: next }) + "#results",
+    }];
+  })).sort((a,b) => b.moved - a.moved || Math.abs(b.change) - Math.abs(a.change));
+}
+
 export function weightsDownload(query: URLSearchParams) {
   const options: Choices = {};
   for (const key of ["season","team","min",...metrics.map(([key]) => key)]) {
@@ -83,6 +103,18 @@ export function weightsDownload(query: URLSearchParams) {
   if (!result) return null;
   const {population,rows,link} = result;
   const {source,year,min} = population;
+  if (query.has("detail")) {
+    if (query.get("detail") !== "steps" || query.getAll("detail").length !== 1 || !result.selected) return null;
+    const focus = result.selected;
+    const data = csv(weightSteps(result).map(s => ({
+      season: year, minimum_games: Number(min), team: focus.code, teams: rows.length,
+      original_rank: focus.rank, original_score: focus.score, metric: s.metric, weight: s.weight,
+      revised_weight: s.next, revised_rank: s.rank, places_gained: s.change, revised_score: s.score,
+      teams_moved: s.moved, leaders: s.leaders.join(" "), original: SITE + link(), revised: SITE + s.url,
+      source: source.url, sha256: source.digest, attribution: "ESPN via SportsDataverse", license,
+    })));
+    return { data, name: "nba-weight-steps.csv" };
+  }
   const data = csv(rows.map(r => ({
     year, minimum_games:Number(min), team:r.code, games:r.games, score:r.score, rank:r.rank,
     equal_weight_rank:r.equalRank, places_gained:r.shift,
