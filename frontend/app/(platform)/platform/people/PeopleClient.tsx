@@ -56,6 +56,9 @@ const STATUS_VARIANT: Record<PersonRow["status"], "default" | "outline" | "destr
 
 export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean }) {
   const activeView = useRef<View>("queue");
+  const requestGeneration = useRef(0);
+  const removalPage = useRef(1);
+  const [pagination, setPagination] = useState<{ page: number; pages: number } | null>(null);
   const [view, setView] = useState<View>("queue");
   const [people, setPeople] = useState<PersonRow[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -75,22 +78,30 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
   const load = useCallback(async (v: View) => {
     // Population renders its own panel and fetches its own endpoint — never
     // fetch the people list for it.
-    if (v === "population") return;
+    if (v === "population" || v !== activeView.current) return;
+    const generation = ++requestGeneration.current;
+    const current = () => activeView.current === v && requestGeneration.current === generation;
     setLoadError(false);
     try {
-      const res = await fetch(`/api/platform/people?view=${v}`);
+      const pageQuery = v === "deleting" ? `&page=${removalPage.current}` : "";
+      const res = await fetch(`/api/platform/people?view=${v}${pageQuery}`);
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { people: PersonRow[]; total: number };
-      if (activeView.current !== v) return;
+      const data = (await res.json()) as {
+        people: PersonRow[];
+        total: number;
+        pagination?: { page: number; pages: number };
+      };
+      if (!current()) return;
+      if (data.pagination) removalPage.current = data.pagination.page;
+      setPagination(data.pagination ?? null);
       setPeople(data.people);
       setTotal(data.total);
     } catch {
-      if (activeView.current === v) setLoadError(true);
+      if (current()) setLoadError(true);
     }
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() resets loadError synchronously before its async fetch; this is a view-change refetch effect
     void load(view);
   }, [view, load]);
 
@@ -109,14 +120,23 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
         setReason("");
         setNotify(false);
       }
-      await load(view);
+      await load(activeView.current);
     } catch {
       setResult({ success: false, message: action === "delete"
         ? "Removal status unknown. Check Pending removals and refresh before trying again."
         : "Request failed." });
+      // A lost response may still have left a removal awaiting retry.
+      if (action === "delete") await load(activeView.current);
     } finally {
       setBusy(null);
     }
+  }
+
+  function changeRemovalPage(page: number) {
+    removalPage.current = page;
+    setPeople(null);
+    setPagination(null);
+    void load("deleting");
   }
 
   function copyInvite(url: string) {
@@ -141,6 +161,10 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
             onClick={() => {
               if (v.value === view) return;
               activeView.current = v.value;
+              // Invalidate the old request even before the next effect runs.
+              requestGeneration.current++;
+              removalPage.current = 1;
+              setPagination(null);
               setDeclineFor(null);
               setView(v.value);
               setPeople(null);
@@ -183,17 +207,31 @@ export default function PeopleClient({ isAdmin = false }: { isAdmin?: boolean })
         ) : null}
       </div>
 
+      {view === "deleting" && pagination && pagination.pages > 1 && !loadError ? (
+        <nav aria-label="Pending removal pages" className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={pagination.page <= 1}
+            onClick={() => changeRemovalPage(pagination.page - 1)}>Previous</Button>
+          <span aria-live="polite" className="text-sm text-muted-foreground">
+            Page {pagination.page} of {pagination.pages}, {total} pending
+          </span>
+          <Button type="button" variant="outline" size="sm" disabled={pagination.page >= pagination.pages}
+            onClick={() => changeRemovalPage(pagination.page + 1)}>Next</Button>
+        </nav>
+      ) : null}
       {view === "population" ? (
         <PopulationPanel />
       ) : loadError ? (
-        <p className="text-sm text-muted-foreground">Couldn&apos;t load people.</p>
+        <div className="flex items-center gap-2">
+          <p className="text-sm text-muted-foreground">Couldn&apos;t load people.</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void load(activeView.current)}>Retry</Button>
+        </div>
       ) : !people ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : people.length === 0 ? (
         <p className="text-sm text-muted-foreground">No one here.</p>
       ) : (
         <div className="space-y-2">
-          {total !== null && total > people.length ? (
+          {view !== "deleting" && total !== null && total > people.length ? (
             <p className="text-xs text-muted-foreground">
               Showing {people.length} of {total} — narrow the view or ask for pagination to see the rest.
             </p>
