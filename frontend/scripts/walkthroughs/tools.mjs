@@ -35,6 +35,17 @@ export default async function tools(page, base) {
   await button("Undo");
   await button("Open project");
   await main.getByText("Your toolkit (5)").waitFor();
+  await main.getByText("Transfer saved projects").click();
+  const href = await main.getByText("Download library (JSON)").getAttribute("href");
+  const raw = decodeURIComponent(href.split(",")[1]);
+  assert.equal(JSON.parse(raw).entries[0].name, "Season audit");
+  await main.getByLabel(/Import library/).setInputFiles({
+    name: "backup.json", mimeType: "application/json", buffer: Buffer.from(raw.replace("Season audit", "Spare")),
+  });
+  await main.getByText("1 new · 0 updated · 0 skipped").waitFor();
+  await button("Confirm import");
+  await main.getByText("Library imported. Active toolkit unchanged.").waitFor();
+  await main.getByRole("combobox", { name: /Saved projects/ }).selectOption("Spare");
   await button("Delete saved");
   await button("Confirm delete");
   await main.getByText("Saved project deleted.").waitFor();
