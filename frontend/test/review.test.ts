@@ -508,7 +508,7 @@ test('an interruption leaves an admin retry record that cannot be invited, synce
   await upsertStickerRequest(db, id, ADDR, T0);
   const calls: string[] = [];
   const logs: string[] = [];
-  const deps = { db, ...env, log: (m: string) => logs.push(m), fetchImpl: (async (url, init) => {
+  const deps = { db, ...env, log: (m: string) => logs.push(m), fetchImpl: (async (_url, init) => {
     calls.push(String(init?.method));
     if (init?.method === 'POST') return Response.json({ id: 'c-1' });
     if (init?.method === 'GET') return Response.json({ object: 'contact', id: 'c-1', email: 'a@b.co' });
