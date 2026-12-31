@@ -1,10 +1,52 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakeDb.ts';
-import { upsertNewsletterSignup, markNewsletterSynced, markNewsletterSkipped } from '../lib/people.ts';
+import { upsertNewsletterSignup, markNewsletterSynced, markNewsletterSkipped, clearNewsletterPending, reserveContactWrite, syncNewsletterContact } from '../lib/people.ts';
 
 const T0 = new Date('2026-09-19T12:00:00Z');
 const T1 = new Date('2026-09-19T13:00:00Z');
+
+test('an outstanding contact write outlives its retry deadline and hands off to a pending removal', async () => {
+  const { db, dump } = fakeDb();
+  const { personId } = await upsertNewsletterSignup(db, { email: 'a@b.co' }, T0);
+  const result = await syncNewsletterContact(db, personId, T0, async () => {
+    assert.equal(await reserveContactWrite(db, personId, T1), false);
+    dump('people')[0].deletionPending = true;
+    assert.equal(await deletePerson(db, personId), false);
+    return { contactId: 'late', unsubscribed: false };
+  });
+  assert.equal(result, 'busy');
+  assert.equal(dump('people')[0].contactWriteActive, undefined);
+  await markNewsletterPending(db, personId, T1);
+  await clearNewsletterPending(db, personId);
+  assert.equal(await deletePerson(db, personId), false, 'an old removal snapshot cannot delete the owner');
+  assert.equal(await deletePerson(db, personId, 'late'), true);
+});
+
+test('a failed write after provider success requires reconciliation rather than releasing the owner', async () => {
+  const { db, dump } = fakeDb();
+  const { personId } = await upsertNewsletterSignup(db, { email: 'a@b.co' }, T0);
+  const result = await syncNewsletterContact(db, personId, T0, async () => {
+    db.failNextWriteTo('people', new Error('interrupted'));
+    return { contactId: 'late', unsubscribed: false };
+  });
+  assert.equal(result, 'unrecorded');
+  assert.equal(await reserveContactWrite(db, personId, T1), false);
+  dump('people')[0].deletionPending = true;
+  assert.equal(await deletePerson(db, personId), false);
+});
+
+test('a missing owner never reports a contact write as saved', async () => {
+  const { db, dump } = fakeDb();
+  const { personId } = await upsertNewsletterSignup(db, { email: 'a@b.co' }, T0);
+  const result = await syncNewsletterContact(db, personId, T0, async () => {
+    dump('people').pop();
+    await upsertNewsletterSignup(db, { email: 'a@b.co' }, T1);
+    return { contactId: 'late', unsubscribed: false };
+  });
+  assert.equal(result, 'unrecorded');
+  assert.equal(dump('people')[0].newsletter, undefined);
+});
 
 test('first signup inserts a pending person wanting only the newsletter', async () => {
   const { db, dump } = fakeDb();

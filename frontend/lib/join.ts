@@ -14,8 +14,8 @@ import { createInvite, inviteUrl } from "./discord.ts";
 import { submitPackage } from "./packageSubmission.ts";
 import { upsertStickerRequest } from "./stickers.ts";
 import {
-  reserveContactWrite, reserveIntake, findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterConfirmed, markNewsletterPending,
-  markNewsletterSkipped, markNewsletterSynced, clearNewsletterPending, promoteSurveyRespondent, recordDiscordInvite, setReviewStatus,
+  syncNewsletterContact, reserveIntake, findPersonById, findPersonByEmail, linkGithubLogin, markConfirmedAt, markNewsletterPending,
+  markNewsletterSkipped, clearNewsletterPending, promoteSurveyRespondent, recordDiscordInvite, setReviewStatus,
   upsertJoin, upsertSurvey, upsertNewsletterSignup, type PersonDoc, type PersonId,
   recordClaimedLogin,
 } from "./people.ts";
@@ -123,23 +123,18 @@ async function limited(deps: JoinDeps, key: string, lim: { limit: number; window
 /** Immediate contact create (single opt-in, or the confirm step of double opt-in). */
 async function syncContact(deps: JoinDeps, personId: PersonId, email: string, profile: Profile | undefined, confirmed: boolean,
   /** an earlier double opt-in on this person; a refresh must not erase it */
-  keepConfirmedAt?: Date): Promise<void> {
+  keepConfirmedAt?: Date): Promise<boolean> {
   const now = nowOf(deps);
-  try {
-    if (!await reserveContactWrite(deps.db, personId, now)) return;
-    const props = profile ? contactProperties(profile) : undefined;
-    const { contactId, unsubscribed } = await subscribeToResend(
+  const result = await syncNewsletterContact(deps.db, personId, now, () =>
+    subscribeToResend(
       email,
       { apiKey: deps.resendApiKey, fetchImpl: deps.fetchImpl, log: deps.log },
-      props,
+      profile ? contactProperties(profile) : undefined,
       { resubscribe: confirmed }
-    );
-    if (confirmed) await markNewsletterConfirmed(deps.db, personId, contactId, now);
-    else await markNewsletterSynced(deps.db, personId, contactId, now, unsubscribed, keepConfirmedAt);
-  } catch {
-    // best-effort: the person is saved; the admin retry-sync (PR 2b) picks it up
-    deps.log?.("resend sync failed");
-  }
+    ), confirmed ? now : keepConfirmedAt
+  );
+  if (result === "failed" || result === "unrecorded") deps.log?.("resend sync failed");
+  return result === "synced";
 }
 
 async function beginOptIn(
@@ -153,7 +148,7 @@ async function beginOptIn(
     // already synced (e.g. re-signup after confirming once before): refresh properties, don't re-send a
     // link, and keep the confirmation timestamp — it is this person's proof of consent
     const confirmedAt = existing.confirmedAt;
-    await later(deps, () => syncContact(deps, personId, email, profile, false, confirmedAt));
+    await later(deps, async () => { await syncContact(deps, personId, email, profile, false, confirmedAt); });
     // under double opt-in, answer exactly as an unknown address is answered
     return deps.resendFrom && deps.tokenSecret ? PENDING_MSG : CONFIRMED_MSG;
   }
@@ -162,7 +157,7 @@ async function beginOptIn(
     return CONFIRMED_MSG;
   }
   if (!deps.resendFrom || !deps.tokenSecret) {
-    await later(deps, () => syncContact(deps, personId, email, profile, false));
+    await later(deps, async () => { await syncContact(deps, personId, email, profile, false); });
     return CONFIRMED_MSG;
   }
   const now = nowOf(deps);
@@ -470,7 +465,7 @@ export async function handleSurvey(rawBody: unknown, ip: string, deps: JoinDeps)
 export async function handleConfirm(
   token: string,
   deps: JoinDeps
-): Promise<{ redirect: "/join/confirmed" | "/join/confirmed?state=expired" | "/join/confirmed?state=invalid" }> {
+): Promise<{ redirect: "/join/confirmed" | "/join/confirmed?state=expired" | "/join/confirmed?state=invalid" | "/join/confirmed?state=retry" }> {
   if (!deps.tokenSecret) return { redirect: "/join/confirmed?state=invalid" };
   const v = verifyConfirmToken(token, deps.tokenSecret, nowOf(deps));
   if (!v.ok) return { redirect: v.reason === "expired" ? "/join/confirmed?state=expired" : "/join/confirmed?state=invalid" };
@@ -486,6 +481,6 @@ export async function handleConfirm(
     return { redirect: "/join/confirmed" };
   }
   await markConfirmedAt(deps.db, person._id, nowOf(deps));
-  await syncContact(deps, person._id, person.email, person.profile, true);
-  return { redirect: "/join/confirmed" };
+  const synced = await syncContact(deps, person._id, person.email, person.profile, true);
+  return { redirect: synced ? "/join/confirmed" : "/join/confirmed?state=retry" };
 }

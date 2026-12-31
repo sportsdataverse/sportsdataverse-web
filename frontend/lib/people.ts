@@ -32,6 +32,7 @@ export type PersonDoc = {
   /** Blocks contact writes and keeps incomplete erasures in the admin retry queue. */
   deletionPending?: true;
   contactWriteUntil?: Date;
+  contactWriteActive?: true;
   intakeUntil?: Date;
   profile?: Profile; // typed projection of the core answers — aggregations key on this
   answers?: Answers; // every answered question by id, incl. conditional follow-ups
@@ -104,42 +105,78 @@ export async function reserveIntake(db: Db, personId: PersonId, now: Date): Prom
   return result.matchedCount === 1;
 }
 
-// Reserve before any outbound create. A concurrent removal sets deletionPending
-// atomically and waits for this write to finish or for the reservation to
-// expire. Even a crashed worker cannot strand a record indefinitely.
+// The deadline throttles retries. It never proves an outbound write settled.
+// A crashed writer leaves an active flag for operator reconciliation.
+const cooldown = (now: Date) => new Date(now.getTime() + 60_000);
 export async function reserveContactWrite(db: Db, personId: PersonId, now: Date): Promise<boolean> {
   const person = await people(db).findOneAndUpdate(
-    { _id: personId, deletionPending: { $ne: true },
+    { _id: personId, deletionPending: { $ne: true }, contactWriteActive: { $ne: true },
       $or: [{ contactWriteUntil: { $exists: false } }, { contactWriteUntil: { $lt: now } }] },
-    { $set: { contactWriteUntil: new Date(now.getTime() + 60_000) } },
+    { $set: { contactWriteUntil: cooldown(now), contactWriteActive: true } },
     { returnDocument: "after", projection: { _id: 1 } }
   );
   return !!person;
 }
 
 export async function markNewsletterSynced(
-  db: Db,
-  personId: PersonId,
-  resendContactId: string,
-  now: Date = new Date(),
-  unsubscribed = false,
-  /** carried forward by a re-sync: proof of a completed double opt-in is never overwritten */
-  confirmedAt?: Date
-): Promise<void> {
-  await people(db).updateOne(
-    { _id: personId },
-    {
-      $unset: { contactWriteUntil: "" },
-      $set: {
-        newsletter: {
-          resendContactId,
-          syncedAt: now,
-          ...(unsubscribed ? { unsubscribed: true as const } : {}),
-          ...(confirmedAt ? { confirmedAt } : {}),
-        },
+  db: Db, personId: PersonId, resendContactId: string, now: Date = new Date(),
+  unsubscribed = false, confirmedAt?: Date, reserved = false
+): Promise<boolean> {
+  const owner = reserved
+    ? { _id: personId, contactWriteActive: true as const, contactWriteUntil: cooldown(now) }
+    : { _id: personId, contactWriteActive: { $ne: true as const } };
+  const update = {
+    $unset: { contactWriteUntil: "" as const, contactWriteActive: "" as const },
+    $set: {
+      newsletter: {
+        resendContactId, syncedAt: now,
+        ...(unsubscribed ? { unsubscribed: true as const } : {}),
+        ...(confirmedAt ? { confirmedAt } : {}),
       },
-    }
-  );
+    },
+  };
+  const result = await people(db).updateOne({ ...owner, deletionPending: { $ne: true } }, update);
+  if (result.matchedCount === 1) return true;
+  // The admin may have requested removal during the provider call. Hand the
+  // new ID to the retry queue on that same owner, never a replacement signup.
+  if (reserved) {
+    const pending = await people(db).updateOne({ ...owner, deletionPending: true }, update);
+    if (pending.matchedCount === 1) return false;
+  }
+  throw new Error("Newsletter write no longer owns the record");
+}
+
+/** Shared by the confirmation link, deferred signup and admin sync. */
+export async function syncNewsletterContact(
+  db: Db, personId: PersonId, now: Date,
+  subscribe: () => Promise<{ contactId: string; unsubscribed: boolean }>, confirmedAt?: Date
+): Promise<"busy" | "failed" | "unrecorded" | "synced" | "unsubscribed"> {
+  try {
+    if (!await reserveContactWrite(db, personId, now)) return "busy";
+  } catch {
+    return "failed";
+  }
+  let contact;
+  try {
+    contact = await subscribe();
+  } catch {
+    // The callback has settled. Keep the deadline as evidence of a possible
+    // remote write. A failed release must still block deletion.
+    await people(db).updateOne(
+      { _id: personId, contactWriteActive: true, contactWriteUntil: cooldown(now) },
+      { $unset: { contactWriteActive: "" } }
+    ).catch(() => undefined);
+    return "failed";
+  }
+  try {
+    const saved = await markNewsletterSynced(db, personId, contact.contactId, now, contact.unsubscribed, confirmedAt, true);
+    if (!saved) return "busy";
+    return contact.unsubscribed ? "unsubscribed" : "synced";
+  } catch {
+    // The provider succeeded. Without a confirmed local commit, leave the
+    // durable marker in place until an operator can reconcile the contact.
+    return "unrecorded";
+  }
 }
 
 /**
@@ -148,7 +185,10 @@ export async function markNewsletterSynced(
  * already exists (`resendContactId`) or a recorded skip is left alone.
  */
 export async function clearNewsletterPending(db: Db, personId: PersonId): Promise<void> {
-  await people(db).updateOne({ _id: personId }, { $unset: { newsletter: "" } });
+  await people(db).updateOne(
+    { _id: personId, "newsletter.pending": { $exists: true }, "newsletter.resendContactId": { $exists: false } },
+    { $unset: { newsletter: "" } }
+  );
 }
 
 export async function markNewsletterSkipped(db: Db, personId: PersonId, reason: string): Promise<void> {
@@ -262,7 +302,10 @@ export async function promoteSurveyRespondent(db: Db, personId: PersonId, now: D
 }
 
 export async function markNewsletterPending(db: Db, personId: PersonId, now: Date = new Date()): Promise<void> {
-  await people(db).updateOne({ _id: personId }, { $set: { newsletter: { pending: { sentAt: now } } } });
+  await people(db).updateOne(
+    { _id: personId, deletionPending: { $ne: true }, "newsletter.resendContactId": { $exists: false } },
+    { $set: { newsletter: { pending: { sentAt: now } } } }
+  );
 }
 
 export async function markNewsletterConfirmed(
@@ -271,10 +314,7 @@ export async function markNewsletterConfirmed(
   resendContactId: string,
   now: Date = new Date()
 ): Promise<void> {
-  await people(db).updateOne(
-    { _id: personId },
-    { $unset: { contactWriteUntil: "" }, $set: { newsletter: { resendContactId, syncedAt: now, confirmedAt: now } } }
-  );
+  await markNewsletterSynced(db, personId, resendContactId, now, false, now);
 }
 
 export async function markConfirmedAt(db: Db, personId: PersonId, now: Date = new Date()): Promise<void> {
@@ -394,7 +434,7 @@ export async function listUnsyncedNewsletter(db: Db, limit = 50): Promise<Person
 /** Final step only, after removePerson has cleared all linked records. */
 export async function deletePerson(db: Db, personId: PersonId, expectedContactId?: string): Promise<boolean> {
   const res = await people(db).deleteOne({
-    _id: personId, deletionPending: true,
+    _id: personId, deletionPending: true, contactWriteActive: { $ne: true },
     "newsletter.resendContactId": expectedContactId ?? { $exists: false },
   });
   return res.deletedCount === 1;
