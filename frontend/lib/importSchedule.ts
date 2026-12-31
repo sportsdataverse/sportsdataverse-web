@@ -15,7 +15,7 @@ type Chunk = {
 const stamp = (t: number) => new Date(t).toISOString().slice(0, 16);
 function date(value: string) {
   const t = Date.parse(value + "T00:00Z");
-  return /^[2-8]\d{3}-\d\d-\d\d$/.test(value) && Number.isFinite(t) && stamp(t).startsWith(value) ? t : NaN;
+  return /^[1-8]\d{3}-\d\d-\d\d$/.test(value) && Number.isFinite(t) && stamp(t).startsWith(value) ? t : NaN;
 }
 function minute(value: string) {
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? +value.slice(0, 2) * 60 + +value.slice(3) : NaN;
