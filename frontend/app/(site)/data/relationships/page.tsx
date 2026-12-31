@@ -1,3 +1,5 @@
+import { studies } from "@lib/relationshipStudies";
+import Uncertainty from "./Uncertainty";
 import { squarePath } from "@sportsdataverse/sdvplot/bins";
 import PageHeader from "@components/site/PageHeader";
 import { buttonVariants } from "@components/ui/buttonVariants";
@@ -113,6 +115,7 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
             {" "}<a className={textLink} href={entry(strongest.code)}>{strongest.code} · {coefficient(strongest.influence)}</a></p>}
         </div>
       </div>
+      <Uncertainty key={link()} choices={studies(report)}/>
       <section id="sensitivity" className="space-y-2 text-sm tabular-nums">
         <h3 className="text-lg font-bold">How much do individual teams matter?</h3>
         <p>Remove one team or a pair, then recalculate values and ranks. Ranges cover defined comparisons.

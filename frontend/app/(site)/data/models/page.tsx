@@ -1,3 +1,4 @@
+import Holdout from "./Holdout";
 import PublicDataPage, { panel, textLink } from "@components/site/PublicDataPage";
 import CodeSnippet from "@components/site/CodeSnippet";
 import { fieldGoal as model, reportChecksum, reproduce, scorecard, validationRows } from "@lib/publicModels";
@@ -44,6 +45,7 @@ export default function ModelsPage() {
         with 1–55 yards to goal. The released fit includes every season in that window.</p>
       <div className="flex flex-wrap gap-x-5 text-sm">
         <a className={link} href="#validation">Compare recipes</a>
+        <a className={link} href="#holdout">Review a frozen fit</a>
         <a className={link} href={model.card}>Download the public model card</a>
       </div>
     </section>
@@ -65,6 +67,7 @@ export default function ModelsPage() {
         Only 39 attempts had a kick length of 61 yards or more. The model gives all kicks that long the same
         probability within an era. It does not account for individual kickers or weather.</p>
     </section>
+    <Holdout/>
     <section className={panel}>
       <h2 className="text-xl font-bold">Reproduce the scorecard</h2>
       <div className="flex flex-wrap gap-x-5 text-sm">
