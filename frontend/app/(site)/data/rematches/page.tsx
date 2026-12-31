@@ -15,8 +15,34 @@ type Report = NonNullable<ReturnType<typeof teamRematches>>;
 const record = (t: Report["total"]["prior"]) => [t.wins,t.losses,t.ties].join("–");
 const labels = {
   season: "Season ending", prior: "Previous outcome", switch: "Home or away designation", side: "Rematch side",
+  outcome: "Rematch outcome", pattern: "What improved", movement: "Minimum absolute margin change",
   days: "Maximum calendar days", sequence: "Meeting sequence", order: "Sort pairs",
 };
+
+function Patterns({ report }: { report: Report }) {
+  const { values, comparison, query, poolSize } = report;
+  if (!poolSize) return null;
+  return <section id="patterns" className={panel + " scroll-mt-24"}>
+    <h3 className="text-lg font-bold">What improved across {poolSize} pairs?</h3>
+    <p>This comparison keeps every filter except “What improved”. Scoring more and allowing fewer points
+      both add to the margin. An unchanged score on either side counts as no improvement on that side.</p>
+    <ul className="grid gap-3 sm:grid-cols-2">
+      {comparison.map(r => <li key={r.pattern} className="rounded-lg border p-3">
+        <h4 className="font-bold">{r.pattern} · {r.returns.count} {r.returns.count === 1 ? "pair" : "pairs"}</h4>
+        <p>Mean change {signed.format(r.swing!)} · Median {signed.format(r.median!)}</p>
+        <p>Margin up in {r.gains} · Flat in {r.unchanged} · Down in {r.returns.count - r.gains - r.unchanged}</p>
+        <p>Rematch W–L–T · {record(r.returns)}</p>
+        <a className={link} href={url + query({ pattern: r.pattern }) + "#pairs"}>
+          {values.pattern === r.pattern ? "View selected pairs" : "Inspect pairs · " + r.pattern}</a>
+      </li>)}
+    </ul>
+    <div className="flex flex-wrap gap-x-4">
+      {values.pattern !== "All" && <a className={link} href={url + query({ pattern: "All" }) + "#results"}>Include every pattern</a>}
+      <a className={link} download href={"/data/rematches/results.csv?" + query({ pattern: "All", detail: "patterns" })}>
+        Download pattern comparison CSV</a>
+    </div>
+  </section>;
+}
 
 function Results({ report }: { report: Report }) {
   const { team, values, through, rows, total, byOpponent, query, source } = report;
@@ -31,9 +57,12 @@ function Results({ report }: { report: Report }) {
           from: report.first, through }) + "#results"}>All meetings through {through}</a>
       </>}
     </div>
+    <Patterns report={report}/>
     {!rows.length ? <p>No rematches match these filters. Try a later date or include more opponents.</p> : <>
       <div className={panel}>
         <h3 className="text-lg font-bold">Mean margin change · {signed.format(total.swing!)} points</h3>
+        <p>Mean scoring change {signed.format(total.scoring!)} · Mean reduction in points allowed {signed.format(total.prevention!)}<br/>
+          Median margin change {signed.format(total.median!)} · Unchanged in {total.unchanged} pairs</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {([["Previous games", total.prior],["Rematches", total.returns]] as const).map(([label,t]) =>
             <div key={label}><h4 className="font-semibold">{label}</h4>
@@ -56,6 +85,7 @@ function Results({ report }: { report: Report }) {
             <summary className="cursor-pointer py-3 leading-6">
               <strong>{r.game.date} · {r.opponent} · {signed.format(r.swing)} points</strong> · {r.prior} to {r.outcome}
             </summary>
+            <p>Scoring change {signed.format(r.scoring)} · Reduction in points allowed {signed.format(r.prevention)} · {r.pattern}</p>
             <p>Calendar days apart · {r.days} · Other {team.code} games between · {r.intervening}</p>
             {[r.before, r.game].map(g => <div key={g.ref} className="flex flex-wrap items-center gap-x-4">
               <a className={link} href={"/data/lookup?record=" + g.ref + "#record"}>{g.date}</a>
@@ -109,6 +139,7 @@ export default async function RematchesPage({ searchParams }: { searchParams: Pr
         </label>
       </div>
       <p>Choose {first} to {end} for the displayed season or leave blank for its final date. Switching seasons may require clearing the date.</p>
+      <p>Minimum absolute change includes both gains and drops of at least the selected number of points.</p>
       <p>Immediate means no other game for the selected team between meetings. Changed means the home and away designations switched. Pairs are formed before filtering.</p>
       <div className="flex flex-wrap gap-x-4">
         <button className={buttonVariants({ className: "min-h-11" })}>Compare rematches</button>

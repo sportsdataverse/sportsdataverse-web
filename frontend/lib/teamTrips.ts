@@ -3,11 +3,13 @@ import { license } from "./publicData.ts";
 import { sqlTeams } from "./sqlTeams.ts";
 import { leagueSample, tally, years, type Line } from "./standings.ts";
 import { csv } from "./workspaceQuery.ts";
+import { tripPairs } from "./tripPairs.ts";
 
 export type TripSearch = Record<string, string | string[] | undefined>;
 export const tripFilters = {
   season: years, side: ["All", "Away", "Home"], min: ["1","2","3","4","5","6","7"],
   pause: ["Ignore", "3", "5", "7"], order: ["Newest", "Longest", "Best margin", "Worst margin"],
+  position: ["2", "3", "4", "5", "6", "7", "Last observed"],
 };
 const day = (g: Line) => Date.parse(g.date) / 86400000;
 
@@ -38,7 +40,9 @@ export function teamTrips(search: TripSearch | URLSearchParams) {
   const team = sqlTeams.find(t => t.code === read("team", "BOS"));
   const season = read("season", "2025"), cutoff = read("through", "");
   const side = read("side", "Away"), min = read("min", "2"), pause = read("pause", "Ignore"), order = read("order", "Newest");
-  if (!team || !season || cutoff === null || !side || !tripFilters.side.includes(side)
+  const position = read("position", "2");
+  if (!position || !tripFilters.position.includes(position)
+    || !team || !season || cutoff === null || !side || !tripFilters.side.includes(side)
     || !min || !tripFilters.min.includes(min) || !pause || !tripFilters.pause.includes(pause)
     || !order || !tripFilters.order.includes(order)) return null;
   const sample = leagueSample(season, "All", cutoff);
@@ -51,10 +55,12 @@ export function teamTrips(search: TripSearch | URLSearchParams) {
     order === "Best margin" ? b.margin! - a.margin! :
     order === "Worst margin" ? a.margin! - b.margin! : 0) || b.first.date.localeCompare(a.first.date));
   const multi = rows.filter(r => r.count > 1);
-  const filters = { team: team.code, season, through: cutoff, side, min, pause, order };
+  const filters = { team: team.code, season, through: cutoff, side, min, pause, order, position };
+  const paired = tripPairs(rows, position);
   const query = (patch: Record<string, string> = {}) => new URLSearchParams({ ...filters, through, ...patch });
   return {
     team, filters, through, first, end, source, query, rows, available: runs.length,
+    paired, starts: tally(paired.pairs.map(p => p.start)), later: tally(paired.pairs.map(p => p.later)),
     total: tally(rows.flatMap(r => r.games)), opening: tally(multi.map(r => r.first)),
     closing: tally(multi.map(r => r.end)), consecutive: tally(rows.flatMap(r => r.consecutive)),
     longest: rows.reduce((n,r) => Math.max(n,r.count), 0),
@@ -65,8 +71,21 @@ export function tripsCsv(params: URLSearchParams) {
   const report = teamTrips(params);
   if (!report?.rows.length || params.getAll("detail").length > 1) return null;
   const { rows, filters, source, through, query } = report;
-  const credit = { ...filters, through, report: SITE + "/data/trips?" + query(),
+  const { position, ...scheduleFilters } = filters;
+  const credit = { ...scheduleFilters, through, report: SITE + "/data/trips?" + query(),
     source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
+  if (params.get("detail") === "pairs") {
+    const { pairs } = report.paired;
+    return pairs.length ? csv(pairs.map(p => ({
+      start: p.start.date, designation: p.start.side, opening_opponent: p.start.opponent,
+      opening_scored: p.start.scored, opening_allowed: p.start.allowed,
+      later: p.later.date, game_number: p.position, comparison_position: position, later_opponent: p.later.opponent,
+      later_scored: p.later.scored, later_allowed: p.later.allowed,
+      outcome: p.transition, scoring_change: p.scoring, allowed_change: p.allowed, margin_change: p.swing,
+      opening_record: SITE + "/data/lookup?record=" + p.start.ref + "#record",
+      later_record: SITE + "/data/lookup?record=" + p.later.ref + "#record", ...credit,
+    }))) : null;
+  }
   if (params.has("detail")) {
     if (params.get("detail") !== "games") return null;
     return csv(rows.flatMap(r => r.games.map((g,i) => ({
