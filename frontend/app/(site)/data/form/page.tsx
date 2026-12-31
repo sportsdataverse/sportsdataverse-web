@@ -72,6 +72,49 @@ function History({ report }: { report: Report }) {
   </section>;
 }
 
+function Targets({ report }: { report: Report }) {
+  const { current, history, length, index, metric, query } = report;
+  const { target, lower, checks, runs, latest, hits, longestHit, longestMiss, worst } = history;
+  const href = (end: string) => "/data/form?" + query(end) + "#results";
+  const compare = query(current.end);
+  compare.delete("target");
+  const unit = metric === "Win %" ? "percentage points" : "points per game";
+  return <section className={panel} id="targets">
+    <h3 className="text-lg font-bold">Target history through {current.last}</h3>
+    <p>Meet the target when {metric} is {lower ? "at most" : "at least"} {target === null
+      ? "the value for the previous full block of " + length + " matching games. The first " + length + " windows have no such block."
+      : target.toFixed(2) + (metric === "Win %" ? "%" : " points per game") + "."} Consecutive windows overlap. Runs count windows, not games.</p>
+    {!latest ? <p>Need {length - index} more matching games for a comparison. Set a fixed target to include earlier windows.</p> : <>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div><dt>Selected target</dt><dd className="text-lg font-bold">{latest.benchmark.toFixed(2)}</dd>
+          {latest.prior && <dd><a className={link} href={href(latest.prior.end)}>Inspect benchmark block</a></dd>}</div>
+        <div><dt>Current run</dt><dd className="text-lg font-bold">{latest.position} {latest.hit ? "met" : "missed"}</dd>
+          <dd>{Math.abs(latest.gap).toFixed(2)} {unit} {latest.gap === 0 ? "from target" : latest.hit ? "ahead of target" : "short of target"}</dd></div>
+        <div><dt>Target met</dt><dd className="text-lg font-bold">{hits} of {checks.length} · {(100 * hits / checks.length).toFixed(1)}%</dd>
+          <dd>Changes between met and missed · {runs.length - 1}</dd></div>
+      </dl>
+      <div className="flex flex-wrap gap-x-4">
+        {longestHit && <a className={link} href={href(longestHit.finish.end)}>Longest run meeting target · {longestHit.count}</a>}
+        {longestMiss && <a className={link} href={href(longestMiss.finish.end)}>Longest run missing target · {longestMiss.count}</a>}
+        {worst && <a className={link} href={href(worst.window.end)}>Largest shortfall · {(-worst.gap).toFixed(2)} {unit}</a>}
+      </div>
+      <details>
+        <summary className="cursor-pointer py-3 font-semibold">Inspect runs by window end date</summary>
+        <p>Links open the first or last window in each run. Tied extremes use the most recent end date.</p>
+        <ol className="max-h-72 divide-y overflow-y-auto">{runs.slice().reverse().map(r =>
+          <li key={r.start.end} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
+            <strong>{r.hit ? "Met" : "Missed"} · {r.count}</strong>
+            <span><a className={link} href={href(r.start.end)}>{r.start.last}</a>
+              {r.count > 1 && <> to <a className={link} href={href(r.finish.end)}>{r.finish.last}</a></>}</span>
+          </li>)}</ol>
+      </details>
+      <a className={link} download href={"/data/form/records.csv?" + query(current.end) + "&detail=targets"}>
+        Download target history CSV</a>
+    </>}
+    {target !== null && <a className={link} href={"/data/form?" + compare + "#targets"}>Use prior blocks instead</a>}
+  </section>;
+}
+
 function Results({ report }: { report: Report }) {
   const { source, filters, windows, games, current, sample, query } = report;
   const all = new URLSearchParams({ team: filters.team, season: filters.season });
@@ -98,6 +141,7 @@ function Results({ report }: { report: Report }) {
       <Changes report={report}/>
       <History report={report}/>
     </div>
+    <Targets report={report}/>
     <section className={panel}>
       <h3 className="text-lg font-bold">Selected games</h3>
       <ol className="divide-y">{sample.map(g => <li key={g.ref} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
@@ -116,7 +160,7 @@ function Results({ report }: { report: Report }) {
 
 export default async function FormPage({ searchParams }: { searchParams: Promise<RestSearch> }) {
   const report = rollingForm(await searchParams);
-  const { filters, through, first, last, query } = report ?? rollingForm({})!;
+  const { filters, through, first, last, query, history } = report ?? rollingForm({})!;
   return <div className="mx-auto max-w-6xl space-y-5 px-4 pb-16">
     <PageHeader compact title="NBA rolling form">Follow a team over consecutive matching games.
       The released schedule includes postseason scores when available.</PageHeader>
@@ -127,10 +171,16 @@ export default async function FormPage({ searchParams }: { searchParams: Promise
             {formFilters[key].map(value => <option key={value}>{value}</option>)}
           </select>
         </label>)}
+        <label className="col-span-2 grid min-w-0 gap-1">Fixed target
+          <input type="number" name="target" defaultValue={history.target ?? ""} className={input}
+            aria-describedby="target-help" placeholder="Previous full block" step="0.01" min="-300" max="300"/>
+        </label>
         <label className="col-span-2 grid min-w-0 gap-1">Through date
           <input type="date" name="through" defaultValue={through} className={input}/>
         </label>
       </div>
+      <p id="target-help">Optional target for the selected measure. Use 0 to 100 for win percentage, −300 to 300 for margin,
+        or 0 to 300 for scoring. Leave blank to compare each window with its prior block.</p>
       <p>Choose {first} to {last} or leave blank for the full season. Days off use the unfiltered schedule.</p>
       <div className="flex gap-x-4">
         <button type="submit" className={buttonVariants({ className: "min-h-11" })}>Show form</button>
@@ -138,6 +188,6 @@ export default async function FormPage({ searchParams }: { searchParams: Promise
       </div>
     </form>
     {report ? <Results report={report}/> :
-      <p id="results" role="alert">Choose a valid season, date and window. The form shows default settings.</p>}
+      <p id="results" role="alert">Check the season, date, window and target range. Use at most two decimal places. The form shows default settings.</p>}
   </div>;
 }
