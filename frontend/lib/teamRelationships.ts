@@ -58,6 +58,43 @@ export function relationships({ season, min, team, x = "avgAssists", y = "avgPoi
   return { horizontal, vertical, rows, selected, strongest, link, summary };
 }
 
+/** Recompute ranks after each omission. The archived sample has at most 30 teams. */
+export function relationshipSensitivity({ rows, summary }: NonNullable<ReturnType<typeof relationships>>) {
+  function omit(a: number, b?: number) {
+    const kept = rows.filter((_, i) => i !== a && i !== b);
+    const x = kept.map(r => r.x), y = kept.map(r => r.y);
+    const pearson = correlation(x, y), spearman = rankCorrelation(x, y);
+    const shift = (value: number | null, base: number | null) =>
+      value === null || base === null ? null : value - base;
+    const reversal = (value: number | null, base: number | null) =>
+      value === null || base === null ? null : value * base < 0;
+    return {
+      first: rows[a].code, second: b === undefined ? null : rows[b].code, remaining: kept.length,
+      pearson_after: pearson, pearson_change: shift(pearson, summary.pearson),
+      pearson_reversed: reversal(pearson, summary.pearson),
+      spearman_after: spearman, spearman_change: shift(spearman, summary.spearman),
+      spearman_reversed: reversal(spearman, summary.spearman),
+    };
+  }
+  const singles = rows.map((_, i) => omit(i));
+  const pairs = rows.flatMap((_, i) => rows.slice(i + 1).map((_, j) => omit(i, i + 1 + j)));
+  function describe(tests: typeof singles, method: "pearson" | "spearman") {
+    const valid = tests.flatMap(t => {
+      const value = t[`${method}_after`], change = t[`${method}_change`];
+      return value === null || change === null ? [] : [{ ...t, value, change }];
+    });
+    const values = valid.map(t => t.value);
+    return {
+      method, valid: valid.length, total: tests.length,
+      low: values.length ? Math.min(...values) : null, high: values.length ? Math.max(...values) : null,
+      reversed: valid.filter(t => t[`${method}_reversed`]).length,
+      largest: valid.sort((a,b) => Math.abs(b.change) - Math.abs(a.change))[0],
+    };
+  }
+  const groups = [singles, pairs].map(tests => [describe(tests, "pearson"), describe(tests, "spearman")]);
+  return { singles, pairs, groups };
+}
+
 export function relationshipsDownload(search: URLSearchParams) {
   const filters: Choices = {};
   for (const key of ["season", "min", "x", "y", "team"]) {
@@ -67,6 +104,12 @@ export function relationshipsDownload(search: URLSearchParams) {
   const result = relationships(filters);
   if (!result) return null;
   const { rows, summary } = result;
+  if (search.has("detail")) {
+    if (search.getAll("detail").length !== 1 || search.get("detail") !== "sensitivity") return null;
+    const { singles, pairs } = relationshipSensitivity(result);
+    const data = csv([...singles, ...pairs].map(row => ({ ...row, ...summary })));
+    return { data, name: "nba-" + summary.year + "-sensitivity.csv" };
+  }
   const data = csv(rows.map(p => ({
     team:p.code, games:p.games, x_value:p.x, y_value:p.y, pearson_without_team:p.without,
     absolute_shift:p.influence, ...summary,

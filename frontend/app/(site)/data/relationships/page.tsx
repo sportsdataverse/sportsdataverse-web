@@ -3,7 +3,7 @@ import PageHeader from "@components/site/PageHeader";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { metrics, samples, seasons, type Choices } from "@lib/teamBenchmarks";
-import { relationships } from "@lib/teamRelationships";
+import { relationships, relationshipSensitivity } from "@lib/teamRelationships";
 import { sqlTeams } from "@lib/sqlTeams";
 import { releaseLinks } from "@lib/qualityView";
 import { license } from "@lib/publicData";
@@ -57,6 +57,8 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
   </div>;
   const { horizontal, vertical, selected, rows, summary, strongest, link } = report;
   const { year, min, focus } = horizontal;
+  const { groups, singles } = relationshipSensitivity(report);
+  const focused = singles.find(row => row.first === focus.code);
   const axes = [["x", horizontal], ["y", vertical]] as const;
   const release = releaseLinks({slug:"nba-team-stats",year});
   const entry = (code:string) => link({team:code}) + "#results";
@@ -111,6 +113,28 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
             {" "}<a className={textLink} href={entry(strongest.code)}>{strongest.code} · {coefficient(strongest.influence)}</a></p>}
         </div>
       </div>
+      <section id="sensitivity" className="space-y-2 text-sm tabular-nums">
+        <h3 className="text-lg font-bold">How much do individual teams matter?</h3>
+        <p>Remove one team or a pair, then recalculate values and ranks. Ranges cover defined comparisons.
+          Reversals cross zero. They exclude moves to or from zero. This is a sensitivity check, not a confidence interval.</p>
+        {focused && <p>Without {focus.code} · Spearman ρ {coefficient(focused.spearman_after)}</p>}
+        {groups.map((group, i) => <details key={i}>
+          <summary className="cursor-pointer py-3 font-semibold">{i ? "Remove two teams" : "Remove one team"} · {group[0].total} scenarios</summary>
+          {group.map(({ method, low, high, reversed, valid, largest }) => <div key={method} className="border-t py-3">
+            <strong>{method === "pearson" ? "Pearson r" : "Spearman ρ"}</strong>
+            <p>Range {coefficient(low)} to {coefficient(high)} · Defined {valid} · Reversals {reversed}</p>
+            {largest && <>
+              <p>Largest absolute shift · Without {[largest.first, largest.second].filter(Boolean).join(" and ")}
+                {" "}· Value {coefficient(largest.value)} · Change {coefficient(largest.change)}</p>
+              <div className="flex flex-wrap gap-x-4">
+                {[largest.first, largest.second].map(code => code &&
+                  <a className={action} key={code} href={entry(code)}>Focus on {code}</a>)}
+              </div>
+            </>}
+          </div>)}
+        </details>)}
+        <a className={action} download href={link().replace("?", "/table.csv?") + "&detail=sensitivity"}>Save sensitivity checks (CSV)</a>
+      </section>
       <p>These are descriptive associations. Shared inputs, pace and small samples can drive them.
         They do not establish cause or predict an individual game.</p>
       <div className="flex flex-wrap gap-x-5 text-sm">
