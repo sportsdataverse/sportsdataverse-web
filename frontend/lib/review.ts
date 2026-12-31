@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import { audit } from "./communityData.ts";
+import { audit } from "./communityAudit.ts";
 import { createInvite, inviteUrl } from "./discord.ts";
 import { discordInviteEmail, sendEmail } from "./email.ts";
 import { isReservedEmail } from "./joinSchema.ts";

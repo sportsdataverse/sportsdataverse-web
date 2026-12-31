@@ -1,3 +1,4 @@
+import { audit } from "./communityAudit.ts";
 import type { Db, ObjectId } from "mongodb";
 import { QUESTIONS } from "../content/survey.ts";
 import { parseCommunityQuery, type CommunityPerson } from "./community.ts";
@@ -213,18 +214,7 @@ export function auditParams(sp: URLSearchParams): string {
   return out.toString();
 }
 
-export type AuditEntry = {
-  kind: "export" | "dnc_on" | "dnc_off";
-  by: string;
-  at: Date;
-  personId?: ObjectId;
-  params?: string;
-  count?: number;
-};
-
-export async function audit(db: Db, entry: AuditEntry): Promise<void> {
-  await db.collection<AuditEntry>("admin_audit").insertOne(entry);
-}
+export { audit, type AuditEntry } from "./communityAudit.ts";
 
 /** Recorded on the person and in admin_audit; export skips them from the next request on. */
 export async function setDoNotContact(db: Db, personId: ObjectId, on: boolean, by: string, now: Date): Promise<boolean> {
