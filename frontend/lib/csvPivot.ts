@@ -65,11 +65,27 @@ export function pivot(sheet: Sheet, settings: PivotOptions) {
       return group ? group[measure] : settings.zero ? 0 : null;
     });
     lines.push([encode(key), ...values.map(csvCell)].join(","));
-    return { key, values };
+    return { key, values, present: labels.map(name => cells.has(name)) };
   });
   const csv = lines.join("\r\n");
   const bytes = new TextEncoder().encode(csv).length;
   const blocked = settings.strict && collisions ? "Repeated pairs found. Allow aggregation or change the inputs."
     : bytes > csvLimits.bytes ? "Output exceeds 2 MiB. Choose fewer labels." : "";
   return { stats, labels, matrix, bytes, blocked, csv: blocked ? null : csv };
+}
+
+
+type Matrix = NonNullable<ReturnType<typeof pivot>["matrix"]>;
+export function pivotChanges(matrix: Matrix, from: number, to: number, calculation: Measure) {
+  if (from === to) return [];
+  return matrix.map(({values,present},i) => {
+    const baseline = present[from] ? values[from] : null;
+    const comparison = present[to] ? values[to] : null;
+    const change = comparison === null || baseline === null ? null : comparison - baseline;
+    const ratio = baseline && change !== null ? change / Math.abs(baseline) * 100 : null;
+    const status = !present[from] || !present[to] ? "Absent pair" : change === null ? "No result"
+      : change > 0 ? "Increase" : change < 0 ? "Decrease" : "Unchanged";
+    return { row: i+1, calculation, from_column: from+1, to_column: to+1, baseline, comparison, change,
+      percent: ratio !== null && Number.isFinite(ratio) ? ratio : null, status };
+  });
 }

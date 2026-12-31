@@ -5,12 +5,58 @@ import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { markers } from "@lib/csvProfile";
 import { measures, type Measure, type Sheet } from "@lib/csvSummary";
-import { examplePivot, pivot, type PivotOptions } from "@lib/csvPivot";
+import { csv as toCsv } from "@lib/workspaceQuery";
+import { examplePivot, pivotChanges, pivot, type PivotOptions } from "@lib/csvPivot";
 import CsvSource from "./CsvSource";
 import { csvButton, csvSelect, KeySelect, saveReport } from "./CsvPair";
 import { panel } from "./PublicDataPage";
 
 const short = (s: string) => JSON.stringify(s.slice(0, 50)) + (s.length > 50 ? "…" : "");
+
+function Changes({ matrix, labels, show, measure }: {
+  matrix: NonNullable<ReturnType<typeof pivot>["matrix"]>; labels: string[]; show: boolean; measure: Measure;
+}) {
+  const [from, setFrom] = useState(0);
+  const [to, setTo] = useState(1);
+  const [filter, setFilter] = useState("All");
+  const [page, setPage] = useState(0);
+  const [largest, setLargest] = useState(false);
+  const all = pivotChanges(matrix, from, to, measure);
+  const rows = all.filter(r => filter === "All" || r.status === filter);
+  if (largest) rows.sort((a,b) => (b.change === null ? -1 : Math.abs(b.change)) - (a.change === null ? -1 : Math.abs(a.change)));
+  const options = labels.map((s,i) => <option key={i} value={i}>Col {i+1} {show ? short(s) : ""}</option>);
+  const start = page*10;
+  return <section aria-label="Pivot comparison" className="space-y-3 border-t pt-4 [overflow-wrap:anywhere]">
+    <h3 className="text-lg font-bold">Compare two columns</h3>
+    <div className="grid gap-3 sm:grid-cols-3" onChange={()=>setPage(0)}>
+      <label className="grid min-w-0 gap-1">Baseline<select className={csvSelect} value={from}
+        onChange={e=>setFrom(Number(e.target.value))}>{options}</select></label>
+      <label className="grid min-w-0 gap-1">Compare with<select className={csvSelect} value={to}
+        onChange={e=>setTo(Number(e.target.value))}>{options}</select></label>
+      <label className="grid min-w-0 gap-1">Change type<select className={csvSelect} value={filter}
+        onChange={e=>setFilter(e.target.value)}>
+        {["All","Increase","Decrease","Unchanged","Absent pair","No result"].map(k =>
+          <option value={k} key={k}>{k} ({k==="All" ? all.length : all.filter(r=>r.status===k).length})</option>)}
+      </select></label>
+    </div>
+    <button className={csvButton} onClick={()=>{setFrom(to);setTo(from);setPage(0)}}>Reverse comparison</button>
+    <label className="flex min-h-11 gap-2 items-center">
+      <input type="checkbox" checked={largest} onChange={e=>{setLargest(e.target.checked);setPage(0)}}/>Largest absolute change first
+    </label>
+    <p>Only observed pairs with a result can be compared, even with zero fill. Percent divides change by the absolute baseline. A zero baseline has no percent.</p>
+    <p role="status">{from===to ? "Choose different columns." : rows.length+" rows in comparison · "+all.filter(r=>r.change !== null).length+" comparable overall"}</p>
+    <ol className="divide-y">{rows.slice(start,start+10).map(r=><li className="py-2" key={r.row}>
+      <strong>Row {r.row} {show && short(matrix[r.row-1].key)} · {r.status}</strong>
+      <p>{r.baseline ?? "—"} → {r.comparison ?? "—"} · Change {r.change ?? "—"} · {r.percent === null ? "—" : r.percent.toFixed(2)+"%"}</p>
+    </li>)}</ol>
+    <div className="flex gap-2 flex-wrap">
+      <button className={csvButton} disabled={!page} onClick={()=>setPage(page-1)}>Earlier comparisons</button>
+      <button className={csvButton} disabled={start+10>=rows.length} onClick={()=>setPage(page+1)}>More comparisons</button>
+      <button className={csvButton} disabled={!rows.length} onClick={()=>saveReport(toCsv(rows),"pivot-comparison.csv")}>Save comparison by ID (CSV)</button>
+    </div>
+    <p>Includes statistics from all filtered pages without row or column labels.</p>
+  </section>;
+}
 
 function Preview({ sheet, options }: { sheet: Sheet; options: PivotOptions }) {
   const [result, setResult] = useState<ReturnType<typeof pivot>>();
@@ -57,6 +103,7 @@ function Preview({ sheet, options }: { sheet: Sheet; options: PivotOptions }) {
       <p className="text-sm">All pages and full labels are included even when hidden. Formula-like labels get a leading apostrophe.
         The file uses {result.bytes.toLocaleString("en-US")} bytes.</p>
       <button className={csvButton} onClick={() => saveReport(csv, "pivot.csv")}>Save pivot CSV</button>
+      {labels.length > 1 && <Changes matrix={matrix} labels={labels} show={show} measure={options.measure}/>}
     </>}
   </div>;
 }
