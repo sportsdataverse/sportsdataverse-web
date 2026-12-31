@@ -53,6 +53,15 @@ test("weekly comparisons retain filters and apply the minimum separately on both
   assert.ok(close.rows.every(t => Math.abs(t.margin!) <= 5));
 });
 
+test("scenario downloads keep position and omit insufficient fields", () => {
+  const r=standings({goal:"3"})!;
+  const csv=standingsCsv(new URLSearchParams("goal=3&detail=line"))!;
+  assert.equal(csv.split("\r\n").length,r.rows.length+1);
+  assert.ok(csv.includes("goal=3") && csv.includes(r.source.sha256));
+  for (const q of ["goal=3&goal=3","goal=2","detail=line&detail=line","through=2024-10-22&goal=15&detail=line"])
+    assert.equal(standingsCsv(new URLSearchParams(q)),null);
+});
+
 test("downloads preserve the exact report and reject impossible or repeated inputs", () => {
   for (const raw of ["team=XX","team=BOS&team=NY","through=2025-02-29","through=2024-10-21","through=2025-06-23",
     "through=2024-10-22&through=","season=2024&season=2024","min=-10","sample=home","sample=All&sample=All"]) {

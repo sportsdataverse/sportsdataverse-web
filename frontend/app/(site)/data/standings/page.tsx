@@ -4,7 +4,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
 import { sqlTeams, teamGames } from "@lib/sqlTeams";
-import { minimums, samples, standings, years } from "@lib/standings";
+import { goals, minimums, samples, standings, years } from "@lib/standings";
 
 export const metadata = { title: "NBA standings by date" };
 const action = textLink + " inline-flex min-h-11 items-center";
@@ -35,6 +35,35 @@ function Focus({ report }: { report: Report }) {
         <a className={action} href={teamGames(source.year + ".csv", f.name) + "#results"}>Full season game log</a>
       </div>
     </div>
+  </section>;
+}
+
+function Target({ report }: { report:Report }) {
+  const { line, goal, focus, query } = report;
+  const entry = line?.entries.find(r=>r.code===focus.code);
+  return <section className={panel + " scroll-mt-24 text-sm tabular-nums"} id="line">
+    <h3 className="text-xl font-bold">Top {goal} cutoff</h3>
+    {!line ? <p>Fewer than {goal} teams qualify. Choose a smaller target or a later date.</p> : <>
+      <p>Win rate at position {goal} · {pct(line.rate)}% · {line.above} above · {line.at} tied at the line</p>
+      <p>Each scenario changes one team only. The target rate and other records stay fixed.
+        Ties count half. These comparisons ignore remaining schedules and playoff rules.</p>
+      {entry ? <div>
+        <strong>{entry.code} · {entry.status} · {signed.format(entry.gap_pp)} percentage points</strong>
+        <p>{entry.status==="Below" ? entry.wins_needed===null ? "No finite run can reach a perfect record." :
+          "Straight wins needed to reach the rate · " + entry.wins_needed :
+          "Straight losses possible while still meeting the rate · " + (entry.losses_tolerated ?? "unlimited")}</p>
+        <p>Rank after one win · #{entry.rank_after_win} · After one loss · #{entry.rank_after_loss}</p>
+      </div> : <p>{focus.code} needs more qualifying games for a scenario.</p>}
+      <details>
+        <summary className="cursor-pointer py-3 font-semibold">Compare qualifying teams</summary>
+        <ol>{line.entries.map(r=><li key={r.code}>
+          <a className={action} href={"/data/standings?" + query({team:r.code}) + "#line"}>
+            {r.code} · {r.status} · Win #{r.rank_after_win} · Loss #{r.rank_after_loss}
+          </a>
+        </li>)}</ol>
+      </details>
+      <a className={action} download href={"/data/standings/table.csv?" + query() + "&detail=line"}>Download cutoff scenarios CSV</a>
+    </>}
   </section>;
 }
 
@@ -90,6 +119,11 @@ export default async function StandingsPage({ searchParams }: {
           </select>
         </label>
       </div>
+      <label className="grid gap-1">Target position
+        <select name="goal" defaultValue={report?.goal ?? "5"} className={input}>
+          {goals.map(g=><option key={g}>{g}</option>)}
+        </select>
+      </label>
       <p>Choose a date from {first} to {end} for {source.year}. Leave it blank to include the entire selected season.
         “Within 5” includes games decided by up to five points.</p>
       <div className="flex gap-x-4">
@@ -107,6 +141,7 @@ export default async function StandingsPage({ searchParams }: {
           {next && <a className={action} href={"/data/standings?" + query({ through: end }) + "#results"}>Final day</a>}
         </nav>
         <Focus report={report}/>
+        <Target report={report}/>
         <div className="flex flex-wrap gap-x-5 text-sm">
           {rows.length > 0 && <a className={action} download href={"/data/standings/table.csv?" + query()}>Download standings CSV</a>}
           <a className={action} href={"/data/standings?" + query() + "#results"}>Link to standings</a>
