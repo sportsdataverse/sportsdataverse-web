@@ -5,7 +5,8 @@ import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { markers } from "@lib/csvProfile";
-import { groupRows, measures, rankGroups, scores, summaryCsv, type Measure, type Sheet } from "@lib/csvSummary";
+import { groupBenchmarks, type Group, groupRows, measures, rankGroups, scores, summaryCsv, type Measure, type Sheet } from "@lib/csvSummary";
+import { csv } from "@lib/workspaceQuery";
 import CsvSource from "./CsvSource";
 import { control, panel } from "./PublicDataPage";
 import SquareSeries from "./SquareSeries";
@@ -17,6 +18,42 @@ const spec = defineTable<{ id: number; name: string; result: string; Rows: numbe
     c.int("id", { label: "ID" }), c.text("name", { label: "Group" }), c.text("result", { label: "Result" }),
     c.int("Rows"), c.int("Numeric"), c.int("Missing"), c.int("Other"),
   ]).build();
+
+const fmt = (x: number | null) => x?.toLocaleString("en-US", { maximumSignificantDigits: 6 }) ?? "—";
+
+function Benchmarks({ groups }: { groups: Group[] }) {
+  const { count, pooled, typical, rows } = useMemo(() => groupBenchmarks(groups), [groups]);
+  const [id, setId] = useState(0);
+  const sample = rows.find(r => r.group_id === id) ?? rows[0];
+  if (!sample) return <p>No numeric groups to compare.</p>;
+  const index = rows.indexOf(sample);
+  return <section className={panel} aria-label="Group benchmarks">
+    <h2 className="text-xl font-bold">How much does one group affect the mean?</h2>
+    <p>{count} numbers across {rows.length} qualifying groups · Mean by row {fmt(pooled)} · Mean by group {fmt(typical)}</p>
+    <p>Only groups with numbers enter this comparison. Each group has one vote in the mean by group.</p>
+    <div className="flex flex-wrap gap-2">
+      <button className={button} disabled={!index} onClick={() => setId(rows[index-1].group_id)}>Previous mean</button>
+      <button className={button} disabled={index === rows.length-1} onClick={() => setId(rows[index+1].group_id)}>Next mean</button>
+    </div>
+    <div role="status" className="space-y-1">
+      <h3 className="font-bold">Group #{sample.group_id} · Rank {sample.rank} by mean</h3>
+      <p>{sample.numeric} numbers · {fmt(sample.coverage_pct)}% of this group · {fmt(sample.weight_pct)}% of all qualifying numbers</p>
+      <p>Mean {fmt(sample.mean)} · Range {fmt(sample.range)} · Mean minus median {fmt(sample.median_gap)}</p>
+      {sample.peer_mean === null ? <p>Need two numeric groups to measure influence.</p> :
+        <p>Other rows average {fmt(sample.peer_mean)} · Group minus others {fmt(sample.peer_gap)} · Including this group changes the overall mean by {fmt(sample.influence)}</p>}
+    </div>
+    <button className={button} onClick={() => save(csv(rows), "group-benchmarks.csv")}>Save benchmarks by ID (CSV)</button>
+    <p>Contains statistics for every numeric group without field names or group labels.</p>
+  </section>;
+}
+
+function save(data: string, filename: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([data], { type: "text/csv;charset=utf-8" }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
 function Report({ sheet }: { sheet: Sheet }) {
   const [group, setGroup] = useState(0);
@@ -35,14 +72,6 @@ function Report({ sheet }: { sheet: Sheet }) {
   const rows = ranked.slice(start, start + 20);
   const fields = sheet.headers.map((name, i) => <option key={i} value={i}>{name}</option>);
 
-  function save() {
-    const blob = new Blob([summaryCsv(ranked, sheet.headers, config)], { type: "text/csv;charset=utf-8" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "group-summary.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
 
   return <>
     <section className={panel}>
@@ -93,10 +122,11 @@ function Report({ sheet }: { sheet: Sheet }) {
       <div className="flex flex-wrap gap-2">
         <button className={button} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
         <button className={button} disabled={start + rows.length >= ranked.length} onClick={() => setPage(page + 1)}>Next</button>
-        <button className={button} disabled={!rows.length} onClick={save}>Save groups (CSV)</button>
+        <button className={button} disabled={!rows.length} onClick={() => save(summaryCsv(ranked, sheet.headers, config), 'group-summary.csv')}>Save groups (CSV)</button>
       </div>
       <p className="text-sm">Exports all qualifying groups and measures, with full group labels as JSON arrays. Review before sharing.</p>
     </section>
+    <Benchmarks key={JSON.stringify(config)} groups={ranked}/>
   </>;
 }
 

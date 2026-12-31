@@ -10,13 +10,18 @@ type Settings = { group: number; split: number; field: number; marker: string; u
 type Bucket = { labels: string[]; numbers: number[]; missing: number; other: number };
 
 // Sum small corrections separately so a large and opposite pair does not erase smaller scores.
-function total(values: number[]) {
+function sumParts(values: number[]) {
   let sum = 0, correction = 0;
   for (const v of values) {
     const next = sum + v;
     correction += Math.abs(sum) >= Math.abs(v) ? (sum - next) + v : (v - next) + sum;
     sum = next;
   }
+  return { sum, correction };
+}
+
+function total(values: number[]) {
+  const { sum, correction } = sumParts(values);
   return sum + correction;
 }
 
@@ -70,4 +75,29 @@ export function summaryCsv(groups: Group[], headers: string[], config: Settings)
     group_json: JSON.stringify(labels), value_field: headers[field],
     null_marker: marker, duplicates_removed: unique,
   })));
+}
+
+
+// Compare numeric observations across all qualifying groups, independently of table pagination.
+export function groupBenchmarks(groups: Group[]) {
+  const active = groups.filter(g => g.Numeric).sort((a,b) => b.Mean! - a.Mean!);
+  const count = active.reduce((n,g) => n + g.Numeric, 0);
+  const { sum, correction } = sumParts(active.map(g => g.Sum!));
+  const pooled = count ? (sum + correction) / count : null;
+  const typical = count ? total(active.map(g => g.Mean!)) / active.length : null;
+  let rank = 1;
+  const rows = active.map((g,i) => {
+    if (i && g.Mean !== active[i-1].Mean) rank = i + 1;
+    const remaining = count - g.Numeric;
+    // Subtract the group before adding the correction to retain small peers.
+    const peers = remaining ? (sum - g.Sum! + correction) / remaining : null;
+    return {
+      group_id: g.id, rank, numeric: g.Numeric, weight_pct: 100 * g.Numeric / count,
+      coverage_pct: 100 * g.Numeric / g.Rows, mean: g.Mean!, range: g.Maximum! - g.Minimum!,
+      median_gap: g.Mean! - g.Median!, pooled_mean: pooled!, equal_mean: typical!,
+      peer_mean: peers, peer_gap: peers === null ? null : g.Mean! - peers,
+      influence: peers === null ? null : pooled! - peers,
+    };
+  });
+  return { count, pooled, typical, rows };
 }

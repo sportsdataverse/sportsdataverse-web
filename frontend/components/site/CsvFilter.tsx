@@ -4,6 +4,8 @@ import { useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { markers } from "@lib/csvProfile";
+import { filterImpact } from "@lib/filterImpact";
+import { csv } from "@lib/workspaceQuery";
 import { scores } from "@lib/csvSummary";
 import {
   exportsList, filterExport, filterRows, initial, operators, reviewRows, takesValue,
@@ -20,7 +22,10 @@ const spec = defineTable<Result[number] & { cell: string }>().columns(c => [
 ]).build();
 const tick = "flex min-h-11 items-center gap-2";
 
-function Review({ sheet, report }: { sheet: CsvSheet; report: Report }) {
+function Review({ sheet, report, criteria }: { sheet: CsvSheet; report: Report; criteria: Criteria }) {
+  const [omit, exclude] = useState(0);
+  const [minimum, requireHits] = useState(criteria.mode === "All" ? criteria.rules.length : 1);
+  const [pin, protect] = useState(true);
   const [field, inspect] = useState(0);
   const [start, jump] = useState(0);
   const [show, reveal] = useState(false);
@@ -30,7 +35,9 @@ function Review({ sheet, report }: { sheet: CsvSheet; report: Report }) {
   const [error, warn] = useState("");
   const rows = reviewRows(report, edits);
   const kept = rows.filter(r => r.decision === "Keep").length;
-  const list = rows.filter(r => scope === "All" || r.decision === scope || r.reason === scope);
+  const plan = filterImpact(rows, criteria, omit, minimum, pin);
+  const list = rows.filter((r, i) => scope === "All" || r.decision === scope || r.reason === scope ||
+    plan.audit[i].movement === scope);
   const offset = Math.min(start, Math.max(0, Math.floor((list.length - 1) / 10) * 10));
   const page = list.slice(offset, offset + 10).map(r => {
     const s = sheet.rows[r.source - 1][field];
@@ -56,10 +63,35 @@ function Review({ sheet, report }: { sheet: CsvSheet; report: Report }) {
     <p>Matches before combining conditions or reversing the selection</p>
     <ul>{report.counts.map((count, i) => <li key={i}>Condition {i + 1} · {count} of {rows.length}</li>)}</ul>
     <p role="status">{kept} kept · {rows.length - kept} rejected · {edits.size} manual changes</p>
+    <details className="space-y-3">
+      <summary className="cursor-pointer py-3 font-semibold">Compare a different match threshold</summary>
+      <p>Preview only. The original split and its downloads stay unchanged.
+        {criteria.invert && " As in your filter, matching rows are rejected."}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1">Condition to ignore
+          <select className={csvSelect} value={omit} disabled={criteria.rules.length === 1}
+            onChange={e => { exclude(Number(e.target.value)); jump(0); }}>
+            <option value="0">None</option>
+            {criteria.rules.map((_, i) => <option key={i} value={i+1}>Condition {i+1}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">Minimum matches
+          <select className={csvSelect} value={plan.minimum} onChange={e => { requireHits(Number(e.target.value)); jump(0); }}>
+            {plan.bins.slice(1).map((_,i) => <option key={i} value={i+1}>{i+1} of {plan.remaining}</option>)}
+          </select>
+        </label>
+      </div>
+      <p>Before overrides · {plan.bins.map((n,i) => i + " matched by " + n + " rows").join(" · ")}</p>
+      <label className={tick}><input type="checkbox" checked={pin} onChange={e => { protect(e.target.checked); jump(0); }}/>
+        Preserve manual decisions</label>
+      <p role="status">{kept + plan.added - plan.removed} would be kept · {plan.added} added · {plan.removed} removed · {plan.protectedCount} changes prevented</p>
+      <button className={csvButton} onClick={() => saveReport(csv(plan.audit), "filter-preview.csv")}>Save preview decisions CSV</button>
+    </details>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       <label className="grid min-w-0 gap-1">Review rows
         <select className={csvSelect} value={scope} onChange={e => { filter(e.target.value); jump(0); }}>
           {["All", "Keep", "Reject", "Manual"].map(s => <option key={s}>{s}</option>)}
+          {["Added", "Removed", "Stable"].map(s => <option key={s} value={s}>{s} in preview</option>)}
         </select>
       </label>
       <KeySelect label="Inspect field" headers={sheet.headers} index={field} onSelect={inspect}/>
@@ -146,7 +178,7 @@ function Configure({ sheet }: { sheet: CsvSheet }) {
       <button className={csvButton} disabled={!!report?.decisions} onClick={() => run(filterRows(sheet, options))}>Apply filter</button>
       {report?.error && <p role="alert">{report.error}</p>}
     </section>
-    {report?.decisions && <Review sheet={sheet} report={report}/>}
+    {report?.decisions && <Review sheet={sheet} report={report} criteria={options}/>}
   </>;
 }
 
