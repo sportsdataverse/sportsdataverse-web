@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "tsc": "tsc --noEmit",
     "test:review": "playwright test",
-    "test:scripts": "node --test scripts/lighthouse-verdicts.test.mjs scripts/watch-requests.test.mjs",
+    "test:scripts": "node --test scripts/lighthouse-verdicts.test.mjs scripts/watch-requests.test.mjs scripts/review-receipt.test.mjs scripts/release-closeout.test.mjs",
     "test:lib": "node --test --experimental-strip-types test/*.test.ts",
     "visual-check": "node scripts/visual-check.mjs",
     "walkthrough": "node scripts/walkthrough.mjs",
