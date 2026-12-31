@@ -14,11 +14,11 @@ import type { Frame } from "../spriteAtlas.ts";
 
 /** The right gutter holds the Y median's caption, clear of every mark. */
 export const PAD = { l: 52, r: 52, t: 34, b: 26 };
-export const R = 4; // dot radius: an 8 px marker
-const RING = 2; // the surface ring around every dot
+export const R = 4; // half the side of the square in CSS pixels
+const RING = 2; // the surface ring around every square
 /** The ring is a subtle stroke, drawn per mark while marks are countable. */
 const RING_ALPHA = 0.5;
-/** Marks' ring discs over this share of the plot area are too dense to count
+/** Marks' outlined squares over this share of the plot area are too dense to count
  *  (MBB player value, ~10k marks; NBA on a phone, 1.14): per-mark rings stack
  *  into surface and paint the densest band as empty. Past it, no rings, and
  *  every mark at DENSE_ALPHA so overlaps build up: 1 mark 55%, 2 80%, 3 91%,
@@ -26,7 +26,7 @@ const RING_ALPHA = 0.5;
  *  card, over DESIGN.md's floor for a mark told apart by eye (chart-seq-2,
  *  2.08 / 2.14); 0.5 fell short in light (1.97:1). The table view carries the
  *  values.
- *  ponytail: opacity saturates about 4 marks deep, so a core of dozens reads
+ *  Opacity saturates about 4 marks deep, so a core of dozens reads
  *  as one flat block; a square density grid is the upgrade. */
 const DENSE = 0.5;
 const DENSE_ALPHA = 0.55;
@@ -72,7 +72,7 @@ export type ScatterGeo = ScatterDomain & { W: number; H: number; plotW: number; 
 export function scatterGeo(domain: ScatterDomain, marks: number, W: number, H: number): ScatterGeo {
   const plotW = Math.max(1, W - PAD.l - PAD.r);
   const plotH = Math.max(1, H - PAD.t - PAD.b);
-  return { ...domain, W, H, plotW, plotH, dense: (marks * Math.PI * (R + RING) ** 2) / (plotW * plotH) > DENSE };
+  return { ...domain, W, H, plotW, plotH, dense: (marks * (2 * (R + RING)) ** 2) / (plotW * plotH) > DENSE };
 }
 
 export type ScatterColors = Record<keyof typeof TOKENS, string> & { hl: string[] };
@@ -96,7 +96,7 @@ export type ScatterScene = {
    *  into its frames (null: no id); null while none is loaded. */
   sprites: { canvas: CanvasImageSource; frames: Record<string, Frame>; ids: readonly (string | null)[] } | null;
   /** Faces: a mark with a frame draws its face (or logo) on a 2 px ring; one
-   *  without draws the dot. Dots: every mark a dot, whatever `sprites` holds. */
+   *  without draws the square. Squares: every mark a square, whatever `sprites` holds. */
   marks: "dot" | "face";
 };
 
@@ -117,8 +117,8 @@ export type ScatterDrawn = {
 /**
  * Draws `scene` into `ctx` (CSS px, origin at the chart's top-left) at the
  * geo's size: grid and ticks for the visible domain, the marks (faded
- * context and ringed highlights, or ringed dots, or translucent past DENSE;
- * in face mode a framed mark is its face on a ring where its dot would be),
+ * context and ringed highlights, or ringed squares, or translucent past DENSE;
+ * in face mode a framed mark is its face on a ring where its square would be),
  * the median crosshair, the outlier (or highlighted) labels, the MEDIAN
  * captions and the hovered mark.
  */
@@ -130,8 +130,6 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
   const sy = (y: number) => PAD.t + (1 - (y - v.y[0]) / (v.y[1] - v.y[0])) * plotH;
   const crisp = (n: number) => Math.round(n) + 0.5;
   const [left, right, top, bottom] = [PAD.l, W - PAD.r, PAD.t, H - PAD.b];
-  const inX = (x: number) => x >= left - R - RING && x <= right + R + RING;
-  const inY = (y: number) => y >= top - R - RING && y <= bottom + R + RING;
   // Ticks for the visible domain: zooming re-ticks the axes.
   const xTicks = niceTicks(v.x[0], v.x[1], W < 520 ? 4 : 7);
   const yTicks = niceTicks(v.y[0], v.y[1], H < 400 ? 4 : 6);
@@ -170,10 +168,12 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
 
   // Where each mark lands; off the plot it is not drawn, nor hit.
   const at = points.map((p) => {
-    const [px, py] = [sx(p.x), sy(p.y)];
-    return inX(px) && inY(py) ? { px, py } : { px: NaN, py: NaN };
+    // Include centers on the boundary. Pixel slack would admit different
+    // records in the fixed-size PNG and a narrow, zoomed screen.
+    return p.x >= v.x[0] && p.x <= v.x[1] && p.y >= v.y[0] && p.y <= v.y[1]
+      ? { px:sx(p.x), py:sy(p.y) } : { px:NaN, py:NaN };
   });
-  // In face mode, the frame a mark draws (none: it draws the dot).
+  // In face mode, the frame a mark draws (none: it draws the square).
   const sprites = scene.marks === "face" ? scene.sprites : null;
   const frameOf = (i: number): Frame | undefined => {
     if (!sprites) return undefined;
@@ -181,25 +181,27 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
     return id != null && Object.hasOwn(sprites.frames, id) ? sprites.frames[id] : undefined;
   };
 
-  // Dots, each in a 2 px surface ring so overlaps stay countable, or, past
+  // Squares, each in a 2 px surface ring so overlaps stay countable, or, past
   // DENSE, translucent and ringless. Every hover change repaints them all.
   // ponytail: ~10k marks (MBB player value) repaint in one frame; cache
   // the base layer offscreen if faces (T3) push a frame past 16 ms.
-  const dot = (x: number, y: number, ringAlpha: number, fill: string) => {
+  const square = (x:number, y:number, half:number) => {
     ctx.beginPath();
-    ctx.arc(x, y, R + RING / 2, 0, Math.PI * 2);
+    ctx.rect(x-half, y-half, 2*half, 2*half);
+  };
+  const outlined = (x: number, y: number, ringAlpha: number, fill: string) => {
+    square(x,y,R + RING / 2);
     ctx.globalAlpha = ringAlpha;
     ctx.lineWidth = RING;
     ctx.strokeStyle = c.surface;
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, R, 0, Math.PI * 2);
+    square(x,y,R);
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  // A face: its round frame where the dot would be, on a 2 px ring in the
-  // mark's colour (the dot's fill), both at `alpha` (faded context, dense).
+  // A face: its round frame where the square would be, on a 2 px ring in the
+  // mark's colour (the square's fill), both at `alpha` (faded context, dense).
   const face = (x: number, y: number, f: Frame, ring: string, alpha: number) => {
     ctx.globalAlpha = alpha;
     ctx.drawImage(sprites!.canvas, f.x, f.y, f.w, f.h, x - FACE / 2, y - FACE / 2, FACE, FACE);
@@ -213,7 +215,7 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
   const mark = (i: number, ringAlpha: number, fill: string) => {
     const f = frameOf(i);
     if (f) face(at[i].px, at[i].py, f, fill, 1);
-    else dot(at[i].px, at[i].py, ringAlpha, fill);
+    else outlined(at[i].px, at[i].py, ringAlpha, fill);
   };
   // One path per mark: a single path would fill its overlaps once.
   const translucent = (keep: (i: number) => boolean, alpha: number, fill: string) => {
@@ -228,8 +230,7 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
         ctx.fillStyle = fill;
         continue;
       }
-      ctx.beginPath();
-      ctx.arc(at[i].px, at[i].py, R, 0, Math.PI * 2);
+      square(at[i].px,at[i].py,R);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -266,7 +267,7 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
 
   // Outlier labels (or the highlighted ones): names in text ink on a
   // surface halo, kept apart, inside the plot and off the marks that
-  // matter (every highlighted dot, or the labelled dots); a pushed name
+  // matter (every highlighted square, or the labelled squares); a pushed name
   // gets a thin leader back to its mark. Zoomed, the outliers are those
   // of the marks in view, so labels follow the zoom.
   const inPlot = (i: number) => at[i].px >= left && at[i].px <= right && at[i].py >= top && at[i].py <= bottom;
@@ -276,11 +277,11 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
     const seen = at.flatMap((_, i) => (inPlot(i) ? [i] : []));
     shown = labelIndices(seen.map((i) => points[i]), slots ? seen.map((i) => slots[i]) : null).map((j) => seen[j]);
   }
-  const dotBox = (i: number) => {
+  const squareBox = (i: number) => {
     const r = frameOf(i) ? FACE / 2 : R;
     return { x: at[i].px - r - 1, y: at[i].py - r - 1, w: 2 * r + 2, h: 2 * r + 2 };
   };
-  const obstacles = (slots ? at.flatMap((_, i) => (slots[i] >= 0 && inPlot(i) ? [i] : [])) : shown).map(dotBox);
+  const obstacles = (slots ? at.flatMap((_, i) => (slots[i] >= 0 && inPlot(i) ? [i] : [])) : shown).map(squareBox);
   ctx.font = `600 ${LABEL_FONT}px ${font}`;
   const boxes = shown.map((i) => ({ w: Math.ceil(ctx.measureText(points[i].label).width) + 4, h: LABEL_FONT + 4 }));
   const placed = placeLabels(
@@ -300,8 +301,8 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
     if (!l.leader) continue;
     const { px, py } = at[l.i];
     const [nx, ny] = [Math.min(Math.max(px, l.x), l.x + l.w), Math.min(Math.max(py, l.y), l.y + l.h)];
-    const d = Math.hypot(nx - px, ny - py) || 1;
-    const edge = (frameOf(l.i) ? FACE / 2 : R) + 1; // a leader starts just off the mark, dot or face
+    const d = (frameOf(l.i) ? Math.hypot(nx-px,ny-py) : Math.max(Math.abs(nx-px),Math.abs(ny-py))) || 1;
+    const edge = (frameOf(l.i) ? FACE / 2 : R) + 1; // a leader starts just off the mark, square or face
     ctx.beginPath();
     ctx.moveTo(px + ((nx - px) / d) * edge, py + ((ny - py) / d) * edge);
     ctx.lineTo(nx, ny);
@@ -345,8 +346,10 @@ export function drawScatter(ctx: CanvasRenderingContext2D, geo: ScatterGeo, scen
   if (hover != null && at[hover] && !Number.isNaN(at[hover].px)) {
     const p = at[hover];
     mark(hover, 1, slots ? (slots[hover] >= 0 ? hl[slots[hover]] : c.axis) : c.mark);
-    ctx.beginPath();
-    ctx.arc(p.px, p.py, (frameOf(hover) ? FACE / 2 : R) + RING + 1.5, 0, Math.PI * 2);
+    if (frameOf(hover)) {
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, FACE / 2 + RING + 1.5, 0, Math.PI * 2);
+    } else square(p.px,p.py,R + RING + 1.5);
     ctx.lineWidth = 2;
     ctx.strokeStyle = c.ink;
     ctx.stroke();

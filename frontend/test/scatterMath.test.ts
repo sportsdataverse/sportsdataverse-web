@@ -14,6 +14,7 @@ import {
   median,
   missingNote,
   nearest,
+  nextVisibleMark,
   numericColumns,
   paddedDomain,
   panView,
@@ -418,4 +419,19 @@ test('isBaseView: zoomed in and back out (buttons or wheel) is the base view aga
   const bigRt = zoomView(zoomView(big, big, 0.13, 0.61, 3.7), big, 0.13, 0.61, 1 / 3.7);
   assert.ok(Math.abs(bigRt.x[1] - big.x[1]) > 1e-9);
   assert.ok(isBaseView(bigRt, big));
+});
+
+
+test("focus skips hidden marks and visits coincident records in source order", () => {
+  const hidden={px:NaN,py:NaN}, visible={px:10,py:12};
+  const points=[hidden,visible,hidden,visible];
+  assert.equal(nextVisibleMark(points,-1,"ArrowRight"),1);
+  assert.equal(nextVisibleMark(points,1,"ArrowDown"),3);
+  assert.equal(nextVisibleMark(points,3,"ArrowRight"),1);
+  assert.equal(nextVisibleMark(points,1,"ArrowLeft"),3);
+  assert.equal(nextVisibleMark(points,3,"Home"),1);
+  assert.equal(nextVisibleMark(points,1,"End"),3);
+  assert.equal(nextVisibleMark(points,1,"Escape"),-1);
+  assert.equal(nextVisibleMark([hidden],0,"ArrowRight"),-1);
+  assert.equal(nextVisibleMark([],0,"Home"),-1);
 });

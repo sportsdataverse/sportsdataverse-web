@@ -318,7 +318,7 @@ const shots = async (page, base) => {
   await unsupported.first().hover();
   await page.waitForTimeout(300);
   const curveDots = page.locator('[data-testid="shots-curve-dot"]');
-  const uDots = await curveDots.evaluateAll((els) => els.map((el) => el.getAttribute('fill')));
+  const uDots = await curveDots.evaluateAll((els) => els.map((el) => el.getAttribute('stroke') ?? el.getAttribute('fill')));
   if (uDots.length !== 1 || uDots[0] !== 'var(--color-chart-cat-2)') fail(`unsupported ${uLo} ft bin drew dots ${JSON.stringify(uDots)} (want the league's only)`);
   const uLabel = await unsupported.first().getAttribute('aria-label');
   if ((await page.getByTestId('shots-curve-readout').innerText()) !== uLabel) fail(`curve readout "${await page.getByTestId('shots-curve-readout').innerText()}" ≠ the bin's "${uLabel}"`);
@@ -413,9 +413,9 @@ const shots = async (page, base) => {
   if (!band || Math.abs(band.r - band.sw / 2 - 24) > 1e-9 || band.sw !== 1 || band.lo !== 24) fail(`hover 24 ft: band ${JSON.stringify(band)} (want inner radius 24, width 1)`);
   if ((await sideBin(24).getAttribute('data-hover')) === null || (await curveBin(24).getAttribute('data-hover')) === null) fail('hover 24 ft did not tint both companions');
   const kLabel = await curveBin(24).getAttribute('aria-label');
-  if (!/^24 ft · \d+ shots \(\d+%\) · \d+% FG · league \d+%$/.test(kLabel)) fail(`24 ft label: "${kLabel}"`);
+  if (!/^24 ft · \d+ shots \(\d+%\) · \d+% FG · Smoothed player \d+% · \d+ nearby attempts? · League \d+% · Gap -?[\d.]+ percentage points$/.test(kLabel)) fail(`24 ft label: "${kLabel}"`);
   // both dots (the bin has attempts in reach), and the two readouts spell the bin's numbers out
-  const kDots = await page.locator('[data-testid="shots-curve-dot"]').evaluateAll((els) => els.map((el) => el.getAttribute('fill')).sort());
+  const kDots = await page.locator('[data-testid="shots-curve-dot"]').evaluateAll((els) => els.map((el) => el.getAttribute('stroke') ?? el.getAttribute('fill')).sort());
   if (kDots.join() !== 'var(--color-chart-cat-1),var(--color-chart-cat-2)') fail(`24 ft dots: ${JSON.stringify(kDots)}`);
   if ((await page.getByTestId('shots-curve-readout').innerText()) !== kLabel) fail(`curve readout ≠ "${kLabel}"`);
   const kSide = await sideBin(24).getAttribute('aria-label');

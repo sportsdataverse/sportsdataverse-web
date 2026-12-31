@@ -1,11 +1,11 @@
 // /platform/scatter (P4 T3): marks=face draws a headshot for every plotted player with an ESPN id
-// (cfb.passing 2025: dots until the atlas lands, then faces for >= 90 %, each a 22 px circle on a
+// (cfb.passing 2025: squares until the atlas lands, then faces for >= 90 %, each a 22 px circle on a
 // 2 px chart-cat-1 ring where its dot was; the hover label still works), every image request
 // going to a.espncdn.com's combiner at 48 px (one per distinct id, never a full-size headshot);
-// the Dots | Faces control (aria-pressed) switches back and forth without a reload (no new
+// the Squares | Faces control (aria-pressed) switches back and forth without a reload (no new
 // requests) and mirrors marks=face in the URL; an axis switch keeps the atlas (no new requests);
 // nba.player_impact bridges NBA ids through nba.player_crosswalk (a face for >= 95 % of the
-// players the crosswalk can bridge — 67 % of 2026 on 2026-10-01, a data gap — the rest dots,
+// players the crosswalk can bridge — 67 % of 2026 on 2026-10-01, a data gap — the rest squares,
 // counted in the note); cfb.ratings draws logos (the control reads "Logos"), the dark
 // variant on the dark theme, and a theme switch swaps them; the PNG export in face mode is a
 // file (the canvas is not tainted) with face pixels where the plot is; marks=dot and a link
@@ -100,7 +100,7 @@ const sprites = async (page, base) => {
   const finite = (v) => typeof v === 'number' && Number.isFinite(v);
   const facesButton = (name) => page.getByRole('group', { name: 'Marks' }).getByRole('button', { name, exact: true });
 
-  // (a) cfb.passing 2025 with marks=face: dots first (the atlas is still loading), then faces for
+  // (a) cfb.passing 2025 with marks=face: squares first (the atlas is still loading), then faces for
   // at least 90 % of the plotted players; the ids are ESPN's, so no crosswalk is read.
   await page.goto(`${base}${CFB}`, { waitUntil: 'domcontentloaded' });
   const first = await facesDrawn('· 2025');
@@ -161,14 +161,14 @@ const sprites = async (page, base) => {
   console.log(`scatter T3 (a) draw timing over 20 hover frames at ${first.faces} faces: p50 ${sorted[10].toFixed(2)} ms, p95 ${sorted[18].toFixed(2)} ms, max ${sorted[19].toFixed(2)} ms`);
   await page.mouse.move(0, 0);
 
-  // (b) Dots | Faces: Dots draws no face and drops marks from the URL; Faces again reuses the
+  // (b) Squares | Faces: Squares draws no face and drops marks from the URL; Faces again reuses the
   // atlas (no new ESPN request); an axis switch keeps it too.
   const before = espn.length;
-  await facesButton('Dots').click();
+  await facesButton('Squares').click();
   await page.waitForFunction(() => !new URL(location.href).searchParams.has('marks'));
   await page.waitForTimeout(300);
-  if ((await counts()).faces !== 0) fail('Dots still drew faces');
-  if ((await facesButton('Dots').getAttribute('aria-pressed')) !== 'true') fail('Dots is not pressed');
+  if ((await counts()).faces !== 0) fail('Squares still drew faces');
+  if ((await facesButton('Squares').getAttribute('aria-pressed')) !== 'true') fail('Squares is not pressed');
   await page.waitForTimeout(800);
   await facesButton('Faces').click();
   await page.waitForFunction(() => new URL(location.href).searchParams.get('marks') === 'face');
@@ -182,12 +182,12 @@ const sprites = async (page, base) => {
   const after = await counts();
   if (after.faces / after.marks < 0.9 || espn.length !== before) fail(`axis switch: ${after.faces}/${after.marks} faces, ${espn.length - before} new requests`);
   await page.getByLabel('Filter columns').fill('');
-  console.log(`scatter T3 (b) ${width}: Dots -> 0 faces, Faces -> ${first.faces} again, axis switch -> ${after.faces}/${after.marks}; 0 new requests`);
+  console.log(`scatter T3 (b) ${width}: Squares -> 0 faces, Faces -> ${first.faces} again, axis switch -> ${after.faces}/${after.marks}; 0 new requests`);
   await page.waitForTimeout(1000);
 
   // (c) nba.player_impact bridges through nba.player_crosswalk (one read, whole, newest season
   // first): a face for at least 95 % of the players the crosswalk CAN bridge (2026-10-01: 390 of
-  // 582 — 149 of its 544 rows carry no nba_player_id, a data gap upstream), the rest dots and
+  // 582 — 149 of its 544 rows carry no nba_player_id, a data gap upstream), the rest squares and
   // counted in the note; every request an nba headshot through the combiner.
   espn.length = 0;
   const xwalkRead = page.waitForRequest(/query\/run\?schema=nba&table=player_crosswalk/, { timeout: 60_000 });
@@ -262,12 +262,12 @@ const sprites = async (page, base) => {
     await page.waitForTimeout(600);
     const c = await counts();
     if (c.faces !== 0 || espn.length) fail(`${url}: ${c.faces} faces, ${espn.length} ESPN requests`);
-    if ((await facesButton('Dots').getAttribute('aria-pressed')) !== 'true') fail(`${url}: Dots is not pressed`);
+    if ((await facesButton('Squares').getAttribute('aria-pressed')) !== 'true') fail(`${url}: Squares is not pressed`);
   }
   console.log(`scatter T3 (f) ${width}: marks=dot and no marks: 0 faces, 0 ESPN requests`);
   await page.waitForTimeout(600);
 
-  // (g) Over the cap: mbb.player_value 2025 with marks=face keeps dots, disables Faces, says why,
+  // (g) Over the cap: mbb.player_value 2025 with marks=face keeps squares, disables Faces, says why,
   // and requests nothing.
   espn.length = 0;
   await page.goto(`${base}/platform/scatter?schema=mbb&table=player_value&season=2025&marks=face`, { waitUntil: 'domcontentloaded' });

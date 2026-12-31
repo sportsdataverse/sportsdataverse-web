@@ -1,9 +1,9 @@
 # Scatter and spatial mark inventory
 
-| View | Data marks | Remaining work |
+| View | Data marks | Checks |
 | --- | --- | --- |
-| Platform scatter, including canvas export | `lib/platform/viz/scatterDraw.ts` draws circular points and round fallback marks for absent portraits. | Standard, dense and hover paths still use circles. Keep portrait clipping and selection hit tests separate when converting point geometry. |
-| Platform shots, distance curves | `components/platform/viz/DistanceCurves.tsx` draws round hover markers for player and baseline. | Both markers remain circular. |
+| Platform scatter, including canvas export | `lib/platform/viz/scatterDraw.ts` draws 8 px squares for data and missing portraits in both screen and export. | Check normal, dense and highlighted paints. The optional portrait atlas retains its circular clip. The legacy `marks=dot` URL selects squares. |
+| Platform shots, distance curves | `components/platform/viz/DistanceCurves.tsx` draws solid player squares and larger open baseline squares. | Verify coincident rates, empty bins, unavailable references and keyboard focus. |
 | Platform shots, map | `components/platform/viz/ShotMap.tsx` uses square bins from `lib/platform/viz/shotBins.ts`. | Zone and distance outlines represent physical geometry. |
 | Historical report court | `components/site/HistoricalReport.tsx` uses square cells. | Court circles represent the court. |
 | Workspace Chart studio and dashboard | `lib/chartStudio.ts` uses sdvplot squares for scatter, trend and branded shot bins. | Preview selection outlines are interactive only. SVG and PNG share a marker side in plot coordinates. |

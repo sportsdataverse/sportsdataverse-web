@@ -203,7 +203,7 @@ const faceScene = (marks: 'dot' | 'face' = 'face', slots: number[] | null = null
 });
 const GEO = scatterGeo(FOUR_DOMAIN, FOUR.length, 718, 488);
 
-test('face mode: a framed mark is one drawImage of its frame at 22 px plus a ring in the mark colour; an unframed mark is a dot', () => {
+test('face mode: a framed mark is one drawImage of its frame at 22 px plus a ring in the mark colour; an unframed mark is a square', () => {
   const r = recorder();
   const drawn = drawScatter(r.ctx, GEO, faceScene());
   const images = r.calls.filter((c) => c.op === 'drawImage');
@@ -239,7 +239,7 @@ test('the export draws faces too', () => {
   assert.deepEqual(r.marks(), { 'mark@1': 1 });
 });
 
-test('face mode with a highlight: the match keeps its chip colour on the ring, the rest are faded faces (or a faded dot)', () => {
+test('face mode with a highlight: the match keeps its chip colour on the ring, the rest are faded faces (or a faded square)', () => {
   const r = recorder();
   drawScatter(r.ctx, GEO, faceScene('face', [0, -1, -1, -1]));
   const images = r.calls.filter((c) => c.op === 'drawImage');
@@ -258,9 +258,33 @@ test('hovering a framed mark redraws its face under an ink ring sized to the fac
   const last = arcs[arcs.length - 1];
   assert.equal(last.args[2], FACE / 2 + 2 + 1.5);
   assert.equal(r.calls[r.calls.indexOf(last) + 1].stroke, 'ink@1');
-  // a hovered dot keeps the dot-sized ring
+  // a hovered fallback keeps a square outline
   const d = recorder();
   drawScatter(d.ctx, GEO, faceScene('face', null, 3));
-  const dArcs = d.calls.filter((c) => c.op === 'arc');
-  assert.equal(dArcs[dArcs.length - 1].args[2], 4 + 2 + 1.5);
+  const outline = d.calls.filter(c=>c.op === "rect").at(-1)!;
+  assert.deepEqual(outline.args.slice(2),[15,15]);
+});
+test("square area is stable on screen and export, including highlights and the dense layer", () => {
+  for (const slots of [null,SLOTS]) {
+    const s=scene(DOMAIN.base,slots);
+    for (const dense of [false,true]) {
+      const r=recorder();
+      drawScatter(r.ctx,{...scatterGeo(DOMAIN,POINTS.length,600,430),dense},s);
+      assert.equal(r.calls.filter(c=>c.op==="arc").length,0);
+      assert.equal(r.calls.filter(c=>c.op==="rect" && c.args[2]===8 && c.args[3]===8).length,POINTS.length);
+    }
+    const out=recorder();
+    drawScatterExport(out.ctx,DOMAIN,s,{x:"x",y:"y"});
+    assert.equal(out.calls.filter(c=>c.op==="rect" && c.args[2]===8 && c.args[3]===8).length,POINTS.length);
+  }
+});
+
+test("a center just outside the zoomed view is excluded at every width", () => {
+  const s=scene({ k:2, x:[3.1,8], y:[2,6] });
+  const expected=POINTS.filter(p=>p.x >= 3.1 && p.x<=8 && p.y>=2 && p.y<=6).length;
+  const exp=drawScatterExport(recorder().ctx,DOMAIN,s,{x:"x",y:"y"});
+  assert.equal(exp.marks,expected);
+  for (const {W,H} of SCREENS) {
+    assert.equal(drawScatter(recorder().ctx,scatterGeo(DOMAIN,POINTS.length,W,H),s).marks,expected);
+  }
 });
