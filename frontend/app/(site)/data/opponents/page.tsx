@@ -1,3 +1,4 @@
+import OpponentPairs from "@components/site/OpponentPairs";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
@@ -113,6 +114,7 @@ function Comparison({ report }: { report: Report }) {
       <Games games={head}/>
     </details>
     {selected && <>
+      <OpponentPairs report={report}/>
       <Sensitivity report={report}/>
       <section id="opponents" tabIndex={-1} className="scroll-mt-24 space-y-3">
         <h2 className="text-xl font-bold">Opponent records</h2>
@@ -143,6 +145,8 @@ export default async function OpponentsPage({ searchParams }: { searchParams: Pr
     <PageHeader compact title="NBA common opponents">Compare two clubs against the same opponents in archived games, including playoffs.
       Different schedules and sample sizes can affect the results.</PageHeader>
     <form key={query().toString()} action="/data/opponents#results" className={panel + " text-sm"}>
+      {report && Object.entries(report.rules).map(([key,value]) =>
+        <input key={key} type="hidden" name={key} value={key === "from" ? "" : value}/>)}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[{ club: first, key: "team", label: "First team" }, { club: second, key: "other", label: "Second team" }].map(({ club, key, label }) =>
           <label key={key} className="grid min-w-0 gap-1 max-sm:col-span-2">{label}
@@ -167,7 +171,7 @@ export default async function OpponentsPage({ searchParams }: { searchParams: Pr
         </label>
       </div>
       <p>Each club must meet the game minimum against the same opponent. “Within 5” means a final margin of five points or fewer.
-        Choose {start} to {end} for {source.year}, or clear the date for a full season.</p>
+        Choose {start} to {end} for {source.year}, or clear the date for a full season. A new comparison resets the pairing start date.</p>
       <div className="flex gap-x-4">
         <button type="submit" className={buttonVariants({ className: "min-h-11" })}>Compare teams</button>
         <a className={link} href="/data/opponents">Reset</a>
@@ -180,6 +184,6 @@ export default async function OpponentsPage({ searchParams }: { searchParams: Pr
         <a className={link} href={"/data/quality?dataset=nba-schedule&season=" + source.year}>Verify schedule</a>
         <a className={link} href={license}>CC BY 4.0</a>
       </div>
-    </> : <p id="results" role="alert">Choose two different teams, a valid season date and listed filters. The form shows default settings.</p>}
+    </> : <p id="results" role="alert">Choose two different teams, valid season dates and listed filters. Pairing allows 0 to 366 days. The form shows default settings.</p>}
   </div>;
 }
