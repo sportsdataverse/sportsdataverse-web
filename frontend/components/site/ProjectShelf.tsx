@@ -4,6 +4,7 @@ import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { byId, type Progress } from "@lib/toolDirectory";
 import { combineProjects, maxProjects, projectName, readShelf, type Entry } from "@lib/projectShelf";
+import LibraryTransfer from "./LibraryTransfer";
 import { control } from "./PublicDataPage";
 
 const key = "sdv:toolkit-library:v1";
@@ -95,6 +96,8 @@ export default function ProjectShelf({ project, open }: { project: Progress; ope
           {entries.map(e => <option key={e.name} value={e.name}>{e.name} · {e.project.done.length}/{e.project.ids.length}</option>)}
         </select>
       </label>}
+      {!confirm && <LibraryTransfer key={snapshot} entries={entries} selected={entry}
+        restore={next => write(next, selected, "Library imported. Active toolkit unchanged.")}/>}
       {entry && <>
         <p>{entry.name} · {entry.project.done.length} of {entry.project.ids.length} saved steps complete</p>
         <ol className="list-decimal pl-6">{entry.project.ids.map(id =>

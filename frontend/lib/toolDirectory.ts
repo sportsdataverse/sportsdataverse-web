@@ -24,6 +24,13 @@ export const tools: Tool[] = [
   { id: "reshape", title: "Reshape a CSV", use: "Turn repeated columns into individual measurements and keep IDs.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
   { id: "stack", title: "Stack two CSVs", use: "Append local deliveries by column name and review repeated rows.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
   { id: "gaps", title: "Find missing dates", use: "Audit calendar gaps in a CSV by group and export dates for recovery.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "pivot", title: "Pivot a CSV", use: "Cross-tabulate local records and aggregate repeated pairs.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "dedupe", title: "Resolve duplicates", use: "Check repeated keys and select which CSV records to keep.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "drift", title: "Compare CSV schemas", use: "Compare columns, types, missing rates and key quality between deliveries.", task: "Check files", input: "Local files", results: ["CSV", "Report"] },
+  { id: "trips", title: "Road trips and homestands", use: "Compare runs of home or away games on an NBA schedule.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "rematches", title: "NBA rematches", use: "Compare return games with previous meetings between two teams.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "history", title: "Standings history", use: "Follow a team's NBA rank over the course of a season.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
+  { id: "scoreboard", title: "Daily scoreboard", use: "Browse historical NBA results by game day.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
   { id: "series", title: "Head-to-head history", use: "Review NBA meetings across seasons and follow the series record.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
   { id: "margins", title: "Scoring margins", use: "Compare close NBA games and blowouts with your own cutoffs.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
   { id: "form", title: "Rolling form", use: "Compare NBA results over consecutive windows of games.", task: "Compare teams", input: "Public data", results: ["CSV", "Chart", "Report"] },
@@ -57,6 +64,8 @@ export const starters = [
   { name: "Plan an API job", ids: ["catalog", "fields", "tutorial", "practice", "budget"] },
   { name: "Prepare a season file", ids: ["profile", "reshape", "stack", "gaps", "validate", "summarize"] },
   { name: "Preview a matchup", ids: ["series", "form", "difficulty", "margins", "opponents", "research"] },
+  { name: "Review a game day", ids: ["scoreboard", "rematches", "trips", "history", "standings"] },
+  { name: "Compare deliveries", ids: ["drift", "dedupe", "reconcile", "stack", "pivot"] },
   { name: "Learn SQL", ids: ["releases", "fields", "recipes", "sql"] },
 ];
 
