@@ -1,3 +1,5 @@
+import { pairGames, pairRules } from "./opponentPairs.ts";
+import { scheduleWeights, weightReceipt } from "./scheduleWeights.ts";
 import { SITE } from "./metadata.ts";
 import { license } from "./publicData.ts";
 import { sqlTeams } from "./sqlTeams.ts";
@@ -36,6 +38,8 @@ export function commonOpponents(search: OpponentSearch | URLSearchParams) {
   const schedule = leagueSample(season, sample, cutoff);
   if (!schedule) return null;
   const { source, through, end } = schedule;
+  const rules = pairRules(read, schedule.first, through);
+  if (!rules) return null;
   const games = schedule.games.filter(g => g.date <= through);
   const left = group(games, first.code), right = group(games, second.code);
   // Each opponent must qualify for both teams. Head-to-head games are a
@@ -58,10 +62,10 @@ export function commonOpponents(search: OpponentSearch | URLSearchParams) {
   const head = schedule.all.filter(g => g.date <= through && g.code === first.code && g.opponent === second.code);
   const one = tally(rows.flatMap(r => r.a)), two = tally(rows.flatMap(r => r.b));
   const pooled = rows.length ? one.margin! - two.margin! : null;
-  const params = { season, team: first.code, other: second.code, sample, min, order, through };
+  const params = { ...rules, season, team: first.code, other: second.code, sample, min, order, through };
   const query = (changes: Record<string,string> = {}) => new URLSearchParams({ ...params, ...changes });
   return { source, first, second, through, start: schedule.first, end, sample, min, order, query, rows, selected,
-    one, two, equal, pooled, head, direct: tally(head) };
+    rules, matching: pairGames(rows,schedule.all,through,rules), one, two, equal, pooled, head, direct: tally(head) };
 }
 
 // Leave one qualifying opponent out of both clubs' samples. Compare
@@ -93,6 +97,22 @@ export function opponentsCsv(search: URLSearchParams) {
   const basis = { season: source.year, through, first: first.code, second: second.code, sample, minimum_each: Number(min) };
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (search.has("detail")) {
+    const { matching, rules } = report;
+    const settings = { ...basis, ...rules, from: rules.from || report.start, report: SITE + "/data/opponents?" + query() + "#matched" };
+    if (search.get("detail") === "pairs") {
+      return matching.pairs.length ? csv(matching.pairs.map(({a,b,days}) => ({
+        ...settings, opponent: a.opponent, days_apart: days, first_id: a.ref, second_id: b.ref,
+        first_date: a.date, second_date: b.date, first_role: a.side, second_role: b.side,
+        first_rest: a.rest, second_rest: b.rest, first_margin: a.scored - a.allowed,
+        second_margin: b.scored - b.allowed, mean_gap: matching.gap, ...credit,
+      }))) : null;
+    }
+    if (search.get("detail") === "weights") {
+      const weights = weightReceipt(scheduleWeights(matching.sample,first.code));
+      return weights.length ? csv(weights.map(row => ({
+        ...settings, population: "Eligible games before date pairing", ...row, ...credit,
+      }))) : null;
+    }
     if (search.get("detail") === "sensitivity") {
       const checks = marginSensitivity(report);
       return checks.length ? csv(checks.map(d=>({
