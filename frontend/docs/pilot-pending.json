@@ -1,0 +1,8 @@
+{
+  "owner": "example-owner",
+  "changedAt": "2026-01-01T00:00:00Z",
+  "services": [{ "service": "web" }, { "service": "api" }],
+  "pilot": {
+    "scope": { "audience": "invite-only", "plans": ["scale"], "datasets": ["nba-team-stats"] }
+  }
+}
