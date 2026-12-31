@@ -10,6 +10,8 @@ import {
 } from "@lib/joinPlan";
 import CsvPair, { csvButton, csvSelect, saveReport, type CsvSheets } from "./CsvPair";
 import { panel } from "./PublicDataPage";
+import { joinSavings, strategies } from "@lib/joinSavings";
+import { csv } from "@lib/workspaceQuery";
 
 const number = new Intl.NumberFormat("en-US");
 const spec = defineTable<Omit<Plan["groups"][number], "values">>().columns(c => [
@@ -75,6 +77,36 @@ const descriptions = {
   Right: "Also keep unmatched right rows.", Full: "Also keep unmatched rows from either side.",
 };
 
+function Savings({ plan, check }: { plan: Plan; check: ReturnType<typeof checkJoin> }) {
+  const [side, select] = useState<typeof strategies[number]>("Right");
+  const { operation, cap, contract } = check;
+  const result = useMemo(() => joinSavings(plan, operation, side, cap, contract), [plan, operation, side, cap, contract]);
+  return <details className="space-y-3">
+    <summary className="cursor-pointer py-3 font-semibold">Estimate savings from consolidating repeats</summary>
+    <p>Assume one record per complete key on the chosen side, including unmatched keys.
+      Incomplete keys stay separate. Check whether repeats represent distinct events before combining them.</p>
+    <label className="grid gap-1">Consolidate repeats on
+      <select className={csvSelect} value={side} onChange={e => select(e.target.value as typeof side)}>
+        {strategies.map(s => <option key={s}>{s}</option>)}
+      </select>
+    </label>
+    <div role="status">
+      <p>{number.format(result.remaining)} projected rows · {number.format(result.saved)} fewer</p>
+      <p>Input reductions · Left {result.left} · Right {result.right}</p>
+      <p>{result.blocked} keys would still violate {contract} after all consolidations.</p>
+      {cap !== null && <p>{result.needed === null ? "Still over budget even after all consolidations." :
+        "Fewest keys to consolidate for the row budget alone · " + result.needed}</p>}
+    </div>
+    {result.audit.length ? <>
+      <p>Largest savings first · Showing up to five complete keys by first data row.</p>
+      <ol>{result.audit.slice(0,5).map((r,i) => <li key={i}>Left {r.first_left ?? "–"} · Right {r.first_right ?? "–"} ·
+        {" "}{number.format(r.before)} → {number.format(r.after)} rows</li>)}</ol>
+      <button className={csvButton} onClick={() => saveReport(csv(result.audit), "consolidation.csv")}>Save consolidation CSV</button>
+      <p className="text-sm">All affected keys, with counts and row numbers only. No file changes.</p>
+    </> : <p>No repeated complete keys on the selected side.</p>}
+  </details>;
+}
+
 function Estimate({ plan }: { plan: Plan | null }) {
   const [operation, setOperation] = useState<Operation>("Left");
   const [contract, setContract] = useState<Contract>("Many to one");
@@ -116,6 +148,7 @@ function Estimate({ plan }: { plan: Plan | null }) {
       <Coverage side="Left" stats={plan.left} /><Coverage side="Right" stats={plan.right} />
     </div>
     <p>Many-to-many keys · {plan.counts["Many to many"]}</p>
+    <Savings plan={plan} check={check}/>
     <button className={csvButton} disabled={!check.cap}
       onClick={() => saveReport(joinReport(plan, check), "join-plan.json", "application/json")}>Save plan (JSON)</button>
     <p className="text-sm">Includes selected column names, settings, counts and warnings. No file names or key values.</p>
