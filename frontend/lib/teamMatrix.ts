@@ -3,6 +3,7 @@ import { license } from "./publicData.ts";
 import { sqlTeams } from "./sqlTeams.ts";
 import { leagueSample, samples, tally, years, type Line } from "./standings.ts";
 import { csv } from "./workspaceQuery.ts";
+import { matrixInfluence } from "./matrixInfluence.ts";
 
 export type MatrixSearch = Record<string, string | string[] | undefined>;
 export const matrixFilters = {
@@ -54,6 +55,7 @@ export function teamMatrix(search: MatrixSearch | URLSearchParams) {
     new URLSearchParams({ ...filters, through: window.through, ...patch });
   return {
     filters, rows, focus, opponent, cell: focus.cells.get(other)!, group, query,
+    influence: matrixInfluence(focus, rows),
     first: window.first, end: window.end, cutoff: window.through, source: window.source, ranked: active.length,
   };
 }
@@ -66,6 +68,12 @@ export function matrixCsv(params: URLSearchParams) {
     report: SITE + "/data/matrix?" + query(), source: source.url, sha256: source.sha256,
     attribution: "ESPN via SportsDataverse", license };
   if (params.has("detail")) {
+    if (params.get("detail") === "influence" && report.influence.rows.length) {
+      return csv(report.influence.rows.map(row => ({
+        team: filters.team, rank: report.focus.rank, net: report.focus.net, mean_margin: report.influence.margin,
+        ...row, ...credit,
+      })));
+    }
     if (params.get("detail") !== "games" || !cell.count) return null;
     return csv(cell.meetings.map(g => ({
       team: g.code, opponent: g.opponent, date: g.date, designation: g.side, scored: g.scored,

@@ -65,3 +65,13 @@ test("export all directed pairs or the chosen meetings", () => {
   assert.equal(matrixCsv(new URLSearchParams("detail=games&detail=games")),null);
   assert.equal(matrixCsv(new URLSearchParams("detail=bad")),null);
 });
+
+test("opponent influence downloads track minimum and cutoff", () => {
+  const r = teamMatrix({ sample: "Home", min: "2" })!;
+  const p = r.query();
+  p.set("detail", "influence");
+  assert.equal(matrixCsv(p)!.split("\r\n").length, 1 + r.focus.qualified.length);
+  p.set("through", r.first);
+  p.set("min", "5");
+  assert.equal(matrixCsv(p), null);
+});
