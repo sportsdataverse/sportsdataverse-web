@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
-import { auditCalendar, bounds, gapCsv, issueCsv, schedules, type Calendar } from "@lib/csvGaps";
+import { auditCalendar, bounds, gapCsv, issueCsv, recoveryPlan, repairCsv, repairOrders, repairScopes, schedules, type Calendar } from "@lib/csvGaps";
 import { csvButton, csvSelect, KeySelect, saveReport, type CsvSheet } from "./CsvPair";
 import CsvSource from "./CsvSource";
 import { panel } from "./PublicDataPage";
@@ -15,6 +15,48 @@ const spec = defineTable<{ id: number; first: string; last: string; missing: num
 ]).build();
 
 type Valid = Extract<ReturnType<typeof auditCalendar>, { total: number }>;
+
+const repairSpec = defineTable<ReturnType<typeof recoveryPlan>["rows"][number]>().columns(c => [
+  c.text("date", { label: "Recover date" }), c.int("missing", { label: "Missing groups" }),
+  c.int("covered", { label: "Present groups" }), c.int("remaining", { label: "Gaps left" }),
+  c.text("groups", { label: "Missing IDs" }),
+]).build();
+
+function Recovery({ report }: { report: Valid }) {
+  const [scope, narrow] = useState<typeof repairScopes[number]>("Any gaps");
+  const [order, sort] = useState<typeof repairOrders[number]>("Most groups");
+  const [budget, limit] = useState(5);
+  const plan = useMemo(() => recoveryPlan(report.byDate, report.summary.length, scope, order, budget), [report, scope, order, budget]);
+  return <section className={panel}>
+    <h2 className="text-xl font-bold">Plan a recovery across all groups</h2>
+    <p>{plan.allMissing} scheduled {plan.allMissing === 1 ? "date" : "dates"} missing everywhere. Each gap is one missing group on one expected date.
+      Estimate the effect of restoring every missing group on each chosen date. This does not change the file.</p>
+    <div className="grid min-w-0 gap-2 sm:grid-cols-3">
+      <label className="grid min-w-0 gap-1">Date coverage
+        <select className={csvSelect} value={scope} onChange={e => narrow(e.target.value as typeof scope)}>
+          {repairScopes.map(x => <option key={x}>{x}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1">Recovery order
+        <select className={csvSelect} value={order} onChange={e => sort(e.target.value as typeof order)}>
+          {repairOrders.map(x => <option key={x}>{x}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1">Date budget
+        <select className={csvSelect} value={budget} onChange={e => limit(Number(e.target.value))}>
+          {[1, 3, 5, 10, 30, 3660].map(x => <option key={x} value={x}>{x === 3660 ? "All" : x}</option>)}
+        </select>
+      </label>
+    </div>
+    <p role="status">{plan.rows.length} of {plan.matches} dates planned · {plan.recovered} {plan.recovered === 1 ? "gap" : "gaps"} recovered · {report.covered + plan.recovered} of {report.total} slots after recovery</p>
+    <DataTable spec={repairSpec} rows={plan.rows.slice(0, 15)} label="Recovery plan" empty="No missing dates match."/>
+    {!!plan.rows.length && <>
+      <p className="text-sm">First 15 planned dates shown. Export includes the whole plan with group numbers only.
+        Ties go to earlier dates. Gaps left includes all dates outside the plan.</p>
+      <button className={csvButton} onClick={() => saveReport(repairCsv(plan.rows), "recovery-plan.csv")}>Save recovery plan (CSV)</button>
+    </>}
+  </section>;
+}
 
 function Results({ report, schedule }: { report: Valid; schedule: Calendar["schedule"] }) {
   const [id, select] = useState(0);
@@ -50,6 +92,7 @@ function Results({ report, schedule }: { report: Valid; schedule: Calendar["sche
       <p className="text-sm">Includes every page for the selected groups. Group numbers follow first appearance in this file.
         A range skips days outside the selected schedule.</p>
     </section>
+    <Recovery report={report}/>
     <section className={panel}>
       <h2 className="text-xl font-bold">Excluded rows · whole file</h2>
       <p>{report.issues.length} excluded. A date counts once per group. Repeated dates can be valid if multiple games took place.</p>

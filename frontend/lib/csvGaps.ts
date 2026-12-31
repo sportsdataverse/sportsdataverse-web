@@ -71,10 +71,12 @@ export function auditCalendar(sheet: Sheet, options: Calendar) {
   }
   if (!groups.size) return { error: "No nonblank groups found. Try a different column." } as const;
   const gaps: Gap[] = [];
+  const byDate = new Map([...expected.values()].map(date => [date, [] as number[]]));
   const summary = Array.from(groups, ([name, { id, seen }]) => {
     let current: Gap | null = null, longest = 0;
     for (const [t, label] of expected) {
       if (seen.has(t)) { current = null; continue; }
+      byDate.get(label)!.push(id);
       if (!current) {
         current = { id, first: label, last: label, missing: 0 };
         gaps.push(current);
@@ -84,7 +86,7 @@ export function auditCalendar(sheet: Sheet, options: Calendar) {
     }
     return { id, name, covered: seen.size, missing: expected.size - seen.size, longest };
   });
-  return { summary, gaps, issues, covered: sheet.rows.length - issues.length, total: expected.size * groups.size };
+  return { summary, gaps, issues, byDate, covered: sheet.rows.length - issues.length, total: expected.size * groups.size };
 }
 
 // Only generated numbers, canonical dates and fixed descriptions leave the browser in reports.
@@ -95,4 +97,35 @@ export function gapCsv(gaps: Gap[], schedule: Calendar["schedule"]) {
 
 export function issueCsv(issues: Finding[]) {
   return ["data_row,group_id,reason", ...issues.map(i => [i.row, i.id, i.reason].join(","))].join("\r\n");
+}
+
+export const repairScopes = ["Any gaps", "All groups missing", "Partial coverage", "One group missing"] as const;
+export const repairOrders = ["Most groups", "Oldest first", "Newest first"] as const;
+
+export function recoveryPlan(byDate: Map<string, number[]>, groups: number, scope: typeof repairScopes[number],
+  order: typeof repairOrders[number], budget: number) {
+  let allMissing = 0, lost = 0;
+  const candidates = [];
+  for (const [date, ids] of byDate) {
+    if (!ids.length) continue;
+    lost += ids.length;
+    if (ids.length === groups) allMissing++;
+    if (scope === "All groups missing" && ids.length !== groups) continue;
+    if (scope === "Partial coverage" && ids.length === groups) continue;
+    if (scope === "One group missing" && ids.length !== 1) continue;
+    candidates.push({ date, ids });
+  }
+  if (order === "Most groups") candidates.sort((a,b) => b.ids.length - a.ids.length);
+  if (order === "Newest first") candidates.reverse();
+  let recovered = 0;
+  const rows = candidates.slice(0, budget).map(({ date, ids }) => {
+    recovered += ids.length;
+    return { date, missing: ids.length, covered: groups - ids.length, remaining: lost - recovered, groups: ids.join(" ") };
+  });
+  return { allMissing, matches: candidates.length, rows, recovered };
+}
+
+export function repairCsv(rows: ReturnType<typeof recoveryPlan>["rows"]) {
+  return ["date,missing_groups,covered_groups,remaining_slots,group_ids",
+    ...rows.map(r => [r.date, r.missing, r.covered, r.remaining, r.groups].join(","))].join("\r\n");
 }
