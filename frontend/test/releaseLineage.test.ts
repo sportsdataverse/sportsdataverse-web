@@ -12,7 +12,7 @@ test("both observations for each public release match rebuilt snapshots", () => 
     assert.ok(trace.artifacts.every(a => a.count && !a.reason));
   }
   const college = traceRelease(editions.find(e => e.slug === "mbb-rosters")!)!;
-  assert.deepEqual([college.sourceRows, ...college.artifacts.map(r => r.count)], [15223, 4, 15216, 15221]);
+  assert.deepEqual([college.sourceRows, ...college.artifacts.map(r => r.count)], [15223, 4, 1, 15216, 15221]);
 });
 
 test("changed bytes and replacement editions cannot inherit verified projections", () => {

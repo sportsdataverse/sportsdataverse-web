@@ -230,6 +230,8 @@ export default function CoverageMatrix({ rows, initial }: { rows: FieldCoverage[
       <button type="button" className={ghost} onClick={() => setFilters(allCoverage)}>Clear filters</button>
       {minMissing && <button type="button" className={outline}
         onClick={() => setFilters({ ...filters, minMissing: "" })}>Clear minimum</button>}
+      {link && visible.length > 0 && <a className={textLink + " inline-flex min-h-11 items-center"}
+        href={"/data/availability/trends" + new URL(link).search}>Review usable field trends</a>}
       {link && <CoverageActions key={link} url={link} visible={visible} />}
     </div>
     <p role="status" className="text-sm tabular-nums">
