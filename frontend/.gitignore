@@ -57,3 +57,6 @@ public/sitemap.xml
 tsconfig.tsbuildinfo
 # oh-my-claudecode plugin state
 .omc/
+
+/test-results/
+/playwright-report/
