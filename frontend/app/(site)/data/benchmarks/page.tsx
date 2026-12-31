@@ -2,7 +2,7 @@ import PageHeader from "@components/site/PageHeader";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
-import { benchmarks, metrics, samples, seasons, type Choices } from "@lib/teamBenchmarks";
+import { benchmarkStability, benchmarks, metrics, samples, seasons, type Choices } from "@lib/teamBenchmarks";
 import { sqlTeams, teamGames } from "@lib/sqlTeams";
 import { releaseLinks } from "@lib/qualityView";
 import { license } from "@lib/publicData";
@@ -18,6 +18,8 @@ export default async function BenchmarksPage({ searchParams }: { searchParams: P
     <a href="/data/benchmarks" className={action}>Reset rankings</a>
   </div>;
   const { year, focus, min, selected, key, digits, label, median, rows, history, link, source, ascending } = report;
+  const scenarios = benchmarkStability(report);
+  const ranks = scenarios.flatMap(s => s.rank === null ? [] : [s.rank]);
   const fmt = (value: number) => value.toFixed(digits);
   const signed = (n: number) => Number(fmt(n)) === 0 ? fmt(0) : (n > 0 ? "+" : "") + fmt(n);
   const links = releaseLinks({ slug: "nba-team-stats", year });
@@ -72,6 +74,24 @@ export default async function BenchmarksPage({ searchParams }: { searchParams: P
         <a className={action} href={links.path}>Verify season CSV</a>
         <a className={action} href={links.catalog}>Field definitions</a>
       </div>
+      <section id="stability" className="space-y-2 text-sm tabular-nums">
+        <h3 className="text-lg font-bold">Rank stability · {focus.name}</h3>
+        <p>Eligible at {ranks.length} of {scenarios.length} minimums.
+          {!!ranks.length && <> Rank range {Math.min(...ranks)}–{Math.max(...ranks)}.</>}
+          {" "}Ranks depend on which teams qualify. The percentage counts strictly worse peers, excluding the focus team.</p>
+        <ul className="divide-y">{scenarios.map(s => <li key={s.minimum_games} className="py-2">
+          <a className={action} href={link({ min: String(s.minimum_games) }) + "#stability"}>
+            Minimum {s.minimum_games} · {s.teams} eligible · Median {fmt(s.median)}
+          </a>
+          {s.rank === null ? <p>Excluded · {s.games_short} more games required</p> : <>
+            <p>Rank {s.rank} · Gap from median {signed(s.gap!)}
+              {s.places_gained !== null && <> · Places gained vs minimum {min} · {s.places_gained}</>}</p>
+            <p>Ahead {s.ahead} · Tied {s.tied} · Behind {s.behind}
+              {s.fraction_beaten !== null && <> · Outranked {(100 * s.fraction_beaten).toFixed(1)}% of peers</>}</p>
+          </>}
+        </li>)}</ul>
+        <a className={action} download href={link().replace("?", "/table.csv?") + "&detail=stability"}>Save threshold comparison (CSV)</a>
+      </section>
       <p className="text-sm">{ascending ? "Lowest first." : "Highest first."} Exact ties share a rank before rounding.
         Choose a team code to see its history. The median gives each eligible team equal weight.</p>
       <table className="w-full text-right text-sm tabular-nums max-sm:text-xs">
