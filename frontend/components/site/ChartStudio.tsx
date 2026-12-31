@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
+import ChartReview from "./ChartReview";
 import ChartBrandEditor from "./ChartBrandEditor";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@components/ui/button";
-import { axes, chartCoverage, chartSchema, chartSummary, chartSvg, trendConflicts, type Chart } from "@lib/chartStudio";
+import { axes, chartCoverage, chartSchema, chartSummary, trendConflicts } from "@lib/chartStudio";
 import { ALL_PAIRS_CAP } from "@lib/platform/chartTokens";
 import { columnLabel } from "@lib/resultTable";
 import type { Query, Row } from "@lib/workspaceQuery";
@@ -28,43 +28,6 @@ function Summary({ text }: { text: string }) {
     <p role="status">{status === "copied" ? "Chart summary copied." :
       status === "manual" ? "Clipboard unavailable. Select the summary above and copy it manually." : ""}</p>
   </div>;
-}
-
-// The key tracks the exact payload. Changing the chart discards any previous export status.
-function ChartDownloads({ chart }: { chart: Chart }) {
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-  const [pending, setPending] = useState(false);
-  const [message, report] = useState("");
-  async function download(format: "svg" | "png") {
-    const controller = new AbortController();
-    request.current = controller;
-    setPending(true);
-    report("");
-    try {
-      const response = await fetch("/api/account/chart", {
-        signal: controller.signal, method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ format, chart }),
-      });
-      if (!response.ok) return report((await response.json()).message);
-      const file = await response.blob();
-      if (controller.signal.aborted) return;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = chart.query.league + "-" + chart.query.table + "." + format;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    } catch { if (!controller.signal.aborted) report("Export failed. Try again later."); }
-    finally { setPending(false); }
-  }
-
-  return <>
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" className="min-h-11" disabled={pending} variant="outline" onClick={() => download("svg")}>Export SVG</Button>
-      <Button type="button" className="min-h-11" disabled={pending} variant="outline" onClick={() => download("png")}>Export PNG</Button>
-    </div>
-    <p role="status" className="text-sm">{pending ? "Preparing download…" : message}</p>
-  </>;
 }
 
 type Props = { rows: Row[]; query: Query; paid: boolean; list?: boolean };
@@ -145,14 +108,11 @@ export default function ChartStudio({ rows, query, paid, list = false }: Props) 
           onClick={() => change({ ...settings, mode: "scatter" })}>Use scatter</Button>
       </>}
     </div> : <>
-      <div className="overflow-x-auto rounded-md border" role="region" aria-label="Chart preview" tabIndex={0}>
-        <Image unoptimized src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(chartSvg(chart.data))}
-          alt={y + " by " + x + ". Values summarized below."} width={900} height={530}
-          className="h-auto min-w-[600px] w-full" />
-      </div>
+      <ChartReview key={JSON.stringify([chart.data.x,chart.data.y,sources,list])} chart={chart.data} rows={rows} sources={sources}
+        paid={paid} summary={summary} exclusions={rows.length === points.length ? "No exclusions" :
+          "Excluded · " + Object.entries(excluded).filter(([,ids]) => ids.length).map(([k,ids]) => k + " " + ids.length).join(", ")}/>
       <Summary key={summary} text={summary} />
       {paid && <ChartBrandEditor chart={chart.data} />}
-      {paid ? <ChartDownloads key={JSON.stringify(chart.data)} chart={chart.data} /> : <p className="text-sm">Hobby adds season overlays and chart exports in SVG and PNG.</p>}
     </>}
   </details>;
 }
