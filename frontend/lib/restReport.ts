@@ -1,4 +1,5 @@
 import { SITE } from "./metadata.ts";
+import { restPairs } from "./restPairs.ts";
 import { datasets, license } from "./publicData.ts";
 import { records, hasScore } from "./publicLookup.ts";
 import { sqlTeams } from "./sqlTeams.ts";
@@ -95,13 +96,26 @@ export function restReport(search: RestSearch | URLSearchParams) {
       .every(key => !params.has(key) || g[key] === params.get(key));
   });
   const peak = rows.reduce<Line | undefined>((best, g) => !best || g.inSeven > best.inSeven ? g : best, undefined);
-  return { team, source, params, rows, peak, total: all.length };
+  return { team, source, params, rows, peak, total: all.length, comparison: restPairs(all, rows) };
 }
 
 export function restCsv(search: URLSearchParams) {
   const report = restReport(search);
   if (!report?.rows.length) return null;
   const { rows, source } = report;
+  if (search.has("detail")) {
+    const { pairs } = report.comparison;
+    if (search.getAll("detail").length !== 1 || search.get("detail") !== "pairs" || !pairs.length) return null;
+    return csv(pairs.map(p=>({
+      season:source.year, team:report.team, previous_date:p.before.date, previous_opponent:p.before.opponent,
+      date:p.game.date, opponent:p.game.opponent, days_off:p.game.daysOff, designation_change:p.transition,
+      previous_margin:p.before.margin, margin:p.game.margin, change:p.change, scoring_change:p.scoring,
+      reduction_in_points_allowed:p.defending, results:p.outcome,
+      previous_game:SITE+"/data/lookup?record="+p.before.ref+"#record",
+      game:SITE+"/data/lookup?record="+p.game.ref+"#record", report:SITE+"/data/rest?"+report.params+"#pairs",
+      source:source.url, sha256:source.sha256, attribution:"ESPN via SportsDataverse", license,
+    })));
+  }
   return csv(rows.map(g => ({
     season: source.year, date: g.date, team: g.team, opponent: g.opponent, designation: g.side,
     days_off: g.daysOff, opponent_days_off: g.opponentDaysOff, rest_difference: g.diff,
