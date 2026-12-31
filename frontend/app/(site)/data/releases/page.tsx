@@ -39,9 +39,9 @@ export default async function ArchivePage({ searchParams }: {
         </div>
       </div>
       <p className="text-sm font-semibold">Install</p>
-      <pre className="overflow-auto rounded-md bg-muted p-3 text-sm">{p.command}</pre>
+      <pre className="whitespace-pre-wrap wrap-anywhere rounded-md bg-muted p-3 text-sm">{p.command}</pre>
       <p className="text-sm font-semibold">Read the first three rows</p>
-      <pre className="overflow-auto rounded-md bg-muted p-3 text-sm">{p.example}</pre>
+      <pre className="whitespace-pre-wrap wrap-anywhere rounded-md bg-muted p-3 text-sm">{p.example}</pre>
     </article>)}
   </PublicDataPage>;
 }
