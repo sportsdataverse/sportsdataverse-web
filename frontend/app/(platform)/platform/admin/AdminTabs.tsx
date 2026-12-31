@@ -15,6 +15,7 @@ const TABS = [
   { href: "/platform/admin/stickers", label: "Stickers" },
   { href: "/platform/admin/community", label: "Community" },
   { href: "/platform/admin/access", label: "Plan access" },
+  { href: "/platform/admin/onboarding", label: "Onboarding test" },
 ];
 
 /** The pill row over a section's pages. The first tab is the section's root: it is

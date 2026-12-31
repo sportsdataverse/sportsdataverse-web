@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, baseURL }, info) => {
     ? route.continue() : route.abort());
 });
 
-for (const name of ["visibility", "access"]) {
+for (const name of ["visibility", "access", "onboarding"]) {
   test("signed-out " + name + " keeps admin results private", async ({ page }) => {
     const path = "/platform/admin/" + name + "?role=admin&plan=team";
     const response = await page.goto(path);
@@ -31,6 +31,7 @@ for (const name of ["visibility", "access"]) {
     expect(flight.status()).toBe(200);
     expect(flight.headers()["content-type"]).toContain("text/x-component");
     for (const body of [await response!.text(), await flight.text()]) {
+      expect(/Rehearse paid onboarding|Test progress|Clear test and restart|Approved pilot/.test(body)).toBe(false);
       // Avoid logging whole server payloads when a check fails.
       expect(/Swap visitors|Reset preview|Exact plan match|Scale \(staged\)|Compare plan access|Organization owner|Revoked seat|Manage seats|Swap plans|Staged only/.test(body)).toBe(false);
     }
