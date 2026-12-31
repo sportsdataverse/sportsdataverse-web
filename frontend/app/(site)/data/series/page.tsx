@@ -4,7 +4,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
 import { sqlTeams } from "@lib/sqlTeams";
-import { teamSeries, start, end, sides, windows, type SeriesSearch } from "@lib/teamSeries";
+import { seriesLeads, teamSeries, start, end, sides, windows, type SeriesSearch } from "@lib/teamSeries";
 
 export const metadata = { title: "NBA head-to-head history" };
 const field = control + " min-w-0 min-h-11 max-sm:text-base";
@@ -13,6 +13,41 @@ const signed = new Intl.NumberFormat("en-US", { signDisplay: "exceptZero", maxim
 type Report = NonNullable<ReturnType<typeof teamSeries>>;
 const record = (t: Pick<Report["total"], "wins" | "losses" | "ties">) => [t.wins, t.losses, t.ties].join("–");
 const url = "/data/series?";
+
+function Leads({report}: {report: Report}) {
+  const { rows, query, filters:{team,other} } = report;
+  const {points,drawdown,recovery,opposite,even,byWins,byPoints}=seriesLeads(rows,team,other);
+  const latest = points[points.length-1];
+  const evidence = (i:number) => "/data/lookup?record="+rows[i].ref+"#record";
+  return <section className={panel} aria-label="Series leads">
+    <h3 className="text-lg font-bold">Who led after each meeting?</h3>
+    <p>After {points.length} meetings · By wins {latest.ahead_by_record} · By total points {latest.ahead_by_points}</p>
+    <p>Leader changes by wins {byWins} · By points {byPoints} · Split leaders {opposite} · Level records {even}</p>
+    <p>Switches compare the last two nonlevel leads, skipping ties. Split leaders require different clubs ahead.
+      The point difference for {team} starts at zero before the first selected game.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div><h4 className="font-semibold">Largest fall from a high</h4>
+        {drawdown ? <a className={link} href={evidence(drawdown.meeting-1)}>
+          {drawdown.off_peak} points by {rows[drawdown.meeting-1].date}
+        </a> : "No falls"}</div>
+      <div><h4 className="font-semibold">Largest rise from a low</h4>
+        {recovery ? <a className={link} href={evidence(recovery.meeting-1)}>
+          {recovery.above_low} points by {rows[recovery.meeting-1].date}
+        </a> : "No rises"}</div>
+    </div>
+    <details>
+      <summary className="cursor-pointer py-3">Inspect postgame leads</summary>
+      <ol className="divide-y">{points.map((d,i)=><li key={rows[i].ref} className="py-2">
+        <a className={link} href={evidence(i)}>{rows[i].date} · Meeting {d.meeting}</a>
+        {d.opposite && <strong> · Split leaders</strong>}
+        <p>Wins · {d.ahead_by_record} {Math.abs(d.edge)} {d.win_switch && "· New leader"}</p>
+        <p>Points · {d.ahead_by_points} {Math.abs(d.net)} {d.net_switch && "· New leader"}</p>
+        <p>{team} · {d.off_peak} points below highest difference · {d.above_low} above lowest</p>
+      </li>)}</ol>
+    </details>
+    <a className={link} download href={"/data/series/results.csv?"+query({detail:"leads"})}>Download series leads CSV</a>
+  </section>;
+}
 
 function History({ report }: { report: Report }) {
   const { first, second, filters, rows, total, query, swap, bySeason, available, archive } = report;
@@ -42,6 +77,7 @@ function History({ report }: { report: Report }) {
         <a download className={link} href={"/data/series/results.csv?" + query()}>Download games CSV</a>
         <a download className={link} href={"/data/series/results.csv?" + query({ detail: "seasons" })}>Download seasons CSV</a>
       </div>
+      <Leads report={report}/>
       <section className={panel}>
         <h3 className="text-lg font-bold">Season records</h3>
         <p>Years refer to the season ending that year. Common opponents compares both clubs against shared opponents through the indicated date, starting at season opening.</p>

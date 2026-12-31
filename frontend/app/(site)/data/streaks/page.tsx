@@ -49,6 +49,33 @@ function Run({ report }: { report: Report }) {
   </section>;
 }
 
+function Milestones({ report }: { report:Report }) {
+  const { milestones,query }=report;
+  const href=(pick:string)=>"/data/streaks?"+query({pick})+"#run";
+  return <section id="milestones" className={panel+" scroll-mt-24 text-sm tabular-nums"}>
+    <h2 className="text-xl font-bold">Which streaks continued?</h2>
+    <p>All matching pages, starting at the minimum length. Each streak contributes once at every length reached.
+      A missing next game stays out of the continuation rate. Filters such as ending or opponent can depend on
+      later results, so these rates describe the sample only.</p>
+    <p>Close means the game reaching that length finished within five points. Fractions below count continuations
+      among runs with a known next result.</p>
+    <ol className="max-h-96 divide-y overflow-y-auto" tabIndex={0} aria-label="Streak milestones">
+      {milestones.map(m=><li key={m.length} className="py-3">
+        <strong>Length {m.length} · {m.reached} reached · {m.unknown} unknown</strong>
+        <p>{m.continued} continued · {m.broken} broken · {m.rate===null ? "No known next result" :
+          (100*m.rate).toFixed(1)+"% continued"}</p>
+        <p>Close {m.close_observed ? m.close_continued+"/"+m.close_observed : "–"} ·
+          {" "}Wider {m.other_observed ? m.other_continued+"/"+m.other_observed : "–"}</p>
+        <div className="flex flex-wrap gap-x-4">
+          {m.example && <a className={link} href={href(m.example)}>Reached {m.length+1} · {m.example}</a>}
+          {m.ending && <a className={link} href={href(m.ending)}>Broken after {m.length} · {m.ending}</a>}
+        </div>
+      </li>)}
+    </ol>
+    <a className={link} download href={"/data/streaks/runs.csv?"+query({detail:"milestones"})}>Download milestones CSV</a>
+  </section>;
+}
+
 function Results({ report }: { report: Report }) {
   const { rows, visible, selected, pages, page, query, filters } = report;
   const pageUrl = (n: number) => "/data/streaks?" + query({ page: String(n) }) + "#results";
@@ -77,6 +104,7 @@ function Results({ report }: { report: Report }) {
       }) + "#results"}>See every streak for this selection</a>}
     </section>
     {selected && <Run report={report}/>}
+    {selected && <Milestones report={report}/>}
   </div>;
 }
 

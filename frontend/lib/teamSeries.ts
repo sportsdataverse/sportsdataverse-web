@@ -61,6 +61,28 @@ export function teamSeries(search: SeriesSearch | URLSearchParams) {
   };
 }
 
+type Checkpoint = { wins:number; losses:number; net:number };
+export function seriesLeads(rows: Checkpoint[], team:string, other:string) {
+  let lastWins = 0, lastNet = 0, peak = 0, low = 0;
+  const leader = (v:number)=>v>0 ? team : v<0 ? other : "Even";
+  const points = rows.map(({wins,losses,net},i)=>{
+    const edge = wins-losses;
+    const win_switch = lastWins*edge < 0;
+    const net_switch = lastNet*net < 0;
+    if (edge) lastWins = edge;
+    if (net) lastNet = net;
+    peak = Math.max(peak,net);
+    low = Math.min(low,net);
+    return { meeting:i+1, edge, net, ahead_by_record:leader(edge), ahead_by_points:leader(net),
+      win_switch, net_switch, opposite:edge*net < 0, off_peak:peak-net, above_low:net-low };
+  });
+  const largest = (key:"off_peak"|"above_low")=>points.reduce<typeof points[number]|null>((best,p)=>
+    p[key]>(best?.[key] ?? 0) ? p : best,null);
+  return { points, drawdown:largest("off_peak"), recovery:largest("above_low"),
+    opposite:points.filter(p=>p.opposite).length, even:points.filter(p=>p.edge===0).length,
+    byWins:points.filter(p=>p.win_switch).length, byPoints:points.filter(p=>p.net_switch).length };
+}
+
 export function seriesCsv(params: URLSearchParams) {
   const report = teamSeries(params);
   if (!report?.rows.length || params.getAll("detail").length > 1) return null;
@@ -76,6 +98,13 @@ export function seriesCsv(params: URLSearchParams) {
     run_winner: g.run ? (g.run > 0 ? g.code : g.opponent) : null, run_length: Math.abs(g.run),
     record: SITE + "/data/lookup?record=" + g.ref + "#record", ...credit(g.season),
   })));
+  if (params.get("detail") === "leads") {
+    const {points}=seriesLeads(rows,filters.team,filters.other);
+    return csv(rows.map((g,i)=>({
+      ...filters, date:g.date, season:g.season, ...points[i],
+      record:SITE+"/data/lookup?record="+g.ref+"#record", ...credit(g.season),
+    })));
+  }
   if (params.get("detail") !== "seasons") return null;
   return csv(bySeason.map(s => ({
     ...filters, season: s.source.year, games: s.count, wins: s.wins, losses: s.losses, ties: s.ties,

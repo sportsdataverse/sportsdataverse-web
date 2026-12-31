@@ -1,4 +1,5 @@
 import { SITE } from "./metadata.ts";
+import { streakSteps } from "./streakSteps.ts";
 import { datasets, license } from "./publicData.ts";
 import { clubGames, clubs, restFilters, type RestSearch } from "./restReport.ts";
 import { csv } from "./workspaceQuery.ts";
@@ -93,7 +94,8 @@ export function streakReport(search: RestSearch | URLSearchParams) {
   const visible = rows.slice((page-1)*pageSize, page*pageSize);
   const selected = rows[index];
   const query = (extra: Record<string,string> = {}) => new URLSearchParams({ ...filters, ...extra });
-  return { source, filters, rows, visible, selected, page, pages: Math.ceil(rows.length / pageSize), query };
+  return { source, filters, rows, visible, selected, page, pages: Math.ceil(rows.length / pageSize), query,
+    milestones: streakSteps(rows, Number(min)) };
 }
 
 export function streakCsv(search: URLSearchParams) {
@@ -105,6 +107,13 @@ export function streakCsv(search: URLSearchParams) {
   };
   if (search.getAll("detail").length > 1) return null;
   if (search.has("detail")) {
+    if (search.get("detail") === "milestones") {
+      const link = (id:string|null) => id ? SITE+"/data/streaks?"+query({pick:id})+"#run" : null;
+      return csv(report.milestones.map(({example,ending,...step})=>({
+        ...report.filters, ...step, continued_example:link(example), broken_example:link(ending),
+        report:SITE+"/data/streaks?"+query()+"#milestones", ...provenance,
+      })));
+    }
     if (search.get("detail") !== "games" || !search.get("pick")) return null;
     return csv(selected.games.map((g,i) => ({
       season: source.year, team: selected.team, outcome: selected.outcome, game_number: i + 1, date: g.date,
