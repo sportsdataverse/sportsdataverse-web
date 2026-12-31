@@ -64,6 +64,28 @@ export function commonOpponents(search: OpponentSearch | URLSearchParams) {
     one, two, equal, pooled, head, direct: tally(head) };
 }
 
+// Leave one qualifying opponent out of both clubs' samples. Compare
+// displayed gaps at the same two-decimal precision used in the report.
+export function marginSensitivity(report: NonNullable<ReturnType<typeof commonOpponents>>) {
+  const {rows, equal, pooled, first, second, one, two} = report;
+  if (rows.length < 2 || equal === null || pooled === null) return [];
+  const edge = (n: number) => Math.abs(n) < 0.005 ? "Even" : n > 0 ? first.code : second.code;
+  return rows.map(r => {
+    const first_games = one.count-r.one.count;
+    const second_games = two.count-r.two.count;
+    const firstMargin = (one.scored-one.allowed-r.one.scored+r.one.allowed)/first_games;
+    const secondMargin = (two.scored-two.allowed-r.two.scored+r.two.allowed)/second_games;
+    const nextEqual = (equal*rows.length-r.gap)/(rows.length-1);
+    const nextPooled = firstMargin-secondMargin;
+    return {
+      opponent:r.code, first_games, second_games,
+      equal_gap:nextEqual, equal_change:nextEqual-equal, equal_edge:edge(nextEqual),
+      pooled_gap:nextPooled, pooled_change:nextPooled-pooled, pooled_edge:edge(nextPooled),
+      equal_edge_changed:edge(nextEqual)!==edge(equal), pooled_edge_changed:edge(nextPooled)!==edge(pooled),
+    };
+  }).sort((a,b)=>Math.abs(b.equal_change)-Math.abs(a.equal_change)||a.opponent.localeCompare(b.opponent));
+}
+
 export function opponentsCsv(search: URLSearchParams) {
   const report = commonOpponents(search);
   if (!report || search.getAll("detail").length > 1) return null;
@@ -71,6 +93,13 @@ export function opponentsCsv(search: URLSearchParams) {
   const basis = { season: source.year, through, first: first.code, second: second.code, sample, minimum_each: Number(min) };
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (search.has("detail")) {
+    if (search.get("detail") === "sensitivity") {
+      const checks = marginSensitivity(report);
+      return checks.length ? csv(checks.map(d=>({
+        ...basis,...d,baseline_equal_gap:equal,baseline_pooled_gap:pooled,
+        report:SITE+"/data/opponents?"+query({pick:d.opponent})+"#sensitivity",...credit,
+      }))) : null;
+    }
     if (search.get("detail") !== "games") return null;
     const evidence = [
       ...rows.flatMap(r => [...r.a, ...r.b].map(g => ({ g, scope: "Common" }))),

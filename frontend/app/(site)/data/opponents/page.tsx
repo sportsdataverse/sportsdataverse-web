@@ -2,7 +2,7 @@ import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
-import { commonOpponents, minimums, orders, type OpponentSearch } from "@lib/commonOpponents";
+import { marginSensitivity, commonOpponents, minimums, orders, type OpponentSearch } from "@lib/commonOpponents";
 import { license } from "@lib/publicData";
 import { sqlTeams } from "@lib/sqlTeams";
 import { samples, years, type Line } from "@lib/standings";
@@ -44,6 +44,41 @@ function Evidence({ report }: { report: Report }) {
   </section>;
 }
 
+function Sensitivity({ report }: { report: Report }) {
+  const checks = marginSensitivity(report);
+  const picked = checks.find(d=>d.opponent===report.selected?.code);
+  if (!picked) return <p>Two or more shared opponents are needed to test how much each one matters.</p>;
+  const linkTo = (code:string) => "/data/opponents?" + report.query({pick:code}) + "#sensitivity";
+  const range = checks.map(d=>d.equal_gap);
+  const { first, second } = report;
+  return <section id="sensitivity" tabIndex={-1} className={panel + " scroll-mt-24"}>
+    <h2 className="text-xl font-bold">How much does one opponent matter?</h2>
+    <p>Remove each shared opponent in turn. The remaining {checks.length-1} opponents give an equally weighted
+      gap from {signed.format(Math.min(...range))} to {signed.format(Math.max(...range))} points per game.
+      Positive gaps favor {first.code}.</p>
+    <p>Across {checks.length} omissions the leading side or tie changes {checks.filter(c=>c.equal_edge_changed).length} times by opponent
+      and {checks.filter(c=>c.pooled_edge_changed).length} times by game. Gaps under 0.005 in either direction count as even.</p>
+    <a className={link} href={linkTo(checks[0].opponent)}>Largest shift by opponent · {checks[0].opponent}</a>
+    <div className="space-y-2 rounded-md bg-muted p-3">
+      <h3 className="font-bold">Without {picked.opponent}</h3>
+      <p>Remaining games · {first.code} {picked.first_games} · {second.code} {picked.second_games}</p>
+      <p>By opponent · {signed.format(picked.equal_gap)} ({picked.equal_edge}) · Change {signed.format(picked.equal_change)}</p>
+      <p>By game · {signed.format(picked.pooled_gap)} ({picked.pooled_edge}) · Change {signed.format(picked.pooled_change)}</p>
+      <a className={link} href="#evidence">See omitted {picked.opponent} games</a>
+    </div>
+    <details>
+      <summary className="cursor-pointer py-3 font-semibold">Compare all omissions</summary>
+      <p>Ordered by absolute change in the equally weighted gap. Choose an opponent to inspect the remaining sample.</p>
+      <ol className="divide-y">{checks.map(d=><li key={d.opponent}>
+        <a className={link} aria-current={d===picked ? "true":undefined} href={linkTo(d.opponent)}>
+          Omit {d.opponent} · Change {signed.format(d.equal_change)} · Edge {d.equal_edge}
+        </a>
+      </li>)}</ol>
+    </details>
+    <a className={link} download href={"/data/opponents/results.csv?"+report.query({detail:"sensitivity"})}>Download sensitivity CSV</a>
+  </section>;
+}
+
 function Comparison({ report }: { report: Report }) {
   const { first, second, through, sample, rows, selected, query, one, two, equal, pooled, direct, head } = report;
   return <div id="results" tabIndex={-1} className="scroll-mt-24 space-y-4 text-sm tabular-nums">
@@ -78,6 +113,7 @@ function Comparison({ report }: { report: Report }) {
       <Games games={head}/>
     </details>
     {selected && <>
+      <Sensitivity report={report}/>
       <section id="opponents" tabIndex={-1} className="scroll-mt-24 space-y-3">
         <h2 className="text-xl font-bold">Opponent records</h2>
         <p>Wins, losses and ties. A positive gap favors {first.code}. Select a club for scores and sources.</p>
