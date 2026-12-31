@@ -11,6 +11,7 @@ export function releaseImpact(trace: Trace) {
     views.push({ label, via, missing, url: !trace.sourceMatches || missing.length ? null : SITE + path });
   }
   add("Field availability", releaseLinks({ slug, year }).coverage, "publicCoverage");
+  add("Field trends", "/data/availability/trends" + season + "&dataset=" + slug, "publicCoverage", "publicNumbers");
   if (slug === "nba-team-stats") {
     add("Team benchmarks", "/data/benchmarks" + season, "teamBenchmarks");
     add("Metric relationships", "/data/relationships" + season, "teamBenchmarks");

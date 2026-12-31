@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import proof from "../content/releaseLineage.json" with { type: "json" };
+import publicNumbers from "../content/publicNumbers.json" with { type: "json" };
 import publicCoverage from "../content/publicCoverage.json" with { type: "json" };
 import publicLookup from "../content/publicLookup.json" with { type: "json" };
 import rosterListings from "../content/rosterListings.json" with { type: "json" };
@@ -22,12 +23,12 @@ function benchmarkRows(): { year: number }[] {
   }
 }
 const teamBenchmarks = benchmarkRows();
-const snapshots = { publicCoverage, publicLookup, rosterListings, teamBenchmarks };
+const snapshots = { publicCoverage, publicNumbers, publicLookup, rosterListings, teamBenchmarks };
 type Artifact = keyof typeof snapshots;
 const digests = new Map(Object.entries(snapshots).map(([k, v]) =>
   [k, createHash("sha256").update(JSON.stringify(v)).digest("hex")]));
 const builds: Record<Artifact, string> = {
-  publicCoverage: "public-coverage.py", publicLookup: "public-lookup.py",
+  publicNumbers: "public-coverage.py", publicCoverage: "public-coverage.py", publicLookup: "public-lookup.py",
   rosterListings: "roster-listings.py", teamBenchmarks: "build_benchmarks.py",
 };
 const coverage: Record<string, { rows: number; populated: Record<string, number> }> = publicCoverage;
@@ -63,6 +64,9 @@ export function traceRelease(selected: Edition, all = editions, hashes = digests
   const fields = coverage[sha256];
   const artifacts = [projection("publicCoverage", fields ? Object.keys(fields.populated).length : 0, "field counts",
     "Count populated values across every source row.", fields?.rows === release.rows)];
+  const numeric: Record<string, object> = publicNumbers;
+  artifacts.push(projection("publicNumbers", Object.keys(numeric[sha256] ?? {}).length, "numeric fields",
+    "Count invalid values, zeroes and scores outside final games.", fields?.rows === release.rows));
   if (slug === "nba-team-stats") {
     artifacts.push(projection("teamBenchmarks", teamBenchmarks.filter(r => r.year === year).length, "team rows",
       "Pivot nine measures per team including games played."));

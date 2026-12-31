@@ -1,4 +1,4 @@
-"""Rebuild the four derived public snapshots without modifying them.
+"""Rebuild the five derived public snapshots without modifying them.
 
 From frontend run python scripts/check-lineage.py DIRECTORY with reviewed
 <tag>-<year>.csv inputs. Use --write only when refreshing the proof.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 inputs = Path(sys.argv[1]).resolve()
-artifacts = ["teamBenchmarks", "publicLookup", "rosterListings", "publicCoverage"]
+artifacts = ["teamBenchmarks", "publicLookup", "rosterListings", "publicCoverage", "publicNumbers"]
 manifest = root / "content/releaseLineage.json"
 catalog = json.loads(subprocess.check_output([
     "node", "--experimental-strip-types", "--input-type=module", "-e",

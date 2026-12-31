@@ -1,0 +1,128 @@
+{
+  "0dc18ba96ec92c00f0782ccbf2830d226f5b381de2d0582b7de1f8ed158efc49": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "value": {
+      "zeroes": 90,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  },
+  "9b902b8daa45bcba3b9b5d51dd5def25650ad2326a1b76b765ea26cfcd9f665f": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "value": {
+      "zeroes": 90,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  },
+  "697f11debc7dab338c93517336cb2d8c937958af3ed6c338d09172f0fe415f9b": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "value": {
+      "zeroes": 90,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  },
+  "5a4a7473fce1c49d56382211c5955ad405f421d59869143b1d501e997e79223e": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "away_score": {
+      "zeroes": 4,
+      "invalid": 0,
+      "nonfinal": 4,
+      "excludedZeroes": 4
+    },
+    "home_score": {
+      "zeroes": 4,
+      "invalid": 0,
+      "nonfinal": 4,
+      "excludedZeroes": 4
+    }
+  },
+  "a7a5b6607a256c84a324f819e4461248bdff90a78b1ddb675a5a117a9a94e74f": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "away_score": {
+      "zeroes": 5,
+      "invalid": 0,
+      "nonfinal": 5,
+      "excludedZeroes": 5
+    },
+    "home_score": {
+      "zeroes": 5,
+      "invalid": 0,
+      "nonfinal": 5,
+      "excludedZeroes": 5
+    }
+  },
+  "ae89a6e51dec1817b41e457d02ffc4cfc26d25b411d318906c1ec5f39a6c5527": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    },
+    "away_score": {
+      "zeroes": 2,
+      "invalid": 0,
+      "nonfinal": 2,
+      "excludedZeroes": 2
+    },
+    "home_score": {
+      "zeroes": 2,
+      "invalid": 0,
+      "nonfinal": 2,
+      "excludedZeroes": 2
+    }
+  },
+  "42af8f16556e1201a68eef938f069a4173a9fbeec4044d9245c88ec7f953a147": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  },
+  "e763fd088a1dc156e35ff995160ebae0a67b8d94d70e963dce896c888250b6b9": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  },
+  "242dbf4602da7d69d3cabb402f80ffd5fcc960d0fb7eff885c9be7e30c08abd1": {
+    "season": {
+      "zeroes": 0,
+      "invalid": 0,
+      "nonfinal": 0,
+      "excludedZeroes": 0
+    }
+  }
+}
