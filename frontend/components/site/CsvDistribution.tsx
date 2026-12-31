@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import {
-  binCounts, distribution, percentile, practice, referenceRank, summaryCsv,
+  binCounts, distribution, percentile, practice, scoreBand, referenceRank, summaryCsv,
   type Distribution, type Settings,
 } from "@lib/csvDistribution";
 import { markers } from "@lib/csvProfile";
@@ -93,6 +93,49 @@ function Scores({ data }: { data: Distribution }) {
   </section>;
 }
 
+function Band({ data }: { data: Distribution }) {
+  const { min, max, q1, q3 } = data.summary;
+  const [low, setLow] = useState(String(q1));
+  const [high, setHigh] = useState(String(q3));
+  const [open, toggle] = useState(false);
+  const band = scoreBand(data, low, high, open);
+  function preset(a: number, b: number) {
+    setLow(String(a));
+    setHigh(String(b));
+    toggle(false);
+  }
+  return <section className={panel + " [overflow-wrap:anywhere]"}>
+    <h2 className="text-xl font-bold">Score band</h2>
+    <p>How many scores fall inside a target range? Start with P25 to P75, or set your own bounds.
+      Tied scores can put more than half the sample in the middle range.</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="grid min-w-0 gap-1">Lower score
+        <input className={csvSelect} value={low} onChange={e => setLow(e.target.value)}/>
+      </label>
+      <label className="grid min-w-0 gap-1">Upper score
+        <input className={csvSelect} value={high} onChange={e => setHigh(e.target.value)}/>
+      </label>
+    </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={open} onChange={e => toggle(e.target.checked)}/>Exclude both bounds
+      </label>
+      <button className={csvButton} onClick={() => preset(q1,q3)}>Use P25 to P75</button>
+      <button className={csvButton} onClick={() => preset(min,max)}>Use full range</button>
+    </div>
+    {!band ? <p role="status">Enter ordered scores. Excluding bounds requires two distinct scores.</p> : <>
+      <p role="status" className="font-semibold">{band.count} of {band.numeric} scores in band · {band.share_pct.toFixed(2)}%</p>
+      <p>{band.below} below · {band.above} above · {band.ties_at_bounds} exactly on a bound</p>
+      {band.count > 0 ? <dl className="grid grid-cols-3 gap-2 rounded-md bg-muted p-3">
+        <div><dt>Lowest</dt><dd>{band.min}</dd></div>
+        <div><dt>Band median</dt><dd>{band.median}</dd></div>
+        <div><dt>Highest</dt><dd>{band.max}</dd></div>
+      </dl> : <p>No scores matched. Widen the range or include the bounds.</p>}
+      <button className={csvButton} onClick={() => saveReport(csv([band]),"score-band.csv")}>Save band CSV</button>
+    </>}
+  </section>;
+}
+
 function Frequencies({ data }: { data: Distribution }) {
   const [total, toggle] = useState(false);
   const rows = data.histogram.map(b => ({
@@ -145,6 +188,7 @@ function Configure({ sheet }: { sheet: CsvSheet }) {
     </section>
     {data ? <>
       <Scores key={options.field} data={data}/>
+      <Band key={[options.field,options.marker,options.unique].join(":")} data={data}/>
       <Frequencies data={data}/>
       <Trace key={JSON.stringify(options)} data={data}/>
     </> : <p role="status">No numeric scores. Choose another field or check your file.</p>}

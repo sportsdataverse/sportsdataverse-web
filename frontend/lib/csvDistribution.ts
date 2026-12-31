@@ -109,3 +109,28 @@ export type Distribution = NonNullable<ReturnType<typeof distribution>["data"]>;
 export function summaryCsv(data: Distribution, p: number) {
   return csv([{ ...data.summary, percentile: p, estimate: percentile(data.sorted, p), bin_count: data.histogram.length }]);
 }
+
+
+export function scoreBand(data: Distribution, low: string, high: string, open: boolean) {
+  // Computed percentiles can stringify in exponential notation.
+  function bound(raw: string) {
+    const n = Number(raw);
+    return raw.trim() && Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER &&
+      /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) &&
+      (n !== 0 || !/[1-9]/.test(raw.split(/e/i)[0])) ? n : null;
+  }
+  const lower = bound(low), upper = bound(high);
+  if (lower === null || upper === null || lower > upper || (open && lower === upper)) return null;
+  const values = data.sorted.filter(score => open
+    ? score > lower && score < upper
+    : score >= lower && score <= upper);
+  const below = data.sorted.filter(score => open ? score <= lower : score < lower).length;
+  const count = values.length;
+  return {
+    field_position: data.summary.field_position, marker: data.summary.marker, unique: data.summary.unique,
+    lower, upper, include_endpoints: !open, numeric: data.sorted.length, below, count,
+    above: data.sorted.length - below - count, share_pct: 100 * count / data.sorted.length,
+    min: values.at(0) ?? null, median: percentile(values, 50), max: values.at(-1) ?? null,
+    ties_at_bounds: data.sorted.filter(v => v === lower || v === upper).length,
+  };
+}

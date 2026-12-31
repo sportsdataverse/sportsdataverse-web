@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
+import FieldFrequency from "./FieldFrequency";
 import CsvSource from "./CsvSource";
 import DataTable from "@components/DataTable";
 import { buttonVariants } from "@components/ui/buttonVariants";
@@ -107,6 +108,7 @@ function Report({ sheet }: { sheet: Sheet }) {
       <button className={button} onClick={save}>Save column summary (CSV)</button>
       <p className="text-sm">Includes all column names, counts and numeric summaries. Review before sharing.</p>
     </section>
+    <FieldFrequency key={"counts:" + index + ":" + marker} records={records}/>
     <RecordChecks key={index + ":" + marker} records={records}/>
   </>;
 }
