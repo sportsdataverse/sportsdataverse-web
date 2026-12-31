@@ -114,6 +114,8 @@ function VerifyRelease({ releases, target }: Selection) {
         <time className="whitespace-nowrap" dateTime={target.updated}>{target.updated.slice(0, 10)} UTC</time></p>
       <p className="break-all">Expected SHA-256 · <code>{target.sha256}</code></p>
       <div className="flex flex-wrap items-center gap-x-4">
+        <a className={textLink + " py-3"} href={"/data/quality/report?" +
+          new URLSearchParams({ dataset: target.slug, season: String(target.year) })}>Prepare an issue</a>
         <a className={textLink + " py-3"} href={target.url}>Download {target.year} CSV</a>
         <Link className={textLink + " py-3"} prefetch={false} href={links.catalog}>View catalog</Link>
         <Link className={textLink + " py-3"} prefetch={false} href={links.coverage}>Field coverage</Link>

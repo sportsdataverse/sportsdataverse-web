@@ -22,4 +22,19 @@ export default async function validate(page, base) {
   assert.equal(await main.getByRole("button", { name: "Save rules (JSON)" }).count(), 1);
   await main.getByRole("button", { name: "Clear data" }).click();
   assert.equal(await main.getByRole("heading", { name: "Check results" }).count(), 0);
+  await main.getByText("Reproduce an issue report").press("Enter");
+  const report = main.getByLabel("Issue report (JSON)");
+  const json = { version: 1, source: "local", season: 2026, fields: [], kind: "coverage",
+    expected: "[private]", observed: "[private]", filters: [], sha256: null, url: null };
+  await report.setInputFiles({ name: "issue.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(json)) });
+  await main.getByLabel(/Equivalent CSV/).setInputFiles({ name: "scores.csv", mimeType: "text/csv", buffer: Buffer.from("score\n45\n55") });
+  await main.getByLabel("Minimum rows").fill("3");
+  await main.getByLabel("Maximum rows").fill("5");
+  await main.getByText("Run comparison").click();
+  await main.getByText(/Reproduced · Filtered row count/).waitFor();
+  await main.getByLabel("Minimum rows").fill("1");
+  assert.equal(await main.getByText(/Save findings only/).count(), 0);
+  await main.getByText("Run comparison").click();
+  await main.getByText(/No longer observed · Filtered row count/).waitFor();
+  await main.getByText("Clear replay").click();
 }

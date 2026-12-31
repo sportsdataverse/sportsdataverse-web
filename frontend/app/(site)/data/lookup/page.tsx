@@ -47,6 +47,7 @@ function RecordPanel({ record, back, team }: { record: LookupRecord; back: strin
         team: record.name, season: String(record.season), kind: "Player", league: record.league, exact: "1",
       }) + "#results"}>View roster</Link>}
       {source && <>
+        {record.kind === "Game" && <a href={"/data/quality/report?" + release + "&game=" + record.ref} className={action}>Report game</a>}
         <a href={source.url} className={action}>Source · {source.file}</a>
         <Link prefetch={false} className={action} href={"/data/catalog?" + release}>View catalog</Link>
         <Link prefetch={false} className={action} href={"/data/quality?" + release}>Verify release</Link>
