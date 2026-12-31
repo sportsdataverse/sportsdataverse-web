@@ -98,7 +98,7 @@ function Values({left, right, marker, matches}: CsvSheets & {
       "Total variation distance "+distance.toFixed(2)+"% · Half the sum of absolute share changes across all values. Zero means the shares match."}</p>
     <label className="flex min-h-11 gap-2 items-center"><input type="checkbox" checked={reveal}
       onChange={e=>show(e.target.checked)}/>Reveal values here (first 60 characters)</label>
-    <p role="status">{filtered.length} distinct values in view · Largest share changes first</p>
+    <p role="status">{filtered.length} distinct {filtered.length === 1 ? "value" : "values"} in view · Largest share changes first</p>
     <ol className="divide-y">{filtered.slice(start,start+10).map(r=><li key={r.id} className="py-2">
       <strong>Value #{r.id} · {r.group}</strong> {reveal && JSON.stringify(r.value.slice(0,60))}
       <p>Previous {r.old} · Incoming {r.now} · Share change {r.change===null ? "—" : r.change.toFixed(2)+" pp"}</p>

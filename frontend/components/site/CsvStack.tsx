@@ -22,7 +22,7 @@ function Coverage({ sheets, report, inspect }: { sheets: CsvSheets; report: Retu
   const blank = rows.reduce((n,r)=>n+r.blank,0);
   return <details className="space-y-3 [overflow-wrap:anywhere]">
     <summary className="cursor-pointer py-3 font-semibold">Check field coverage after stacking</summary>
-    <p>Across {report.kept} planned records · {missing} cells absent from a schema · {blank} blank or whitespace cells.
+    <p>Planned records {report.kept} · Cells absent from a schema {missing} · Blank or whitespace cells {blank}.
       Source tracking columns are excluded. All other text counts as filled.</p>
     <label className="grid gap-1">Required fill rate
       <select className={csvSelect} value={threshold} onChange={e => choose(Number(e.target.value))}>
