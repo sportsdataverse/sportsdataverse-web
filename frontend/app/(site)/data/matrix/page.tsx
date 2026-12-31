@@ -23,6 +23,7 @@ function value(c: Report["cell"], show: string) {
 function Results({ report }: { report: Report }) {
   const { filters, cutoff, focus, opponent, query, rows, group, cell, source, ranked } = report;
   const { team, other, sample, show } = filters;
+  const { influence } = report;
   const href = (patch: Partial<typeof filters>, hash = "results") => "/data/matrix?" + query(patch) + "#" + hash;
   const reverse = sample === "Home" ? "Away" : sample === "Away" ? "Home" : sample;
   return <section id="results" tabIndex={-1} className="scroll-mt-24 space-y-4 text-sm tabular-nums">
@@ -47,6 +48,31 @@ function Results({ report }: { report: Report }) {
           </li>)}</ol>
         </details>
         <a className={link} download href={"/data/matrix/results.csv?" + query({}) + "&detail=games"}>Download meetings CSV</a>
+      </>}
+    </section>
+    <section className={panel} aria-label="Opponent influence">
+      <h3 className="text-lg font-bold">How much does one matchup change {team}’s rank?</h3>
+      {!influence.rows.length ? <p>No qualifying opponents. Try a lower minimum or a later date.</p> : <>
+        <p>{influence.games} qualifying games · Average point margin {signed.format(influence.margin!)} ·
+          {influence.best ? " Rank without one matchup " + influence.best + " to " + influence.worst : " Removing the only matchup leaves no rank"}</p>
+        <p>Each scenario leaves out one pairing for both teams, applying the same venue filter to each.
+          Shared ranks count only teams strictly ahead. Average margins weight games equally, not opponents.</p>
+        <a className={link} download href={"/data/matrix/results.csv?" + query() + "&detail=influence"}>Download opponent influence CSV</a>
+        <ol className="max-h-96 divide-y overflow-y-auto" tabIndex={0} aria-label="Largest rank changes first">
+          {influence.rows.map(r => <li key={r.opponent} className="grid gap-1 py-2 sm:grid-cols-2">
+            <div>
+              <a className={link} href={href({ other: r.opponent })}>Inspect {r.opponent} meetings</a>
+              <p>Games removed {r.gamesRemoved} · Net contribution {signed.format(r.contribution)} · Points {signed.format(r.difference)}</p>
+              {r.oppositeSigns && <strong>Record and point difference disagree</strong>}
+            </div>
+            <div className="self-center">
+              {r.rankLeft ? <>
+                <strong>Rank {r.rankLeft} · Places gained {signed.format(r.placesGained!)}</strong>
+                <p>Games left {r.gamesLeft} · Net {signed.format(r.netLeft!)} · Average margin {signed.format(r.marginLeft!)}</p>
+              </> : <strong>No games left to rank</strong>}
+            </div>
+          </li>)}
+        </ol>
       </>}
     </section>
     <section id="grid" tabIndex={-1} className="scroll-mt-24 space-y-3">
