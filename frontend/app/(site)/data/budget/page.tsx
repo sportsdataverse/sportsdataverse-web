@@ -105,7 +105,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           ))}
         </div>
       </section>
-    <ExtractionPlanner plans={plans} />
       <details className={panel}>
         <summary className="cursor-pointer py-3 font-semibold">How to read this estimate</summary>
         <p>Each page costs one call. We round partial pages and extra retries up per run, then multiply by runs and active days.
