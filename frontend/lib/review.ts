@@ -270,7 +270,7 @@ export async function retrySync(deps: ReviewDeps, personId: PersonId): Promise<{
     ), confirmedAt);
     if (result === "busy") return { ok: false, message: "Contact unavailable or busy. Check again in one minute." };
     if (result === "failed") return { ok: false, message: "Newsletter sync failed. Try again in one minute." };
-    if (result === "unrecorded") return { ok: false, message: "Could not record the contact. Verify in Resend before retrying." };
+    if (result === "unrecorded") return { ok: false, message: "Resend has the contact, but we couldn't record it here. Have an operator reconcile it before retrying." };
     return { ok: true, message: result === "unsubscribed" ? "Synced — the contact is unsubscribed in Resend." : "Synced." };
   } catch {
     deps.log?.("Newsletter sync interrupted");
