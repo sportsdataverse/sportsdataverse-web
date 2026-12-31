@@ -1,3 +1,4 @@
+import SplitTrends from "@components/site/SplitTrends";
 import PageHeader from "@components/site/PageHeader";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
@@ -152,6 +153,7 @@ function Results({ report }: { report: Report }) {
       </div>
       <Scores report={report}/>
       <Matched report={report}/>
+      <SplitTrends report={report}/>
     </> : <>
       <p>{availableBefore + availableAfter > 0 ? "Equal counts require games in both periods." : "No games match these filters."}</p>
       <a className={link} href={"/data/splits?" + new URLSearchParams({
@@ -173,6 +175,7 @@ export default async function SplitsPage({ searchParams }: { searchParams: Promi
     <PageHeader compact title="NBA scoring splits">Compare a team’s results before and from a chosen date.
       The archive includes playoff scores when available.</PageHeader>
     <form key={query().toString()} action="/data/splits#results" className={panel + " text-sm"}>
+      {report && Object.entries(report.settings).map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
       {report && report.matched.basis !== "Opponent" && <input type="hidden" name="basis" value={report.matched.basis}/>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {keys.map(key => <label key={key} className={"grid min-w-0 gap-1" +
@@ -193,6 +196,6 @@ export default async function SplitsPage({ searchParams }: { searchParams: Promi
       </div>
     </form>
     {report ? <Results report={report}/> :
-      <p id="results" role="alert">Choose different clubs and a valid date for the season. The form shows default settings.</p>}
+      <p id="results" role="alert">Choose different clubs, a valid date and listed trend settings. The form shows default settings.</p>}
   </div>;
 }

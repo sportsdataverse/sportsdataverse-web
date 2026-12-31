@@ -1,3 +1,5 @@
+import { splitTrend, trendChoices } from "./splitTrends.ts";
+import { splitCalendar, calendarSpans, calendarMinimums } from "./splitCalendar.ts";
 import { SITE } from "./metadata.ts";
 import { matchBy, splitPairs } from "./splitPairs.ts";
 import { license } from "./publicData.ts";
@@ -64,13 +66,22 @@ export function scoringSplits(search: RestSearch | URLSearchParams) {
   const venues = groups(restFilters.side, g => g.side);
   const basis = read("basis","Opponent");
   if (!basis || !matchBy.includes(basis)) return null;
+  const metric = read("metric","Margin"), span = read("span","14"), minimum = read("minimum","3");
+  if (!metric || !trendChoices.includes(metric) || !span || !calendarSpans.includes(span)
+    || !minimum || !calendarMinimums.includes(minimum)) return null;
+  const settings = { metric, span, minimum };
+  const periods = [left,right].map((games,i)=>{
+    const trend = splitTrend(games, metric);
+    return { period:i ? "From" : "Before", trend,
+      calendar:splitCalendar(trend.rows,+span,+minimum,trend.direction) };
+  });
   const query = (extra: Record<string,string> = {}) => new URLSearchParams({
-    ...filters, pivot, ...(basis!=="Opponent" && {basis}), ...extra,
+    ...filters, ...settings, pivot, ...(basis!=="Opponent" && {basis}), ...extra,
   });
   return {
     source: report.source, total: report.total, first, last, pivot, filters, query, before, after, months, venues,
     left, right, included, availableBefore: earlier.length, availableAfter: later.length,
-    matched: splitPairs(left,right,basis),
+    settings, periods, matched: splitPairs(left,right,basis),
   };
 }
 
@@ -81,6 +92,18 @@ export function splitsCsv(search: URLSearchParams) {
   const common = { ...filters, pivot };
   const credit = { source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (search.has("detail")) {
+    const basis = { ...common, ...report.settings, report:SITE+"/data/splits?"+query()+"#trends", ...credit };
+    if (search.get("detail") === "trends") {
+      return csv(report.periods.flatMap(({period,trend})=>trend.rows.map(g=>({
+        ...basis, period, ...trend.summary, game_date:g.date, played_against:g.opponent, value:g.value,
+        game:SITE+"/data/lookup?record="+g.ref+"#record",
+      }))));
+    }
+    if (search.get("detail") === "calendar") {
+      return csv(report.periods.flatMap(({period,trend,calendar})=>calendar.windows.map(w=>({
+        ...basis, period, favorable:trend.summary.favorable, ...w, peak_endpoint:calendar.peak?.end===w.end,
+      }))));
+    }
     if (search.get("detail") === "pairs") {
       const { matched }=report;
       if (!matched.pairs.length) return null;
