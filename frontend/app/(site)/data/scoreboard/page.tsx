@@ -3,7 +3,7 @@ import { control, panel, textLink } from "@components/site/PublicDataPage";
 import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { license } from "@lib/publicData";
-import { dailyScores, exampleDay, gameFilters, gameOrders, slates } from "@lib/dailyScores";
+import { slateContext, dailyScores, exampleDay, gameFilters, gameOrders, slates } from "@lib/dailyScores";
 
 export const metadata = { title: "NBA daily scoreboard" };
 const link = textLink + " inline-flex min-h-11 items-center";
@@ -49,6 +49,40 @@ function Games({ report }: { report: Report }) {
   </>;
 }
 
+function CompareDays({ report }: { report: Report }) {
+  const context = slateContext(report);
+  if (!context) return null;
+  const { selected, days, games, average, high, tight, nearest } = context;
+  const same = report.peer === "size";
+  const switchView = report.query({peer:same ? "season" : "size"});
+  const jump = (date: string) => "/data/scoreboard?" + report.query({date}) + "#daily-context";
+  const gap = selected.points_per_game - average;
+  return <section id="daily-context" className={panel + " scroll-mt-24"}>
+    <h3 className="text-xl font-bold">How this day compares</h3>
+    <p>{report.date} · {days.length} dates · {games} games in the {report.slate.source.year} release</p>
+    <p>{same ? "Only dates with " + selected.games + " matching games." : "All dates with matching games."}
+      {" "}Includes this date and later scores in the release. Ranks compare daily averages before rounding, with equal ranks for ties.</p>
+    <a className={link} href={"/data/scoreboard?"+switchView+"#daily-context"}>
+      {same ? "Compare all game days" : "Compare days of the same size"}
+    </a>
+    <dl className="grid gap-3 rounded-md bg-muted p-3 sm:grid-cols-3">
+      <div><dt>Highest scoring</dt><dd className="font-semibold">#{selected.score_rank} · {selected.points_per_game.toFixed(1)} points per game</dd></div>
+      <div><dt>Closest results</dt><dd className="font-semibold">#{selected.close_rank} · {selected.margin_per_game.toFixed(1)} mean margin</dd></div>
+      <div><dt>Within five points</dt><dd className="font-semibold">{selected.close} of {selected.games} · {selected.close_pct.toFixed(1)}%</dd></div>
+    </dl>
+    <p>Combined scoring across all {games} games averaged {average.toFixed(1)} points.
+      Difference for {selected.date} · {gap.toFixed(1)} points per game.</p>
+    <p>Open a date below. The earliest date wins a tie for each link.</p>
+    <ul>
+      <li><a className={link} href={jump(high.date)}>Highest scoring · {high.date} · {high.points_per_game.toFixed(1)} points per game</a></li>
+      <li><a className={link} href={jump(tight.date)}>Smallest average margin · {tight.date} · {tight.margin_per_game.toFixed(1)} points</a></li>
+      <li>{nearest ? <a className={link} href={jump(nearest.date)}>Nearest scoring average · {nearest.date} · {nearest.points_per_game.toFixed(1)} points per game</a> :
+        "No other date matches. Try all game days."}</li>
+    </ul>
+    <a className={link} download href={"/data/scoreboard/records.csv?" + report.query() + "&detail=context"}>Download daily comparisons CSV</a>
+  </section>;
+}
+
 function Results({ report }: { report: Report }) {
   const { slate: { source, peak, count, days }, date, sample, query, previous, next, clubs } = report;
   const jump = (d: string) => "/data/scoreboard?" + query({ date: d }) + "#results";
@@ -61,6 +95,7 @@ function Results({ report }: { report: Report }) {
       <a className={link} href={jump(date)}>Link to scoreboard</a>
     </nav>
     <Games report={report}/>
+    <CompareDays report={report}/>
     <section className={panel}>
       <h3 className="text-xl font-bold">{source.year} season · {days.length} dates with scores</h3>
       <p>The calendar covers every game date in this release and counts matching games separately. The busiest day uses the first date tied for the most archived scores.</p>
@@ -87,6 +122,7 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
       Browse archived NBA scores by date, including postseason and all-star games. Use Club games to exclude other teams.
     </PageHeader>
     <form action="/data/scoreboard#results" key={report?.query().toString()} className={panel + " text-sm"}>
+      {report?.peer==="size" && <input type="hidden" name="peer" value="size"/>}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid min-w-0 gap-1">Game date
           <input type="date" name="date" className={input} required defaultValue={report?.date ?? exampleDay}/>

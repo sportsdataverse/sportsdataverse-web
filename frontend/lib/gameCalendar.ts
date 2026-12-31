@@ -2,6 +2,7 @@ import { dailyScores, exampleDay, gameFilters, slates } from "./dailyScores.ts";
 import { SITE } from "./metadata.ts";
 import { license } from "./publicData.ts";
 import { sqlTeams } from "./sqlTeams.ts";
+import { teamMonth } from "./calendarLedger.ts";
 import { csv } from "./workspaceQuery.ts";
 
 export type CalendarSearch = Record<string, string | string[] | undefined>;
@@ -62,6 +63,7 @@ export function gameCalendar(search: CalendarSearch | URLSearchParams) {
   const filters = { month, team, sample, measure };
   const query = (patch: Partial<typeof filters> = {}) => new URLSearchParams({ ...filters, ...patch });
   return {
+    ledger: team !== "All" && games.length ? teamMonth(team, games) : null,
     filters, query, offset: start.getUTCDay(), cells, days, active, peak, periods, games,
     leaders: peak ? days.filter(d => d.value === peak) : [],
     points: days.reduce((n,d) => n + d.points,0), source: slate.source,
@@ -76,6 +78,11 @@ export function calendarCsv(params: URLSearchParams) {
   const credit = { ...filters, report: SITE + "/data/calendar?" + query(), season: source.year,
     source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (params.has("detail")) {
+    if (params.get("detail") === "ledger" && report.ledger) {
+      return csv(report.ledger.rows.map(({ ref, ...row }) => ({
+        ...row, game: SITE + "/data/lookup?record=" + ref + "#record", ...credit,
+      })));
+    }
     if (params.get("detail") !== "games" || !games.length) return null;
     return csv(games.map(g => ({
       date: g.date, away: g.away, home: g.home, away_score: g.road, home_score: g.host,

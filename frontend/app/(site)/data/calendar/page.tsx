@@ -25,9 +25,9 @@ function Month({ report }: { report: Report }) {
       {Array.from({ length: offset }, (_,i) => <span key={i}/>)}
       {cells.map((d,i) => !d ?
         <span key={i+offset} className="py-1 text-muted-foreground">{i+1}<br/>–</span> :
-        <a key={d.date} href={"#day-" + d.date} aria-label={d.date + " · " + filters.measure + " " + d.value}
+        <a key={d.date} href={"#day-" + d.date} aria-label={`Day ${i+1} ${d.value} ${filters.measure} · ${d.date}`}
           className="grid min-h-16 place-items-center rounded border py-1 hover:border-primary focus-visible:outline-2">
-          <span className="text-xs">{i+1}</span>
+          <span className="text-xs">{i+1}</span>{" "}
           <span className="relative grid size-8 place-items-center font-bold">
             <svg className="absolute inset-0 text-primary" aria-hidden="true" viewBox="0 0 32 32">
               <path transform="translate(16 16)" fill="currentColor" opacity={0.04 + 0.21 * d.value / (peak || 1)} d={squarePath(30)}/>
@@ -47,6 +47,36 @@ function Month({ report }: { report: Report }) {
   </section>;
 }
 
+function TeamMonth({ report }: { report: Report }) {
+  const { ledger, filters, query } = report;
+  if (!ledger) return null;
+  return <section className={panel} aria-label="Team results">
+    <h3 className="text-lg font-bold">{filters.team} by game</h3>
+    <p>{ledger.scored} points scored · {ledger.conceded} allowed · {ledger.opponents} distinct opponents</p>
+    <p>Wins, losses and ties in this month’s selected sample. Categories overlap.
+      Consecutive dates and repeat meetings refer only to earlier games in this sample.</p>
+    <ul className="grid gap-2 sm:grid-cols-3">
+      {ledger.segments.map(s => <li key={s.label} className="border-l-2 pl-3">
+        <strong>{s.label}</strong>
+        <p>{s.games ? s.wins + "–" + s.losses + "–" + s.ties + " · Net " + s.net : "No games"}</p>
+      </li>)}
+    </ul>
+    <a className={link} download href={"/data/calendar/results.csv?" + query() + "&detail=ledger"}>Download team progress CSV</a>
+    <ol className="divide-y">
+      {ledger.rows.map(r => <li key={r.ref} className="grid gap-x-4 py-2 sm:grid-cols-2">
+        <div>
+          <a className={link} href={"#day-" + r.date}>{r.date} · {r.venue} · {r.opponent}</a>
+          <p>Meeting {r.meeting}{r.daysSince !== null && " · Days since prior game " + r.daysSince}</p>
+        </div>
+        <div className="self-center">
+          <strong>{r.result} · {r.points}–{r.allowed} · Margin {r.margin}</strong>
+          <p>To date {r.wins}–{r.losses}–{r.ties} · Net {r.balance}</p>
+        </div>
+      </li>)}
+    </ol>
+  </section>;
+}
+
 function Results({ report }: { report: Report }) {
   const { filters, query, source, previous, next, days, games, active, points } = report;
   const href = (patch: Partial<typeof filters>) => "/data/calendar?" + query(patch) + "#results";
@@ -61,6 +91,7 @@ function Results({ report }: { report: Report }) {
     </nav>
     {!games.length && <p>No matching games. <a className={link} href={href({ team: "All", sample: "All games" })}>Include all games</a></p>}
     <Month report={report}/>
+    <TeamMonth report={report}/>
     <div className="flex flex-wrap gap-x-5">
       <a className={link} download href={"/data/calendar/results.csv?" + query()}>Download days CSV</a>
       {!!games.length && <a className={link} download href={"/data/calendar/results.csv?" + query() + "&detail=games"}>Download games CSV</a>}

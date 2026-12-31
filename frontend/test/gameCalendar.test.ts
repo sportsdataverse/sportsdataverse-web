@@ -66,3 +66,15 @@ test("default downloads keep zero days and duplicate arguments are rejected", ()
   assert.equal(calendarCsv(new URLSearchParams("detail=games&detail=games")),null);
   assert.equal(calendarCsv(new URLSearchParams("detail=other")),null);
 });
+
+test("monthly team progress download matches the displayed sample and rejects other scopes", () => {
+  const params = new URLSearchParams("month=2024-02&team=BOS&detail=ledger");
+  const r = gameCalendar(params)!;
+  assert.equal(r.ledger!.scored + r.ledger!.conceded, r.points);
+  const file = calendarCsv(params)!;
+  assert.equal(file.split("\r\n").length, 11);
+  assert.ok(file.includes(r.source.sha256));
+  params.set("team", "All");
+  assert.equal(calendarCsv(params), null);
+  assert.equal(calendarCsv(new URLSearchParams("team=ATL&month=2025-06&detail=ledger")), null);
+});
