@@ -1,5 +1,5 @@
 import type { DisplayPlan } from "./planCatalog.ts";
-import { csv } from "./workspaceQuery.ts";
+import { csv } from "./csvRows.ts";
 
 export type BudgetQuery = Record<string, string | string[] | undefined>;
 export const examples = {
@@ -72,16 +72,43 @@ export function jobEstimate(plan: DisplayPlan, b: Budget) {
   };
 }
 
+/** Replace one job at a time. All other jobs retain their rows and frequency. */
+export function jobCapacity(e: ReturnType<typeof jobEstimate>, b: Budget, index: number) {
+  const job = e.details[index];
+  const monthly = Math.floor((e.capacity - e.month + job.month) / (job.runs * job.days));
+  const daily = Math.floor((1440 * e.rate - e.daily + job.calls * job.runs) / job.runs);
+  const minute = e.rate - e.peak + job.calls;
+  // calls = ceil(pages * (100 + retry%) / 100). Invert using integers.
+  const rows = (calls: number) => Math.min(maxima[0],
+    Math.floor(Math.max(0, calls) * 100 / (100 + b.retries)) * e.size);
+  const calls = Math.min(monthly, daily, minute);
+  const together = rows(calls);
+  const conflicts = e.details.some((d, i) => i !== index && d.calls > e.rate);
+  const separate = conflicts ? 0 : rows(Math.min(monthly, daily, e.rate));
+  const limit = calls < 0 ? "Other jobs exceed budget" : together === maxima[0] ? "Input maximum" :
+    [monthly === calls && "Monthly", daily === calls && "Busiest day", minute === calls && "Combined minute"]
+      .filter(Boolean).join(" + ");
+  const jobs = b.jobs.map(([count, runs, days], i) => [i === index ? together : count, runs, days]);
+  const link = together !== job.rows && jobs.some(([count]) => count) && calls >= 0
+    ? budgetLink({ ...b, jobs }) : null;
+  return { together, separate, change: together - job.rows, limit, link, monthly, daily, minute };
+}
+
 export function budgetCsv(plans: DisplayPlan[], b: Budget) {
   return csv(plans.flatMap(plan => {
     const e = jobEstimate(plan, b);
-    return e.details.map(({ month, ...row }) => ({
-      plan: plan.label, verified_catalog: plan.verified, usd_month: plan.priceUsd, starting_price: !!plan.priceFrom,
-      ...row, job_monthly_calls: month, requested_page: b.page, effective_page: e.size,
-      retry_percent: b.retries, reserve_percent: b.reserve,
-      total_monthly_calls: e.month, monthly_budget: e.capacity, remaining: e.remaining,
-      combined_burst: e.peak, separate_burst: e.staggered, minute_budget: e.rate,
-      busiest_day: e.daily, minimum_burst_minutes: e.minutes, checks: e.issues.join(" / ") || "Within modeled limits",
-    }));
+    return e.details.map(({ month, ...row }, i) => {
+      const c = jobCapacity(e, b, i);
+      return {
+        plan: plan.label, verified_catalog: plan.verified, usd_month: plan.priceUsd, starting_price: !!plan.priceFrom,
+        ...row, job_monthly_calls: month, requested_page: b.page, effective_page: e.size,
+        retry_percent: b.retries, reserve_percent: b.reserve,
+        total_monthly_calls: e.month, monthly_budget: e.capacity, remaining: e.remaining,
+        combined_burst: e.peak, separate_burst: e.staggered, minute_budget: e.rate,
+        busiest_day: e.daily, minimum_burst_minutes: e.minutes, checks: e.issues.join(" / ") || "Within modeled limits",
+        combined_max_rows: c.together, separate_max_rows: c.separate, row_change: c.change, binding_limit: c.limit,
+        monthly_calls_per_run_left: c.monthly, daily_calls_per_run_left: c.daily, minute_calls_left: c.minute,
+      };
+    });
   }));
 }
