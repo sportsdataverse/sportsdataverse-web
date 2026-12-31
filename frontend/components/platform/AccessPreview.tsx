@@ -37,6 +37,7 @@ export default function AccessPreview({ accounts }: { accounts: Accounts }) {
     <h1 className="text-2xl font-bold">Compare plan access</h1>
     <p>Preview workspace features by plan. Held means included but blocked here.
       Ready still requires an eligible account and quota. This comparison never changes your account.</p>
+    <a className="inline-flex min-h-11 items-center underline" href="#personas">Compare modeled visitors and roles</a>
     <p>Scale is a staged plan. Organization roles can change page visibility without changing API privileges.</p>
     <div className="grid gap-3 lg:grid-cols-3">
       {picker("View as", a, choose)}
