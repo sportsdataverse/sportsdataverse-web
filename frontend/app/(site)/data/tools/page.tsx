@@ -1,3 +1,5 @@
+import PrepareHandoff from "@components/site/PrepareHandoff";
+import ImportRecovery from "@components/site/ImportRecovery";
 import StudyReplay from "@components/site/StudyReplay";
 import ToolDirectory from "@components/site/ToolDirectory";
 import PublicDataPage from "@components/site/PublicDataPage";
@@ -13,5 +15,7 @@ export default async function ToolsPage({ searchParams }: {
     intro="Choose a task or build a list of tools to revisit. Start with a season archive, practice data or your own CSV.">
     <ToolDirectory key={kit?.join(",") ?? "invalid"} initial={kit} />
     <StudyReplay />
+    <PrepareHandoff />
+    <ImportRecovery />
   </PublicDataPage>;
 }
