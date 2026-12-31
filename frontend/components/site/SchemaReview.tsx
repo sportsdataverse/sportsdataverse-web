@@ -6,6 +6,7 @@ import DataTable from "@components/DataTable";
 import { markers } from "@lib/csvProfile";
 import { valueDrift, driftCountsCsv, compareFields, driftExample, fieldCsv, filterFields, fingerprint, scopes } from "@lib/csvDrift";
 import CsvPair, { csvButton, csvSelect, saveReport, type CsvSheets } from "./CsvPair";
+import DriftDecisions from "./DriftDecisions";
 import { panel } from "./PublicDataPage";
 
 const spec = defineTable<{ field: string; change: string; types: string; delta: string }>().columns(c => [
@@ -113,7 +114,7 @@ function Values({left, right, marker, matches}: CsvSheets & {
   </section>;
 }
 
-function Inspect({ left, right }: CsvSheets) {
+function Inspect({ left, right, sources }: CsvSheets) {
   const [marker, choose] = useState("");
   const [fold, ignore] = useState(false);
   const [limit, setLimit] = useState(0);
@@ -144,6 +145,8 @@ function Inspect({ left, right }: CsvSheets) {
     </section>
     {columns ? <Results key={JSON.stringify([marker, fold, limit])} columns={columns} marker={marker} fold={fold} tolerance={limit}/> :
       <p role="alert">Several headers match when ignoring case. Match exactly or rename the ambiguous columns.</p>}
+    {sources && columns && <DriftDecisions key={JSON.stringify([marker, fold, limit])} sources={sources} left={left} right={right}
+      fields={columns.filter(c => c.changes.length)} marker={marker} fold={fold} limit={limit} />}
     {matches.length>0 && <Values key={JSON.stringify([marker,fold])} matches={matches} marker={marker} left={left} right={right}/>}
   </>;
 }
