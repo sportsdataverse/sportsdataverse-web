@@ -5,7 +5,7 @@ import { defineTable } from "@sportsdataverse/sdvtables";
 import DataTable from "@components/DataTable";
 import { markers, ProfileIssue } from "@lib/csvProfile";
 import {
-  checks, examples, issuesCsv, readRules, ruleIssue, ruleLimit, validateRows, type Rule, type RuleSet,
+  checks, examples, repairImpact, repairQueue, repairCsv, type QueueChoice, issuesCsv, readRules, ruleIssue, ruleLimit, validateRows, type Rule, type RuleSet,
 } from "@lib/csvRules";
 import CsvSource from "./CsvSource";
 import { csvButton, csvSelect, saveReport, type CsvSheet } from "./CsvPair";
@@ -24,7 +24,16 @@ function Issues({ report, sheet, rules }: {
   const [filter, setFilter] = useState(0);
   const [page, setPage] = useState(0);
   const [show, reveal] = useState(false);
-  const filtered = filter ? report.issues.filter(r => r.ids.includes(filter)) : report.issues;
+  const [planned, plan] = useState<number[]>([]);
+  const [view, choose] = useState<QueueChoice>("All");
+  const [priority, prioritize] = useState(false);
+  const impact = useMemo(() => repairImpact(report,planned),[report,planned]);
+  const filtered = useMemo(() => repairQueue(impact.rows,view,filter,priority),[impact,view,filter,priority]);
+  const {counts} = impact;
+  function resetView() {
+    setPage(0);
+    reveal(false);
+  }
   const start = 20 * page;
   const rows = filtered.slice(start, start + 20).map(({ row, ids }) => {
     const id = filter || ids[0];
@@ -35,12 +44,45 @@ function Issues({ report, sheet, rules }: {
   return <section className={panel}>
     <h2 className="text-xl font-bold">Check results</h2>
     <p role="status">{report.passed} {report.passed === 1 ? "row" : "rows"} passed · {report.issues.length} flagged · {sheet.rows.length} checked</p>
+    <fieldset className="min-w-0 space-y-2 rounded-md border p-3">
+      <legend className="px-1 font-semibold">Plan repairs</legend>
+      <p>{impact.total} failed checks across {counts.All} rows · {counts.Multiple} rows with overlapping issues</p>
+      <p className="text-sm">Select rules you intend to address. Counts cover all flagged rows, before filtering.
+        This plan does not edit the file. Validate again after making changes.</p>
+      <div className="grid gap-x-3 sm:grid-cols-2">
+        {rules.map((rule,i)=><label key={i} className="flex min-h-11 items-center gap-2 [overflow-wrap:anywhere]">
+          <input type="checkbox" checked={planned.includes(i+1)} onChange={e=>{
+            plan(e.target.checked ? [...planned,i+1] : planned.filter(id=>id!==i+1));
+            resetView();
+          }}/>
+          Plan R{i+1} · {rule.field} · {rule.check} ({report.counts[i]})
+        </label>)}
+      </div>
+      <p role="status">{counts.Covered} fully covered · {counts.Partial} partly covered · {counts.Untouched} untouched</p>
+      <button className={csvButton} disabled={!planned.length} onClick={()=>{
+        plan([]); choose("All"); setFilter(0); prioritize(false); resetView();
+      }}>Clear repair plan</button>
+    </fieldset>
+    <label className="grid min-w-0 gap-1">Row group
+      <select className={csvSelect} value={view} onChange={e=>{choose(e.target.value as QueueChoice);resetView();}}>
+        <option value="All">All flagged rows</option>
+        <option value="Single">One failure</option>
+        <option value="Multiple">Multiple failures</option>
+        <option value="Covered">Fully covered by plan</option>
+        <option value="Partial">Partly covered by plan</option>
+        <option value="Untouched">Untouched by plan</option>
+      </select>
+    </label>
     <label className="grid min-w-0 gap-1">Failed rule
       <select className={csvSelect} value={filter}
         onChange={e => { setFilter(Number(e.target.value)); setPage(0); reveal(false); }}>
         <option value={0}>All flagged rows</option>
         {rules.map((r, i) => <option key={i} value={i + 1}>{label(r, i)}</option>)}
       </select>
+    </label>
+    <label className="flex min-h-11 items-center gap-2">
+      <input type="checkbox" checked={priority} onChange={e=>{prioritize(e.target.checked); resetView();}}/>
+      Most failures first
     </label>
     <p className="text-sm">Each source row appears once with all its failures. Row 1 follows the header.</p>
     <label className="flex min-h-11 items-center gap-2">
@@ -53,6 +95,14 @@ function Issues({ report, sheet, rules }: {
       <button className={csvButton} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
       <button className={csvButton} disabled={start + rows.length >= filtered.length} onClick={() => setPage(page + 1)}>Next</button>
     </div>
+    {planned.length > 0 && <div className="space-y-2">
+      <p className="font-semibold">Still to address on this page</p>
+      <ol className="text-sm">{filtered.slice(start,start+20).map(r=>
+        <li key={r.row}>Row {r.row} · {r.left.length ? r.left.map(id=>"R"+id).join(", ") : "All failures planned"}</li>)}</ol>
+      <button className={csvButton} disabled={!filtered.length}
+        onClick={() => saveReport(repairCsv(filtered), "validation-repairs.csv")}>Save filtered repair plan</button>
+      <p className="text-sm">Includes matching row numbers and failed, planned and remaining rule numbers. Keep the rule set for reference.</p>
+    </div>}
     <button className={csvButton} disabled={!filtered.length}
       onClick={() => saveReport(issuesCsv(filtered, sheet, rules), "validation-issues.csv")}>Save filtered issues (CSV)</button>
     <p className="text-sm">Exports all filtered rows using rule numbers (R) and column positions (C) starting at one.

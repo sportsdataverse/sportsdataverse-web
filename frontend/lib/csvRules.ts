@@ -122,3 +122,39 @@ export function issuesCsv(issues: ReturnType<typeof validateRows>["issues"], she
     source_row: issue.row, failed_checks: issue.ids.length, failures: issue.ids.map(id => labels[id - 1]).join(" | "),
   })));
 }
+
+
+type Report = ReturnType<typeof validateRows>;
+export type QueueChoice = "All" | "Single" | "Multiple" | "Covered" | "Partial" | "Untouched";
+
+export function repairImpact(report: Report, selected: number[]) {
+  const covered = new Set(selected);
+  const rows = report.issues.map(({row,ids})=>{
+    const left = ids.filter(id=>!covered.has(id));
+    const group = !left.length ? "Covered" : left.length === ids.length ? "Untouched" : "Partial";
+    return {row,ids,left,group};
+  });
+  const counts = {All:rows.length,Single:0,Multiple:0,Covered:0,Partial:0,Untouched:0};
+  for (const r of rows) {
+    counts[r.group]++;
+    counts[r.ids.length === 1 ? "Single" : "Multiple"]++;
+  }
+  return {rows, counts, total:report.counts.reduce((n,value)=>n+value,0)};
+}
+
+type PlannedRow = ReturnType<typeof repairImpact>["rows"][number];
+export function repairQueue(rows: PlannedRow[], view: QueueChoice, rule: number, busyFirst: boolean) {
+  const result = rows.filter(r => (!rule || r.ids.includes(rule)) && (
+    view === "All" || view === r.group || (view === "Single" ? r.ids.length === 1 : view === "Multiple" && r.ids.length > 1)
+  ));
+  if (busyFirst) result.sort((a,b) => b.ids.length - a.ids.length || a.row - b.row);
+  return result;
+}
+
+export function repairCsv(rows: PlannedRow[]) {
+  const rules = (ids: number[]) => ids.map(n => "R"+n).join(" ");
+  return csv(rows.map(r => ({
+    source_row:r.row, coverage:r.group, failed_rules:rules(r.ids),
+    planned_rules:rules(r.ids.filter(id=>!r.left.includes(id))), remaining_rules:rules(r.left),
+  })));
+}
