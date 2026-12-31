@@ -27,7 +27,7 @@ function Month({ report }: { report: Report }) {
         <span key={i+offset} className="py-1 text-muted-foreground">{i+1}<br/>–</span> :
         <a key={d.date} href={"#day-" + d.date} aria-label={`Day ${i+1} ${d.value} ${filters.measure} · ${d.date}`}
           className="grid min-h-16 place-items-center rounded border py-1 hover:border-primary focus-visible:outline-2">
-          <span className="text-xs">{i+1}</span>
+          <span className="text-xs">{i+1}</span>{" "}
           <span className="relative grid size-8 place-items-center font-bold">
             <svg className="absolute inset-0 text-primary" aria-hidden="true" viewBox="0 0 32 32">
               <path transform="translate(16 16)" fill="currentColor" opacity={0.04 + 0.21 * d.value / (peak || 1)} d={squarePath(30)}/>
