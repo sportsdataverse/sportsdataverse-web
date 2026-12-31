@@ -7,6 +7,13 @@ import { csv } from "../lib/workspaceQuery.ts";
 const sample = groupRows(parseCsv("name,v\nHidden,8\nHidden,12\nOther,10\nC,4\nC,NA\nD,NA"), {
   group: 0, field: 1, split: -1, unique: false, marker: "NA",
 });
+test("a large group total does not erase a fractional peer", () => {
+  const groups = groupRows(parseCsv("name,v\nLarge,9007199254740991\nSmall,0.25"), {
+    group: 0, field: 1, split: -1, unique: false, marker: "NA",
+  });
+  assert.equal(groupBenchmarks(groups).rows[0].peer_mean, 0.25);
+});
+
 test("group influence distinguishes weights and keeps tied ranks", () => {
   const b = groupBenchmarks(sample);
   assert.equal(b.typical, 8);
