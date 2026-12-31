@@ -1,0 +1,19 @@
+{
+  "sources": {
+    "nba-team-stats.2026": "0dc18ba96ec92c00f0782ccbf2830d226f5b381de2d0582b7de1f8ed158efc49",
+    "nba-team-stats.2025": "9b902b8daa45bcba3b9b5d51dd5def25650ad2326a1b76b765ea26cfcd9f665f",
+    "nba-team-stats.2024": "697f11debc7dab338c93517336cb2d8c937958af3ed6c338d09172f0fe415f9b",
+    "nba-schedule.2026": "5a4a7473fce1c49d56382211c5955ad405f421d59869143b1d501e997e79223e",
+    "nba-schedule.2025": "a7a5b6607a256c84a324f819e4461248bdff90a78b1ddb675a5a117a9a94e74f",
+    "nba-schedule.2024": "ae89a6e51dec1817b41e457d02ffc4cfc26d25b411d318906c1ec5f39a6c5527",
+    "nba-rosters.2026": "42af8f16556e1201a68eef938f069a4173a9fbeec4044d9245c88ec7f953a147",
+    "nba-rosters.2025": "e763fd088a1dc156e35ff995160ebae0a67b8d94d70e963dce896c888250b6b9",
+    "mbb-rosters.2025": "242dbf4602da7d69d3cabb402f80ffd5fcc960d0fb7eff885c9be7e30c08abd1"
+  },
+  "snapshots": {
+    "teamBenchmarks": "32c5578316ed72d1b59d7ea78f34b56c29556fa4dd42cb7cc2ae55170a5e89a0",
+    "publicLookup": "8241618ee5d01744d3b9960354965fb7d9ff9a077f9ff6df947a88d2c646b07e",
+    "rosterListings": "63028e10f6ae11f276212e31172969aad940d577d2ce0a4ae1111b3fb0c5195d",
+    "publicCoverage": "33afd1ab8085364db6259f71e55204947c9402562d31498d33c0e05ae7f0559a"
+  }
+}

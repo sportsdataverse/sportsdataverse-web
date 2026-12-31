@@ -1,3 +1,4 @@
+import ReleaseLineage from "./ReleaseLineage";
 import { checkAge, editionId, editions, historyFor, sourceReceipt } from "@lib/releaseHistory";
 import { releases } from "@lib/publicQuality";
 import { buttonVariants } from "@components/ui/buttonVariants";
@@ -39,6 +40,7 @@ export default function ReleaseHistory({ id }: { id?: string | string[] }) {
           <a className={textLink} download={"source-" + editionId(selected) + ".json"}
             href={"data:application/json;charset=utf-8," + encodeURIComponent(sourceReceipt(selected))}>Save source receipt</a>
         </div>}
+      <ReleaseLineage selected={selected}/>
     </> : <p>That edition is unavailable. Select a recorded file above.</p>}
     <p>Files missing publication times · {gaps.length ? gaps.map(r => r.slug + " " + r.year).join(", ") : "None"}</p>
   </section>;
