@@ -3,7 +3,7 @@ import SquareSeries from "@components/site/SquareSeries";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import { control, panel, textLink } from "@components/site/PublicDataPage";
 import { metrics, samples, type Choices } from "@lib/teamBenchmarks";
-import { movers, comparisons } from "@lib/teamMovers";
+import { breadth, movers, comparisons } from "@lib/teamMovers";
 import { sqlTeams } from "@lib/sqlTeams";
 import { releaseLinks } from "@lib/qualityView";
 import { license } from "@lib/publicData";
@@ -15,6 +15,39 @@ const select = control + " min-h-11 min-w-0 max-sm:text-base";
 function signed(value: number, digits: number) {
   const n = Number(value.toFixed(digits));
   return (n > 0 ? "+" : "") + n.toFixed(digits);
+}
+
+function Breadth({report}: {report: NonNullable<ReturnType<typeof movers>>}) {
+  const {teams,selected}=breadth(report);
+  const { link, current }=report;
+  return <section id="breadth" className={panel+" scroll-mt-24 tabular-nums"} aria-label="Change across measures">
+    <h2 className="text-xl font-bold">How broadly did each team improve?</h2>
+    <p>Compare {metrics.length} measures across the same {teams.length} teams. Lower turnovers count as improvement.
+      Some measures overlap, including total rebounds and rebounds per game. Counts describe changes without weighting them.</p>
+    {selected ? <>
+      <h3 className="text-lg font-bold">{current.focus.name}</h3>
+      <p>Values · {selected.improved} improved · {selected.declined} declined · {selected.flat} unchanged</p>
+      <p>Ranks · {selected.gained} rose · {selected.lost} fell · {selected.held} held</p>
+      <p>{selected.opposite} measures moved opposite their rank. Counts use unrounded values and exclude ties from opposite moves.</p>
+      <details>
+        <summary className="cursor-pointer py-3">Inspect all measures</summary>
+        <ul className="divide-y">{selected.results.map(r=><li className="py-2" key={r.metric}>
+          <a href={link({metric:r.metric})+"#results"} className={action}>{r.label}</a> · {r.movement}
+          {r.opposite && <strong> · Rank moved the other way</strong>}
+          <p>{r.before.toFixed(r.digits)} → {r.after.toFixed(r.digits)} · Rank {r.from} → {r.to}</p>
+        </li>)}</ul>
+      </details>
+    </> : <p>{current.focus.code} did not qualify for both seasons.</p>}
+    <details>
+      <summary className="cursor-pointer py-3">Teams by number of improvements</summary>
+      <p>Teams with the same count appear alphabetically.</p>
+      <ol className="divide-y">{teams.map(t=><li key={t.team}>
+        <a className={action} href={link({team:t.team})+"#breadth"}>
+          {t.team} · Improved in {t.improved} measures · Rose in {t.gained} ranks</a>
+      </li>)}</ol>
+    </details>
+    <a className={action} download href={link().replace("?", "/table.csv?")+"&detail=breadth"}>Download all measures CSV</a>
+  </section>;
 }
 
 export default async function MoversPage({ searchParams }: { searchParams: Promise<Choices> }) {
@@ -111,5 +144,6 @@ export default async function MoversPage({ searchParams }: { searchParams: Promi
         <a className={action} href={license}>ESPN via SportsDataverse · CC BY 4.0</a>
       </div>
     </section>
+    <Breadth report={report}/>
   </div>;
 }
