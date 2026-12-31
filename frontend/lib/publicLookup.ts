@@ -190,5 +190,24 @@ export function teamReport(matches: LookupRecord[], params: URLSearchParams) {
     if (g.margin > 0 && (!biggestWin || g.margin >= biggestWin.margin)) biggestWin = g;
     if (g.margin < 0 && (!biggestLoss || g.margin <= biggestLoss.margin)) biggestLoss = g;
   }
-  return { summary, windows, form: recent.map(g => g.result), result, streak, biggestWin, biggestLoss };
+  // Every matched score belongs to exactly one band, including ties.
+  const bands = [[0, 3], [4, 9], [10, 19], [20, Infinity]].flatMap(([low, high]) => {
+    const rows = games.filter(r => Math.abs(r.margin) >= low && Math.abs(r.margin) <= high);
+    if (!rows.length) return [];
+    const stats = totals({ name: team.name, games: rows, unavailable: 0 });
+    const net = stats.scored - stats.allowed;
+    const rest = games.length - rows.length;
+    const latest = rows.at(-1)!.game;
+    return [{
+      band: Number.isFinite(high) ? low + "–" + high : low + "+",
+      games: rows.length, share: rows.length / games.length,
+      wins: stats.wins, losses: stats.losses, ties: stats.ties,
+      home: rows.filter(r => r.side === 1).length, away: rows.filter(r => r.side === 0).length,
+      points_for: stats.scored, points_against: stats.allowed, net, average: net / rows.length,
+      without_band: rest ? (summary.scored - summary.allowed - net) / rest : null,
+      last_date: latest.date, last_record: latest.date ? latest.ref : null,
+      years: [...new Set(rows.map(r => r.game.season))].sort().join(" "),
+    }];
+  });
+  return { summary, windows, bands, form: recent.map(g => g.result), result, streak, biggestWin, biggestLoss };
 }

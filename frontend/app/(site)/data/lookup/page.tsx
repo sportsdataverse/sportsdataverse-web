@@ -1,3 +1,4 @@
+import { csv } from "@lib/csvRows";
 import Link from "next/link";
 import PublicDataPage, { control, panel, textLink } from "@components/site/PublicDataPage";
 import { sqlTeams } from "@lib/sqlTeams";
@@ -85,6 +86,32 @@ function TeamForm({ report, href }: {
       {highlight("Biggest win", biggestWin)}
       {highlight("Biggest loss", biggestLoss)}
     </div>
+  </details>;
+}
+
+function MarginBands({ report, href }: {
+  report: NonNullable<ReturnType<typeof teamReport>>; href: (key: string, value: string) => string;
+}) {
+  const sources = datasets.find(d => d.slug === "nba-schedule")!.releases;
+  const rows = report.bands.map(row => {
+    const files = sources.filter(r => row.years.split(" ").includes(String(r.year)));
+    return { team: report.summary.name, ...row, source: files.map(r => r.url).join(" "),
+      sha256: files.map(r => r.sha256).join(" "), attribution: "ESPN via SportsDataverse", license };
+  });
+  return <details>
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold">Results by final margin</summary>
+    <p>Group all matching scores by the absolute point difference. Each game counts once.
+      The last average excludes that entire group.</p>
+    {rows.map(r => <div key={r.band} className="border-t py-3">
+      <strong>{r.band} points · Games {r.games} ({(r.share * 100).toFixed(1)}%)</strong>
+      <p>W–L–T {r.wins}–{r.losses}–{r.ties} · Home {r.home} · Away {r.away}</p>
+      <p>Scored {r.points_for} · Allowed {r.points_against} · Net {signed.format(r.net)}</p>
+      <p>Average margin {signed.format(r.average)} · Without this group {r.without_band === null ?
+        "No games left" : signed.format(r.without_band)}</p>
+      {r.last_record && <a className={action} href={href("record", r.last_record)}>Latest in {r.band} · {r.last_date}</a>}
+    </div>)}
+    <a className={action} download="margin-groups.csv"
+      href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv(rows))}>Save margin groups (CSV)</a>
   </details>;
 }
 
@@ -205,6 +232,7 @@ export default async function LookupPage({ searchParams }: {
           {" "}{rates.against.toFixed(1)} against · Average margin {signed.format(rates.margin)}</p>}
         <p className="text-muted-foreground">Totals cover every page of matching completed games, including playoffs when present.
           {summary.unavailable > 0 && ` Excluded ${summary.unavailable} ${summary.unavailable === 1 ? "game" : "games"} without scores.`}</p>
+        {report && summary.games > 0 && <MarginBands report={report} href={href} />}
         {report && summary.games > 0 && <TeamForm report={report} href={href} />}
         {!params.has("date") && <div className="flex flex-wrap items-center gap-x-4">
           Season {seasons.map(year => year === params.get("season")
