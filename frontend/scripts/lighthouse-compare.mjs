@@ -178,7 +178,7 @@ function lighthouse(url, preset, reportPath) {
 }
 
 // ---------------------------------------------------------------- markdown
-function markdown(summary) {
+function markdown(summary, warnings) {
   const lines = [`Base \`${summary.base.url}\` (${summary.base.label}) → PR \`${summary.head.url}\` (${summary.head.label}) · ${RUNS} run${RUNS > 1 ? 's' : ''} per preset, median (min–max) · both deployed on Vercel`];
   for (const route of routes) {
     const byPreset = summary.results[route];
@@ -228,6 +228,7 @@ function markdown(summary) {
       const who = noindexSides.length === 2 ? 'Both deployments send' : `The ${noindexSides[0] === 'head' ? 'PR' : 'base'} deployment sends`;
       lines.push(`¹ ${who} \`X-Robots-Tag: noindex\` (every Vercel deployment URL does; only sportsdataverse.org is indexable), so Lighthouse\'s \`is-crawlable\` audit fails and SEO reads lower. That audit is left out of the verdicts.`, '');
     }
+    warnings[route] = found.filter(v => v.worse).map(v => v.line);
     if (found.length) for (const v of found) lines.push(`- ${v.worse ? '🔴' : '🟢'} ${v.line}`);
     else if (!isNew) lines.push('- No change beyond run-to-run noise (run ranges overlap, or the change is below the reporting floor).');
     for (const p of PRESETS) for (const t of sides) for (const e of byPreset[p][t].errors) lines.push(`- ⚠️ failed run, ${t} ${p}: ${e}`);
@@ -309,7 +310,9 @@ for (const [r, p, c] of cells) {
     failures.push(`${r} ${p} ${side}: ${got}/${RUNS} Lighthouse runs succeeded${why}`);
   }
 }
-writeFileSync(join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
-writeFileSync(join(OUT, 'lighthouse.md'), complete ? markdown(summary) : `Lighthouse comparison incomplete:\n\n${failures.map((f) => `- ${f.split('\n')[0]}`).join('\n')}`);
+const warnings = Object.create(null);
+const report = complete ? markdown(summary, warnings) : `Lighthouse comparison incomplete:\n\n${failures.map((f) => `- ${f.split('\n')[0]}`).join('\n')}`;
+writeFileSync(join(OUT, 'summary.json'), JSON.stringify({ ...summary, warnings }, null, 2));
+writeFileSync(join(OUT, 'lighthouse.md'), report);
 say(`wrote ${join(OUT, 'lighthouse.md')} and summary.json`);
 if (failures.length || !complete) process.exitCode = 1;
