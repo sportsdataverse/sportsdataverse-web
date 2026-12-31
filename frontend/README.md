@@ -4,6 +4,22 @@ Start with the [root setup and verification commands](../README.md#local-develop
 The environment template is [.env.example](.env.example). Keep secrets out of
 `NEXT_PUBLIC_*` variables, which are bundled for browsers.
 
+## Browser review
+
+Run `npm ci` and `npx playwright install chromium` in this directory.
+Start the app using the root setup instructions, then run `npm run test:review`.
+The default origin is `http://127.0.0.1:3000`. For a public preview set
+`SDV_REVIEW_URL` to its HTTPS origin without credentials or a path.
+In VS Code, open this directory with the Playwright Test extension and
+select the mobile-light and desktop-dark projects in the Testing pane.
+
+The suite uses signed-out contexts and built-in practice data. It checks
+admin gates in HTML and React Flight, keyboard interaction, chart and CSV
+agreement, viewport overflow and automated axe checks. It blocks third-party
+page requests. Run `npm run test:lib` for the modeled roles and plan matrix.
+These tests do not verify signed-in sessions or replace manual keyboard,
+screen reader and visual checks. Keep local artifacts out of commits.
+
 ## Where to work
 
 | Area | Source | Setup |
