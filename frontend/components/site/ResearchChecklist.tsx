@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { buttonVariants } from "@components/ui/buttonVariants";
 import type { ResearchPlan } from "@lib/researchPlan";
-import { blank, fileLimit, noteLimit, researchBrief, restoreProgress, saveProgress, type Progress } from "@lib/researchProgress";
+import { blank, combineProgress, researchHandoff, fileLimit, noteLimit, researchBrief, restoreProgress, saveProgress, type Progress } from "@lib/researchProgress";
 import { control, panel, textLink } from "./PublicDataPage";
 
 const action = buttonVariants({ variant:"outline", className:"min-h-11 cursor-pointer" });
@@ -27,6 +27,8 @@ export default function ResearchChecklist({plan}: {plan: ResearchPlan}) {
   const {done, notes} = work;
   const name = "sdv-" + plan.team + "-" + plan.season + "-" + plan.topic;
   const left = plan.steps.filter(s => !done.includes(s.id));
+  const diff = pending && combineProgress(plan, work, pending);
+  const next = left[0];
   function replace(value: Progress) {
     remember(work);
     set(value);
@@ -57,6 +59,9 @@ export default function ResearchChecklist({plan}: {plan: ResearchPlan}) {
         onChange={e => filter(e.target.checked)}/>Remaining only</label>
     </div>
     <p className="text-sm text-muted-foreground">Tools open in a new tab. Check each step yourself after reviewing the evidence.</p>
+    {next && <p className="rounded-md bg-muted p-3 text-sm [overflow-wrap:anywhere]">
+      Next step · <a href={next.href} className={textLink} rel="noopener noreferrer" target="_blank">{"Open " + next.label}</a>
+    </p>}
     <ul className="divide-y text-sm">{(remaining ? left : plan.steps).map(s =>
       <li key={s.id} className="flex items-center">
         <label className="flex size-11 shrink-0 items-center justify-center">
@@ -69,12 +74,19 @@ export default function ResearchChecklist({plan}: {plan: ResearchPlan}) {
       <textarea className={control + " min-h-28 font-normal max-sm:text-base"} value={notes}
         maxLength={noteLimit} onChange={e => edit({ done, notes: e.target.value })}/>
     </label>
-    <p className="text-sm">Notes stay in this tab until you download them. Both downloads include notes. The public link omits notes and progress.</p>
+    <p className="text-sm text-muted-foreground">{noteLimit - notes.length} characters left. Your saved progress and brief include these notes. The public link omits notes and progress.</p>
+    <details className="rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer py-2 font-semibold">Preview brief</summary>
+      <p className="py-2">The brief includes every step and your notes. Share only what you intend.</p>
+      <pre role="region" tabIndex={0} aria-label="Brief text" className="max-h-80 overflow-auto whitespace-pre-wrap bg-muted p-3 font-sans [overflow-wrap:anywhere]">{researchBrief(plan,work)}</pre>
+    </details>
     <div className="flex flex-wrap items-center gap-3">
       <button className={action} onClick={() => download(name+".json",saveProgress(plan,work),"application/json")}>Save progress</button>
       <button className={action} onClick={() => download(name+".txt",researchBrief(plan,work),"text/plain;charset=utf-8")}>Download brief</button>
+      {next && <button className={action} onClick={()=>download(name+"-remaining.txt",researchHandoff(plan,work),"text/plain;charset=utf-8")}>Save remaining steps</button>}
       <a className={textLink + " py-3 text-sm"} href={plan.path} target="_blank" rel="noopener noreferrer">Public checklist link</a>
     </div>
+    {next && <p className="text-sm">Remaining steps include source links and omit your notes.</p>}
     <fieldset className="min-w-0 space-y-3 border-t pt-3 text-sm" disabled={reading}>
       <label className="grid min-w-0 gap-2">Open saved progress (JSON)
         <input type="file" accept=".json" className="w-full min-w-0 py-2" onChange={e=>{
@@ -84,10 +96,26 @@ export default function ResearchChecklist({plan}: {plan: ResearchPlan}) {
         }}/>
       </label>
       {error && <p role="alert">{error}</p>}
-      {pending && <div className="flex flex-wrap items-center gap-3">
-        <p>{pending.done.length} steps checked · {pending.notes.length} note characters</p>
+      {pending && diff && <div className="space-y-3 rounded-lg border p-3 [overflow-wrap:anywhere]">
+        <h3 className="font-semibold">Compare saved progress</h3>
+        <p>{pending.done.length} steps checked in this file · {diff.done.length} of {plan.steps.length} checked if combined</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><p className="font-semibold">Only in file ({diff.added.length})</p>
+            {diff.added.map(s => <p key={s.id}>{s.label}</p>)}</div>
+          <div><p className="font-semibold">Lost if replaced ({diff.lost.length})</p>
+            {diff.lost.map(s => <p key={s.id}>{s.label}</p>)}</div>
+        </div>
+        {pending.notes === notes ? <p>Notes match.</p> : <>
+          <p className="font-semibold">Notes in file</p>
+          <p className="max-h-48 overflow-y-auto whitespace-pre-wrap" tabIndex={0}>{pending.notes || "No saved notes."}</p>
+          <p>Replacing overwrites your notes. Combining appends distinct notes from the file.</p>
+        </>}
+        {diff.overflow > 0 && <p role="alert">Combined notes exceed the limit by {diff.overflow} characters. Shorten your notes or combine checks only.</p>}
+        <div className="flex flex-wrap gap-3">
+        <button className={action} disabled={diff.overflow > 0} onClick={()=>replace({done:diff.done,notes:diff.notes})}>Combine progress</button>
+        {diff.added.length > 0 && pending.notes !== notes && <button className={action} onClick={()=>replace({done:diff.done,notes})}>Combine checks only</button>}
         <button className={action} onClick={()=>replace(pending)}>Replace progress</button>
-        <button className={action} onClick={()=>preview(null)}>Cancel</button>
+        <button className={action} onClick={()=>preview(null)}>Cancel</button></div>
       </div>}
       <div className="flex flex-wrap gap-3">
         <button className={action} disabled={!done.length && !notes} onClick={()=>replace(blank)}>Clear progress</button>
