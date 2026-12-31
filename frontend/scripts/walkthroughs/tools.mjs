@@ -49,4 +49,22 @@ export default async function tools(page, base) {
   await button("Delete saved");
   await button("Confirm delete");
   await main.getByText("Saved project deleted.").waitFor();
+  await main.getByRole("checkbox", { name: "Complete Field dictionary" }).check();
+  await main.getByLabel("Project name").fill("Checked fields");
+  await button("Save as new");
+  await button("Move earlier");
+  const pick = main.getByRole("combobox", { name: /Saved projects/ });
+  assert.equal(await pick.locator("option").nth(1).getAttribute("value"), "Checked fields");
+  await pick.selectOption("Season audit");
+  await main.getByText("Compare saved projects").click();
+  await main.getByLabel("Compare against").selectOption("Checked fields");
+  await main.getByLabel("Compare steps").selectOption("Progress differs");
+  await main.getByText("1 of 5 steps shown").waitFor();
+  const report = await main.getByText("Download comparison (CSV)").getAttribute("href");
+  assert.doesNotMatch(decodeURIComponent(report), /Season audit|Checked fields/);
+  await main.getByLabel("Compare steps").selectOption("All steps");
+  await button("Review shared progress");
+  await button("Confirm progress");
+  await main.getByText("Shared progress saved.").waitFor();
+  await main.getByText("Season audit · 1 of 5 saved steps complete").waitFor();
 }
