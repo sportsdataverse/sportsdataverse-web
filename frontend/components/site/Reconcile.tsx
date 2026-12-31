@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { defineTable } from "@sportsdataverse/sdvtables";
+import ChangeAttribution from "./ChangeAttribution";
 import DataTable from "@components/DataTable";
 import { fieldChanges, fieldChangesCsv, fieldEdits, diffCsv, outcomes, reconcile, sampleVersions } from "@lib/reconcile";
 import CsvPair, { csvButton, csvSelect, KeySelect, saveReport, type CsvSheets } from "./CsvPair";
@@ -144,6 +145,7 @@ function Report({ left, right }: CsvSheets) {
         </ul>}
       </details>
     </section>
+    <ChangeAttribution key={"preview-"+a+":"+b} a={a} b={b} left={left} right={right} shared={shared.map(c => c.field)} />
     {!!shared.length && <FieldAudit key={"field-"+a+":"+b} result={result} left={left} right={right} />}
     <Changes key={a + ":" + b} result={result} />
   </>;
