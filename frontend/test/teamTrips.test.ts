@@ -8,7 +8,10 @@ test("paired runs preserve sorted evidence, reject invalid positions and withhol
   const r = teamTrips({ side: "Home", min: "3", pause: "3", order: "Longest", position: "3" })!;
   assert.equal(r.starts.count, 4);
   assert.deepEqual(r.paired.pairs.map(p => p.later), r.rows.map(row => row.games[2]));
+  const games = tripsCsv(r.query({ detail: "games" }))!.split("\r\n");
+  assert.deepEqual(games.slice(1, 4).map(line => line.split(",")[2]), ['"1"', '"2"', '"3"']);
   const csv = tripsCsv(r.query({ detail: "pairs" }))!.split("\r\n");
+  assert.ok(csv[0].includes("comparison_position"));
   assert.equal(csv.length, 5);
   assert.ok(csv[1].includes("record=" + r.rows[0].games[2].ref));
   assert.ok(csv[1].includes(r.source.sha256));

@@ -71,14 +71,15 @@ export function tripsCsv(params: URLSearchParams) {
   const report = teamTrips(params);
   if (!report?.rows.length || params.getAll("detail").length > 1) return null;
   const { rows, filters, source, through, query } = report;
-  const credit = { ...filters, through, report: SITE + "/data/trips?" + query(),
+  const { position, ...scheduleFilters } = filters;
+  const credit = { ...scheduleFilters, through, report: SITE + "/data/trips?" + query(),
     source: source.url, sha256: source.sha256, attribution: "ESPN via SportsDataverse", license };
   if (params.get("detail") === "pairs") {
     const { pairs } = report.paired;
     return pairs.length ? csv(pairs.map(p => ({
       start: p.start.date, designation: p.start.side, opening_opponent: p.start.opponent,
       opening_scored: p.start.scored, opening_allowed: p.start.allowed,
-      later: p.later.date, game_number: p.position, later_opponent: p.later.opponent,
+      later: p.later.date, game_number: p.position, comparison_position: position, later_opponent: p.later.opponent,
       later_scored: p.later.scored, later_allowed: p.later.allowed,
       outcome: p.transition, scoring_change: p.scoring, allowed_change: p.allowed, margin_change: p.swing,
       opening_record: SITE + "/data/lookup?record=" + p.start.ref + "#record",
