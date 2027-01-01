@@ -16,9 +16,10 @@ function receipt() {
     rollback: {
       environment: "staging", startedAt: "2026-11-10T09:40:00Z", finishedAt: "2026-11-10T09:42:00Z",
       revisions: [{ service: "web", from: candidate, to: working }],
-      before: ["scale", "graphql"], after: ["graphql", "scale"], evidence: evidence(2),
+      seats: [{ plan: "scale", sameAccount: true, reauthenticated: true,
+        before: ["historical", "export", "graphql"], after: ["graphql", "historical", "export"] }], evidence: evidence(2),
     },
-    canary: { target: "public", recoveredAt: "2026-11-10T09:42:12Z", status: 200, contentMatched: true, evidence: evidence(3) },
+    canary: { target: "public", probes: [{ at: "2026-11-10T09:42:12Z", status: 200, contentMatched: true }], evidence: evidence(3) },
     acceptedRisks: [{ owner: "example-operator", risk: evidence(4), mitigation: evidence(5), reviewOn: "2026-11-20" }],
   };
 }
@@ -41,14 +42,15 @@ test("recorded checks can recommend a scope for owner review without authorizing
 
 test("stale approval, lost entitlements, wrong revision and unsuccessful canaries block recommendation", () => {
   const sample = signed();
+  const seat = sample.rollback.seats[0], probe = sample.canary.probes[0];
   const changes = [
     { changedAt: "2026-11-10T09:41:00Z" },
     { approval: { ...sample.approval, approvedAt: "2026-11-02T00:00:00Z" } },
-    { rollback: { ...sample.rollback, after: ["scale"] } },
-    { rollback: { ...sample.rollback, before: ["team"], after: ["team"] } },
-    { canary: { ...sample.canary, contentMatched: false } },
-    { canary: { ...sample.canary, recoveredAt: "2026-11-10T09:01:00Z" } },
-    { canary: { ...sample.canary, recoveredAt: "2026-11-10T10:01:00Z" } },
+    { rollback: { ...sample.rollback, seats: [{ ...seat, after: ["historical"] }] } },
+    { rollback: { ...sample.rollback, seats: [{ ...seat, plan: "team" }] } },
+    { canary: { ...sample.canary, probes: [{ ...probe, contentMatched: false }] } },
+    { canary: { ...sample.canary, probes: [{ ...probe, at: "2026-11-10T09:01:00Z" }] } },
+    { canary: { ...sample.canary, probes: [{ ...probe, at: "2026-11-10T10:01:00Z" }] } },
     { acceptedRisks: [{ ...sample.acceptedRisks[0], reviewOn: "2026-11-10" }] },
     { services: [{ ...sample.services[0], working: "c".repeat(40) }] },
   ];
@@ -98,13 +100,63 @@ test("offline CLI emits a hold for the pending example and suppresses parser det
   assert.doesNotMatch(invalid.stderr, /SyntaxError|Unexpected token|file:\/\/|stack/);
 });
 
-test("a rollback must cover every proposed plan on both sides", () => {
-  const sample = receipt();
-  sample.pilot.scope.plans.push("pro");
-  const verified = () => pilotDecision(sample, now).checks.find(c => c.id === "rollback")?.passed;
-  assert.equal(verified(), false);
-  sample.rollback.before.push("pro");
-  assert.equal(verified(), false);
-  sample.rollback.after.push("pro");
-  assert.equal(verified(), true);
+test("rehearse each proposed tier independently, even when the union of grants is unchanged", () => {
+  const sample = signed();
+  const exact = (plan: string, ...before: string[]) => ({
+    plan, sameAccount: true, reauthenticated: true, before, after: [...before].reverse(),
+  });
+  const seats = [
+    exact("plus", "historical"), exact("pro", "historical", "export"),
+    exact("scale", "historical", "export", "graphql"), exact("team", "historical", "export", "graphql", "live"),
+  ];
+  sample.pilot.scope.plans = seats.map(s => s.plan);
+  function verified(rows: typeof seats) {
+    sample.rollback.seats = rows;
+    const result = pilotDecision(sample, now);
+    assert.equal(result.approvalState, "stale");
+    return result.checks.find(c => c.id === "rollback")?.passed;
+  }
+  assert.equal(verified(seats), true);
+  assert.equal(verified(seats.slice(1)), false);
+  for (const change of [{ sameAccount: false }, { reauthenticated: false }, { plan: "team" },
+    { after: seats[3].after }, { before: seats[3].before, after: seats[3].after }]) {
+    assert.equal(verified(seats.map((s, i) => i === 2 ? { ...s, ...change } : s)), false);
+  }
+  const swapped = seats.map((s, i) => ({ ...s, after: seats[3 - i].after }));
+  assert.equal(verified(swapped), false);
+});
+
+test("the first public 200 matching content sets recovery time and the last observation bounds approval", () => {
+  const s = signed();
+  const probe = s.canary.probes[0];
+  s.canary.probes = [
+    { ...probe, at: "2026-11-10T09:42:01Z", status: 503 },
+    { ...probe, at: "2026-11-10T09:42:04Z", contentMatched: false },
+    probe, { ...probe, at: "2026-11-10T10:00:00Z" },
+  ];
+  assert.equal(pilotDecision(s, now).secondsToRecovery, 132);
+  s.approval.fingerprint = pilotDecision(s, now).fingerprint;
+  s.approval.approvedAt = "2026-11-10T09:59:59Z";
+  assert.equal(pilotDecision(s, now).approvalState, "stale");
+  const last = s.canary.probes.at(-1)!;
+  last.contentMatched = false;
+  const regressed = pilotDecision(s, now);
+  assert.equal(regressed.secondsToRecovery, 132);
+  assert.ok(regressed.carryForward.some(x => x.key === "pilot/canary"));
+  last.contentMatched = true;
+  s.canary.target = "simulation";
+  assert.equal(pilotDecision(s, now).secondsToRecovery, null);
+  s.canary.target = "public";
+  s.canary.probes.reverse();
+  assert.equal(pilotDecision(s, now).secondsToRecovery, null);
+});
+
+test("risk links cannot double as mitigations and dated observations must precede approval", () => {
+  const s = signed();
+  s.pilot.capacity.lastSample = "2026-11-10T09:59:59Z";
+  s.approval.approvedAt = "2026-11-10T09:59:58Z";
+  s.approval.fingerprint = pilotDecision(s, now).fingerprint;
+  assert.equal(pilotDecision(s, now).approvalState, "stale");
+  s.acceptedRisks.push({ ...s.acceptedRisks[0], risk: evidence(5), mitigation: evidence(7) });
+  assert.ok(pilotDecision(s, now).carryForward.some(x => x.key === "pilot/risks"));
 });
