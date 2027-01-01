@@ -14,7 +14,11 @@ function time(value) {
   return ms;
 }
 const stamp = ms => new Date(ms).toISOString().replace(".000Z", "Z");
-const total = (rows, key) => rows.reduce((sum, r) => sum + r[key], 0);
+function total(rows, key) {
+  const value = rows.reduce((sum, r) => sum + r[key], 0);
+  valid(count(value));
+  return value;
+}
 const maximum = values => values.reduce((a, b) => Math.max(a, b), 0);
 
 export function recovery(input, now = Date.now()) {
@@ -44,7 +48,7 @@ export function recovery(input, now = Date.now()) {
   const after = rows.filter(r => r.end - step >= deploy);
   const size = Math.min(before.length, after.length);
   function window(group) {
-    if (!size || group.at(-1).end - group[0].end !== step * (size - 1)) return null;
+    if (!group.length || group.at(-1).end - group[0].end !== step * (group.length - 1)) return null;
     return {
       start: stamp(group[0].end - step), end: stamp(group.at(-1).end),
       production: total(group, "production"), preview: total(group, "preview"),
@@ -52,11 +56,23 @@ export function recovery(input, now = Date.now()) {
       peak: maximum(group.map(r => r.peak)),
     };
   }
-  const pre = window(before.slice(-size)), post = window(after.slice(0, size));
+  const pre = size ? window(before.slice(-size)) : null, post = window(after.slice(0, size));
   const aligned = pre && post && deploy - time(pre.end) < step && time(post.start) - deploy < step;
   const similar = aligned && pre.production > 0 && ["production","preview"].every(k =>
     Math.abs(post[k] - pre[k]) <= pre[k] * 0.1);
   const last = after.at(-1);
+  const alertTimes = alerts.map(time);
+  valid(alertTimes.every(at => at <= now));
+  const latestAlert = alertTimes.reduce((a, b) => Math.max(a, b));
+  // Recovery must include the most recent traffic, not just the first
+  // comparable buckets after rollout. Never count a partial alert bucket.
+  const required = Math.ceil(1800000 / step);
+  const baseline = before.length >= required ? window(before.slice(-required)) : null;
+  const recent = after.length >= required ? window(after.slice(-required)) : null;
+  const currentTraffic = Boolean(baseline && recent && baseline.production > 0 &&
+    ["production", "preview"].every(k =>
+      Math.abs(recent[k] - baseline[k]) <= baseline[k] * 0.1));
+  const blockers = [];
   let sustained = 0, quiet = 0;
   for (let i = after.length - 1; i >= 0; i--) {
     const r = after[i];
@@ -66,7 +82,17 @@ export function recovery(input, now = Date.now()) {
   }
   const burst = after[after.length - quiet / step - 1];
   const fresh = Boolean(last && now - last.end <= step * 2);
+  if (!threshold) blockers.push("missing threshold");
+  if (!fresh) blockers.push("stale or missing sample");
+  if (!aligned || !currentTraffic) blockers.push("incomplete or unmatched traffic");
+  if (!consumers.length || consumers.includes("unknown")) blockers.push("unverified consumers");
+  if (gaps) blockers.push("missing samples");
+  if (!recent || time(recent.start) < latestAlert) blockers.push("insufficient time after alert");
+  if (sustained < 1800000) blockers.push("insufficient time below threshold");
+  const headroom = recent && threshold
+    ? recent.peakByServer.map(peak => threshold.value - peak) : null;
   return {
+    blockers, recent, headroom, currentTraffic,
     rollout, alerts: alerts.map(at => ({ at, secondsFromRollout: (time(at) - deploy) / 1000 })),
     consumers: [...new Set(consumers)], servers, intervalSeconds,
     threshold: threshold && { unit: "connections", value: threshold.value },
@@ -78,7 +104,7 @@ export function recovery(input, now = Date.now()) {
       ? last.peak - burst.peak : null,
     belowThresholdSeconds: sustained / 1000,
     // A candidate needs manual confirmation including traffic mix and shared clients.
-    status: fresh && sustained >= 1800000 && similar ? "review recovery" : "open",
+    status: blockers.length === 0 ? "review recovery" : "open",
   };
 }
 
