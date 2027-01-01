@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { evidenceAccess } from "./workspaceEvidence.ts";
-import { startCheckout, updateCheckout, type SandboxPlan } from "./checkoutRehearsal.ts";
+import { sandboxPlan, startCheckout, updateCheckout, type SandboxPlan } from "./checkoutRehearsal.ts";
 
 // Offline only. Result links are references for the reviewer. Nothing here
 // fetches evidence, opens sign-up, changes a plan or issues an invitation.
@@ -11,7 +10,7 @@ export const gateIds = ["capacity", "freshness", "rights", "persistence", "usage
 type GateId = typeof gateIds[number];
 type Result = { id: GateId; passed: boolean; evidence: string[]; reason: string };
 export type PilotReport = {
-  scope: { audience: string; plans: string[]; datasets: string[] };
+  scope: { audience: string; plans: string[]; datasets: string[]; seasons?: {dataset: string; years: number[]}[] };
   gates: Result[];
   pauseInvitations: boolean;
   stopConditions: string[];
@@ -23,10 +22,13 @@ const time = z.iso.datetime({ precision: 0 });
 const count = z.int().nonnegative();
 const evidence = evidenceUrl.optional();
 const distinct = (values: string[]) => new Set(values).size === values.length;
+const seasons = z.array(z.int().min(1800).max(2200)).min(1).max(300)
+  .refine(values => new Set(values).size === values.length);
 const observations = z.strictObject({
   scope: z.strictObject({
     audience: z.enum(["internal", "invite-only"]),
     plans: z.array(plan).min(1).max(4).refine(distinct),
+    seasons: z.array(z.strictObject({ dataset, years: seasons })).max(5).optional(),
     datasets: z.array(dataset).min(1).max(5).refine(distinct),
   }),
   capacity: z.strictObject({
@@ -36,9 +38,11 @@ const observations = z.strictObject({
     comparableTraffic: z.boolean(),
   }).optional(),
   freshness: z.array(z.strictObject({
+    populatedSeasons: seasons.optional(),
     evidence, dataset, updatedAt: time, windowMinutes: z.int().min(1).max(525600),
   })).max(5).optional(),
   rights: z.array(z.strictObject({
+    approvedSeasons: seasons.optional(),
     evidence, dataset, mode: z.enum(["historical", "live"]), approved: z.boolean(),
   })).max(5).optional(),
   persistence: z.strictObject({
@@ -50,11 +54,16 @@ const observations = z.strictObject({
     sameWindow: z.boolean(),
   }).optional(),
   support: z.strictObject({
+    tier: plan, limit: z.enum(["monthly", "minute"]), rpm: z.int().positive(), minuteUsed: count,
     evidence, redacted: z.boolean(), quota: z.int().positive(), used: count,
     observed: z.int().min(100).max(599), replayed: z.int().min(100).max(599),
   }).optional(),
   payment: z.array(z.strictObject({
     evidence, plan, environment: z.enum(["sandbox", "simulation"]), failedAt: time, paidAt: time,
+    upgrade: z.strictObject({
+      signedIn: z.boolean(), termsAcceptedAt: time, termsVersion: z.string().regex(/^v[1-9]\d{0,5}$/),
+      declinedAt: time, retainedPlan: plan, unchangedLimits: z.boolean(),
+    }).optional(),
     entitledAfterFailure: z.boolean(), entitledAfterSuccess: z.boolean(), membershipChanges: count,
   })).max(4).optional(),
 });
@@ -69,12 +78,12 @@ function syntheticRetry(tier: SandboxPlan) {
 
 const stop = {
   capacity: "Pause for missing or stale Atlas samples, unmatched traffic, or a server reaching its warning threshold.",
-  freshness: "Pause if any proposed dataset exceeds its update window or has no dated release.",
+  freshness: "Pause for a stale or undated release or a requested season without data.",
   rights: "Pause for missing rights, a mismatched output type, or live access below Team.",
   persistence: "Pause if a staging account cannot return authenticated on the next UTC day.",
   usage: "Pause for any discrepancy against an independent usage count in the same window.",
   support: "Pause if a redacted quota bundle does not reproduce the rejection.",
-  payment: "Pause if any paid plan grants early access or fails sandbox recovery.",
+  payment: "Pause for missing payment evidence, Scale terms or proof that a declined upgrade preserved access.",
 } satisfies Record<GateId, string>;
 
 export function pilotReadiness(input: unknown, now = Date.now()): PilotReport {
@@ -102,13 +111,22 @@ export function pilotReadiness(input: unknown, now = Date.now()): PilotReport {
   // a duplicate row, or an empty list cannot stand in for a missing observation.
   const complete = (rows: { dataset: string }[]) => rows.length === scope.datasets.length &&
     scope.datasets.every(id => rows.filter(r => r.dataset === id).length === 1);
+  const requested = scope.seasons ?? [];
+  const historical = scope.datasets.filter(id => id !== "live-nba");
+  const scoped = requested.length === historical.length &&
+    historical.every(id => requested.filter(row => row.dataset === id).length === 1);
+  function covers(id: string, years?: number[]) {
+    if (id === "live-nba") return true;
+    return scoped && requested.find(row => row.dataset === id)?.years.every(year => years?.includes(year));
+  }
   const fresh = freshness.filter(row => {
     const elapsed = now - Date.parse(row.updatedAt);
-    return elapsed >= 0 && elapsed <= row.windowMinutes * 60000;
+    return covers(row.dataset, row.populatedSeasons) && elapsed >= 0 && elapsed <= row.windowMinutes * 60000;
   });
   add("freshness", freshness, complete(freshness) && fresh.length === freshness.length,
     "Within window " + fresh.length + " of " + scope.datasets.length + " proposed datasets.");
   const approved = rights.filter(row => row.approved && row.evidence &&
+    covers(row.dataset, row.approvedSeasons) &&
     (row.dataset === "live-nba" ? row.mode === "live" && scope.plans.every(tier => tier === "team") : row.mode === "historical"));
   add("rights", rights, complete(rights) && approved.length === rights.length,
     "Reviewed for this scope " + (complete(rights) ? approved.map(row => row.dataset).join(", ") || "none" : "incomplete list") + ".");
@@ -121,17 +139,26 @@ export function pilotReadiness(input: unknown, now = Date.now()): PilotReport {
   add("usage", u ? [u] : [], !!u && u.sameWindow && u.independentSource !== "meter" &&
     u.independentlyCounted > 0 && u.metered === u.independentlyCounted,
     u ? "Metered minus independent calls " + (u.metered - u.independentlyCounted) + "." : "");
-  // Replay only the two counters against the workspace allowance check,
-  // isolated from any actual account, request logs, or entitlement writes.
-  const replay = s?.redacted && evidenceAccess({
-    owner: "fixture", tier: "pro", metered: true, used: s.used, quota: s.quota,
-  }, "fixture");
-  add("support", s ? [s] : [], !!s && replay === "exhausted" && s.observed === 429 && s.replayed === 429,
-    "Offline allowance replay " + (replay || "unavailable") + ". Both linked responses must be HTTP 429.");
+  // A minute rejection requires remaining monthly capacity. A monthly
+  // rejection requires spare minute capacity, otherwise attribution is ambiguous.
+  const maximum = s && sandboxPlan(s.tier);
+  const replay = s && maximum && s.quota <= maximum.monthlyCalls && s.rpm <= maximum.perMinute &&
+    s.redacted && scope.plans.includes(s.tier) &&
+    u?.sameWindow && u.independentSource !== "meter" && u.independentlyCounted === s.used && s.used === u.metered && s.observed === 429 && s.replayed === 429 &&
+    (s.limit === "minute"
+      ? s.minuteUsed === s.rpm && s.used < s.quota
+      : s.used === s.quota && s.minuteUsed < s.rpm);
+  add("support", s ? [s] : [], !!replay,
+    s && replay ? "Confirmed exhausted " + s.limit + " allowance." : "Require matching plan, limit, usage and two HTTP 429 responses.");
   const local = scope.plans.every(syntheticRetry);
   add("payment", payment, local && payment.length === scope.plans.length &&
     scope.plans.every(tier => payment.filter(r => r.plan === tier).length === 1) &&
     payment.every(row => row.environment === "sandbox" && Date.parse(row.failedAt) < Date.parse(row.paidAt) &&
+      (row.plan !== "scale" || (row.upgrade?.signedIn && row.upgrade.unchangedLimits &&
+        row.upgrade.retainedPlan === row.plan &&
+        Date.parse(row.failedAt) < Date.parse(row.upgrade.termsAcceptedAt) &&
+        Date.parse(row.upgrade.termsAcceptedAt) <= Date.parse(row.paidAt) &&
+        Date.parse(row.paidAt) < Date.parse(row.upgrade.declinedAt) && Date.parse(row.upgrade.declinedAt) <= now)) &&
       Date.parse(row.paidAt) <= now && !row.entitledAfterFailure && row.entitledAfterSuccess && row.membershipChanges === 1),
     "Local retry simulation " + (local ? "passed" : "failed") + ". Separate sandbox results are required per plan.");
 

@@ -93,3 +93,48 @@ test("a local retry simulation never substitutes for a linked failure and subseq
   assert.equal(check("payment", { scope }).passed, false);
   assert.ok(check("payment", { scope, payment: [sample, { ...sample, plan: "team" }] }).passed);
 });
+
+test("a fresh observation cannot narrow requested history or commercial permissions", () => {
+  const row = fixture.freshness[0];
+  const grant = fixture.rights[0];
+  for (const years of [undefined, [2025], [2024, 2026]]) {
+    const sample = { freshness: [{ ...row, populatedSeasons: years }],
+      rights: [{ ...grant, approvedSeasons: years }] };
+    assert.equal(check("freshness", sample).passed, false);
+    assert.equal(check("rights", sample).passed, false);
+  }
+  for (const seasons of [undefined, [], [...fixture.scope.seasons, ...fixture.scope.seasons]]) {
+    const scope = { ...fixture.scope, seasons };
+    assert.equal(check("freshness", { scope }).passed, false);
+    assert.equal(check("rights", { scope }).passed, false);
+  }
+  assert.throws(() => check("freshness", { freshness: [{ ...row, populatedSeasons: [2024, 2024] }] }));
+});
+
+test("support replay identifies only one exhausted dimension within plan limits", () => {
+  const minute = { ...fixture.support, quota: 300000, limit: "minute", rpm: 1 };
+  assert.ok(check("support", { support: minute }).passed);
+  for (const patch of [{ tier: "team" }, { quota: 300001 }, { rpm: 451, minuteUsed: 451 },
+    { quota: 100 }, { minuteUsed: 0 }, { limit: "monthly" }]) {
+    assert.equal(check("support", { support: { ...minute, ...patch } }).passed, false);
+  }
+  assert.equal(check("support", { usage: { ...fixture.usage, independentlyCounted: 99 } }).passed, false);
+});
+
+test("Scale requires a signed-in receipt for the successful retry and a later failed upgrade", () => {
+  const row = fixture.payment[0];
+  for (const patch of [{ signedIn: false }, { unchangedLimits: false }, { retainedPlan: "team" },
+    { termsAcceptedAt: row.failedAt }, { termsAcceptedAt: row.upgrade.declinedAt },
+    { declinedAt: row.paidAt }, { declinedAt: "2026-05-11T12:00:00Z" }]) {
+    const payment = [{ ...row, upgrade: { ...row.upgrade, ...patch } }];
+    assert.equal(check("payment", { payment }).passed, false);
+  }
+  assert.equal(check("payment", { payment: [{ ...row, upgrade: undefined }] }).passed, false);
+});
+
+test("a simulated midnight crossing never qualifies as an observed return", () => {
+  const dates = { signedInAt: "2026-05-09T23:59:59Z", returnedAt: "2026-05-10T00:00:00Z" };
+  const persistence = { ...fixture.persistence, ...dates };
+  assert.ok(check("persistence", { persistence }).passed);
+  assert.equal(check("persistence", { persistence: { ...persistence, environment: "simulation" } }).passed, false);
+});

@@ -1,3 +1,4 @@
+import { sandboxQuote, startCheckout, updateCheckout } from "../lib/checkoutRehearsal.ts";
 import { fixtureIntake } from "../lib/neon/intake.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -47,6 +48,42 @@ test("loopback account lifecycle against isolated services", {
     const { actor } = await accounts.me(token);
     const issued = await accounts.issue(token);
     assert.equal((await accounts.me(token)).keys.length, 1);
+    const drill = process.env.SDV_CHECKOUT_DRILL;
+    if (drill) {
+      const port = process.env.SDV_NEON_ACCOUNT_PORT;
+      if (!port || !/^[1-9][0-9]{3,4}$/.test(port) || +port > 65535 || +port < 1024)
+        throw new Error("Invalid fixture port");
+      const checkout = (session: string, terms: string) => fetch("http://127.0.0.1:" + port + "/fixture/checkout", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
+        headers: { "X-Fixture": drill, "X-Fixture-Terms": terms, Authorization: "Bearer " + session },
+      });
+      const quote = sandboxQuote("scale");
+      const pending = updateCheckout(updateCheckout(startCheckout("scale", quote), "submit"), "return");
+      assert.equal(pending.entitled, false);
+      assert.equal((await checkout("invalid", "v1")).status, 401);
+      assert.equal((await checkout(other, "v1")).status, 403);
+      assert.equal((await checkout(token, "")).status, 409);
+      assert.equal((await accounts.me(token)).tier, "free");
+      const result = await checkout(token, "v1");
+      assert.equal(result.status, 200);
+      const { accepted, ...receipt } = await result.json();
+      assert.ok(Number.isSafeInteger(accepted) && Math.abs(accepted - Date.now() / 1000) < 30);
+      assert.deepEqual(receipt, { mode: "synthetic", version: "v1", plan: quote.plan,
+        amount: quote.unit_amount, currency: quote.currency, interval: quote.recurring.interval,
+        tax: quote.tax_behavior });
+      const paid = updateCheckout(pending, "paid");
+      const upgrade = updateCheckout(updateCheckout(startCheckout("team"), "submit"), "failed");
+      assert.equal(paid.entitled, true);
+      assert.equal(upgrade.entitled, false);
+      assert.equal((await checkout(token, "v1")).status, 409);
+      assert.equal((await accounts.me(token)).tier, "scale");
+      assert.equal((await accounts.me(other)).tier, "free");
+      const usage = await fetch("http://127.0.0.1:" + port + "/synthetic/me/usage", {
+        redirect: "error", signal: AbortSignal.timeout(8000), headers: { Authorization: "Bearer " + issued.token },
+      });
+      assert.equal(usage.status, 200);
+      assert.deepEqual(await usage.json(), { tier: "scale", quota: 300000, rpm: 450, used: 0 });
+    }
     await assert.rejects(accounts.rotate(other, issued.id));
     const rotated = await accounts.rotate(token, issued.id);
     await accounts.revoke(token, rotated.id);
