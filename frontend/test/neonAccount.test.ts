@@ -97,7 +97,7 @@ test("loopback account lifecycle against isolated services", {
       const bearer = (token: string) => ({ headers: { Authorization: "Bearer " + token } });
       assert.equal(await status("me/usage", bearer(activeKey.token)), 200);
       for (const expected of [202, 204, 204]) {
-        const reply = await fetch(base + "/fixture/erase", {
+        const reply: Response = await fetch(base + "/fixture/erase", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
           headers: { "X-Fixture": process.env.SDV_ERASURE_DRILL },
         });
