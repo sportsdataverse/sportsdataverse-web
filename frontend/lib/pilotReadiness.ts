@@ -11,6 +11,7 @@ type GateId = typeof gateIds[number];
 type Result = { id: GateId; passed: boolean; evidence: string[]; reason: string };
 export type PilotReport = {
   scope: { audience: string; plans: string[]; datasets: string[]; seasons?: {dataset: string; years: number[]}[] };
+  latestObservation: number | null;
   gates: Result[];
   pauseInvitations: boolean;
   stopConditions: string[];
@@ -162,7 +163,11 @@ export function pilotReadiness(input: unknown, now = Date.now()): PilotReport {
       Date.parse(row.paidAt) <= now && !row.entitledAfterFailure && row.entitledAfterSuccess && row.membershipChanges === 1),
     "Local retry simulation " + (local ? "passed" : "failed") + ". Separate sandbox results are required per plan.");
 
+  const timestamps = [c?.lastSample, p?.signedInAt, p?.returnedAt, ...freshness.map(r => r.updatedAt),
+    ...payment.flatMap(r => [r.failedAt, r.paidAt, r.upgrade?.termsAcceptedAt, r.upgrade?.declinedAt])]
+    .filter((value): value is string => value !== undefined).map(value => Date.parse(value));
   return {
+    latestObservation: timestamps.length ? Math.max(...timestamps) : null,
     scope, gates, pauseInvitations: gates.some(gate => !gate.passed),
     stopConditions: ["Pause when any critical result link is absent. Review all linked evidence before any decision.", ...Object.values(stop)],
   };

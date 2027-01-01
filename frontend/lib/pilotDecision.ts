@@ -10,8 +10,16 @@ const service = z.enum(["web", "api", "db"]);
 const services = z.array(z.strictObject({
   service, candidate: sha.optional(), working: sha.optional(), evidence: evidenceUrl.optional(),
 })).min(1).max(3);
-const snapshots = z.array(z.enum(["plus", "pro", "scale", "team", "historical", "graphql", "live", "export"]))
-  .min(1).max(8).refine(values => new Set(values).size === values.length);
+const access = z.array(z.enum(["historical", "graphql", "live", "export"]))
+  .min(1).max(4).refine(unique);
+const seat = z.strictObject({
+  plan: z.enum(["plus", "pro", "scale", "team"]),
+  sameAccount: z.boolean(), reauthenticated: z.boolean(), before: access, after: access,
+});
+const expected = {
+  plus: ["historical"], pro: ["historical", "export"],
+  scale: ["historical", "export", "graphql"], team: ["historical", "export", "graphql", "live"],
+} as const;
 
 const packet = z.strictObject({
   pilot: z.unknown(),
@@ -22,10 +30,13 @@ const packet = z.strictObject({
   rollback: z.strictObject({
     environment: z.literal("staging"), startedAt: time, finishedAt: time,
     revisions: z.array(z.strictObject({ service, from: sha, to: sha })).min(1).max(3),
-    before: snapshots, after: snapshots, evidence: evidenceUrl,
+    seats: z.array(seat).min(1).max(4), evidence: evidenceUrl,
   }).optional(),
   canary: z.strictObject({
-    target: z.literal("public"), recoveredAt: time, status: z.int(), contentMatched: z.boolean(), evidence: evidenceUrl,
+    target: z.enum(["public", "simulation"]), evidence: evidenceUrl,
+    probes: z.array(z.strictObject({
+      at: time, status: z.int().min(100).max(599).nullable(), contentMatched: z.boolean(),
+    })).min(1).max(300),
   }).optional(),
   // An explicit empty list records a review with no accepted risks.
   acceptedRisks: z.array(z.strictObject({
@@ -65,19 +76,24 @@ export function pilotDecision(input: unknown, now = Date.now()) {
     Date.parse(rollback.finishedAt) <= now && rollback.revisions.length === services.length &&
     services.every(s => rollback.revisions.some(r =>
       r.service === s.service && r.from === s.candidate && r.to === s.working)) &&
-    pilot.scope.plans.every(plan => rollback.before.some(entry => entry === plan)) &&
-    rollback.before.length === rollback.after.length && rollback.before.every(e => rollback.after.includes(e));
-  check("rollback", rehearsed, "Verify all staging reversions and unchanged test-seat entitlements after the latest change.",
+    rollback.seats.length === pilot.scope.plans.length && unique(rollback.seats.map(s => s.plan)) &&
+    rollback.seats.every(s => pilot.scope.plans.includes(s.plan) && s.sameAccount && s.reauthenticated &&
+      s.before.length === expected[s.plan].length && expected[s.plan].every(e => s.before.includes(e)) &&
+      s.after.length === s.before.length && s.before.every(e => s.after.includes(e)));
+  check("rollback", rehearsed, "Verify all service revisions and reauthenticate the same seat per plan with unchanged access.",
     rollback ? [rollback.evidence] : []);
 
-  const recovered = canary && rollback && rehearsed && canary.status === 200 && canary.contentMatched &&
-    canary.recoveredAt >= rollback.finishedAt && Date.parse(canary.recoveredAt) <= now;
-  const secondsToRecovery = recovered ? (Date.parse(canary.recoveredAt) - Date.parse(rollback.startedAt)) / 1000 : null;
-  check("canary", !!recovered, "Time the first confirmed public canary recovery after the rehearsal.",
+  const ordered = canary && rollback && canary.probes.every((probe, i, probes) =>
+    probe.at >= rollback.finishedAt && Date.parse(probe.at) <= now && (!i || probes[i - 1].at < probe.at));
+  const recovered = rehearsed && ordered && canary.target === "public" ?
+    canary.probes.find(p => p.status === 200 && p.contentMatched) : undefined;
+  const secondsToRecovery = recovered && rollback ? (Date.parse(recovered.at) - Date.parse(rollback.startedAt)) / 1000 : null;
+  const latest = canary?.probes.at(-1);
+  check("canary", !!recovered && latest?.status === 200 && latest.contentMatched, "Supply chronological public probes with matching content on the last attempt.",
     canary ? [canary.evidence] : []);
 
   const today = new Date(now).toISOString().slice(0, 10);
-  const reviewed = !!acceptedRisks && acceptedRisks.every(r => r.reviewOn > today && r.risk !== r.mitigation);
+  const reviewed = !!acceptedRisks && acceptedRisks.every(r => r.reviewOn > today && !acceptedRisks.some(other => other.risk === r.mitigation));
   check("risks", reviewed, "Review residual risks and link each to a distinct mitigation with a future review date.",
     (acceptedRisks ?? []).flatMap(r => [r.risk, r.mitigation]));
 
@@ -85,9 +101,11 @@ export function pilotDecision(input: unknown, now = Date.now()) {
   const fingerprint = createHash("sha256").update(JSON.stringify({
     observations: data.pilot, pilot, changedAt, services, assignments, owner: data.owner, rollback, canary, acceptedRisks,
   })).digest("hex");
+  const lastEvidence = Math.max(changed, pilot.latestObservation ?? changed,
+    rollback ? Date.parse(rollback.finishedAt) : changed,
+    ...(canary?.probes ?? []).map(p => Date.parse(p.at)));
   const approvalState = !approval ? "missing" : Date.parse(approval.approvedAt) > now ? "future" :
-    approval.approvedAt < changedAt || approval.fingerprint !== fingerprint ||
-    (canary && approval.approvedAt < canary.recoveredAt) ? "stale" : "current";
+    Date.parse(approval.approvedAt) < lastEvidence || approval.fingerprint !== fingerprint ? "stale" : "current";
   check("approval", approvalState === "current", "Obtain a current review for this exact packet.",
     approval ? [approval.evidence] : []);
 
