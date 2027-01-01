@@ -14,13 +14,15 @@ const sample = () => ({
 
 test("per-node headroom is based on the final uninterrupted half hour", () => {
   const input = sample();
+  input.buckets.at(-5).maxima[0] = 96;
+  input.buckets.at(-3).maxima[1] = 91;
   const result = recovery(input, clock(12));
   assert.deepEqual(result.blockers, []);
   assert.equal(result.status, "review recovery");
-  assert.deepEqual(result.headroom, [28, 13]);
+  assert.deepEqual(result.headroom, [4, 9]);
   input.buckets.at(-1).maxima[1] = 100;
   const held = recovery(input, clock(12));
-  assert.deepEqual(held.headroom, [28, 0]);
+  assert.deepEqual(held.headroom, [4, 0]);
   assert.equal(held.status, "open");
 });
 
@@ -40,6 +42,7 @@ test("early improvement cannot clear a later alert, idle traffic, gaps or unknow
     const result = recovery(input, clock(12));
     assert.equal(result.status, "open");
     assert.ok(result.blockers.length);
+    if (!input.threshold) assert.ok(result.blockers.includes("missing threshold"));
   }
   assert.equal(recovery(sample(), clock(15)).status, "open");
   assert.throws(() => recovery({...sample(), alerts: [stamp(13)]}, clock(12)));
@@ -63,4 +66,14 @@ test("an internal gap blocks otherwise comparable windows", () => {
   assert.deepEqual(recovery(input, clock(18)).blockers, ["missing samples"]);
   input.buckets = input.buckets.slice(0, 6);
   assert.equal(recovery(input, clock(18)).before, null);
+});
+
+test("a transient early traffic shift suppresses only the adjacent comparison", () => {
+  const input = sample();
+  input.buckets.slice(6, 12).forEach(b => { b.production = 200; });
+  const result = recovery(input, clock(12));
+  assert.equal(result.comparableTraffic, false);
+  assert.equal(result.peakChange, null);
+  assert.equal(result.currentTraffic, true);
+  assert.equal(result.status, "review recovery");
 });

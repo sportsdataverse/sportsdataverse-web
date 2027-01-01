@@ -84,7 +84,7 @@ export function recovery(input, now = Date.now()) {
   const fresh = Boolean(last && now - last.end <= step * 2);
   if (!threshold) blockers.push("missing threshold");
   if (!fresh) blockers.push("stale or missing sample");
-  if (!similar || !currentTraffic) blockers.push("incomplete or unmatched traffic");
+  if (!aligned || !currentTraffic) blockers.push("incomplete or unmatched traffic");
   if (!consumers.length || consumers.includes("unknown")) blockers.push("unverified consumers");
   if (gaps) blockers.push("missing samples");
   if (!recent || time(recent.start) < latestAlert) blockers.push("insufficient time after alert");
