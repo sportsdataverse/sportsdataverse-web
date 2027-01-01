@@ -73,6 +73,44 @@ test("loopback account lifecycle against isolated services", {
     assert.equal(await accounts.remove(reset, id), true);
     await accounts.logout(reset);
     await assert.rejects(accounts.me(reset));
+    if (process.env.SDV_ERASURE_DRILL) {
+      const session = await login(mailbox);
+      const activeKey = await accounts.issue(session);
+      const bookmark = { name: "Fixture", tag: "fixture", assets: ["fixture"], sql: "select 1" };
+      await accounts.save(session, bookmark);
+      const sibling = await accounts.save(other, bookmark);
+      // Arm an outstanding sign-in link before erasure.
+      await accounts.start(mailbox);
+      const proof = await messages.next();
+      if (proof.done) throw new Error("Missing synthetic proof");
+      const port = process.env.SDV_NEON_ACCOUNT_PORT;
+      if (!port || !/^[1-9][0-9]{3,4}$/.test(port) || +port > 65535 || +port < 1024)
+        throw new Error("Invalid fixture port");
+      const base = "http://127.0.0.1:" + port;
+      const status = async (path: string, init: RequestInit) => {
+        const reply = await fetch(base + "/synthetic/" + path, {
+          ...init, redirect: "error", signal: AbortSignal.timeout(8000),
+        });
+        await reply.body?.cancel();
+        return reply.status;
+      };
+      const bearer = (token: string) => ({ headers: { Authorization: "Bearer " + token } });
+      assert.equal(await status("me/usage", bearer(activeKey.token)), 200);
+      for (const expected of [202, 204, 204]) {
+        const reply = await fetch(base + "/fixture/erase", {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+          headers: { "X-Fixture": process.env.SDV_ERASURE_DRILL },
+        });
+        assert.equal(reply.status, expected);
+        assert.equal(await status("me/profile", bearer(session)), 401);
+        assert.equal(await status("me/usage", bearer(activeKey.token)), 401);
+        assert.equal(await status("auth/exchange", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ proof: proof.value }),
+        }), 401);
+        assert.equal((await accounts.list(other))[0]?._id, sibling);
+      }
+    }
     await accounts.logout(other);
   } finally {
     inbox.close();
