@@ -11,9 +11,15 @@ export async function refreshPackageSnapshot(target, request = fetch) {
     signal: AbortSignal.timeout(8000), redirect: "error", credentials: "omit", cache: "no-store",
   });
   const at = Date.parse(response.headers.get("date") ?? "");
+  const age = response.headers.get("age");
   if (response.status !== 200 || !response.body || response.headers.has("content-range") || !Number.isFinite(at) ||
       response.headers.get("content-type")?.split(";")[0].trim() !== "application/json" ||
-      Number(response.headers.get("age") ?? 0) !== 0) throw new Error("Unavailable public directory");
+      (age !== null && !/^0+$/.test(age)) || Date.now() - at > 60_000 || at > Date.now()) {
+    // Access denials and stale headers can arrive before an arbitrarily large body.
+    // Release the connection without buffering it or disturbing the last good count.
+    await response.body?.cancel().catch(() => {});
+    throw new Error("Unavailable public directory");
+  }
 
   // Bound the decoded response even when a proxy omits Content-Length.
   const chunks = [];

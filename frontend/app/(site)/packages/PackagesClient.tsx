@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
 import type { DirectorySection, DirectoryStatus } from "@lib/packageCards";
-import { defaults, directoryFilters, packageIndex, packageLink, packageMatch, resources, type DirectoryFilters } from "@lib/packageFilters";
+import { defaults, languages, directoryFilters, packageIndex, packageLink, packageMatch, resources, type DirectoryFilters } from "@lib/packageFilters";
 import PackageCard from "@components/PackageCard";
 
 const field = "block w-full min-w-0 min-h-11 rounded-md border border-input bg-background px-3 py-2 text-base";
 const action = "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4";
 
-export default function PackagesClient({ sections, status, examples, initial }: {
-  sections: DirectorySection[]; status: DirectoryStatus; examples: boolean; initial: DirectoryFilters;
+type DirectoryData = {
+  listing: Promise<{ sections: DirectorySection[]; examples: boolean; empty: boolean }>;
+  status: DirectoryStatus;
+};
+
+export default function PackagesClient({ listing, status, initial }: DirectoryData & {
+  initial: DirectoryFilters;
 }) {
   const controls = useRef<HTMLFormElement>(null);
   const [filters, setFilters] = useState(initial);
@@ -26,23 +31,6 @@ export default function PackagesClient({ sections, status, examples, initial }: 
     window.addEventListener("pageshow", readFilters);
     return () => window.removeEventListener("pageshow", readFilters);
   }, []);
-
-  const catalog = useMemo(() => sections.map(section => {
-    const index = packageIndex(section.items);
-    const entries = section.items.map((pkg, i) => ({
-      pkg, search: index[i], card: <PackageCard key={pkg._id} pkg={pkg} status={status}/>,
-    }));
-    return { ...section, entries };
-  }), [sections, status]);
-
-  const matches = packageMatch(filters);
-  const visible = catalog.filter(s => !filters.language || s.title === filters.language).map(s => ({
-    ...s, results: s.entries.filter(e => matches(e.pkg, e.search)),
-  }));
-  const count = visible.reduce((n,s) => n + s.results.length, 0);
-  const total = catalog.reduce((n,s) => n + s.entries.length, 0);
-  const active = packageLink(filters) !== packageLink(defaults);
-  const unit = examples ? "example" : "package";
 
   function reset() {
     const form = controls.current;
@@ -70,7 +58,7 @@ export default function PackagesClient({ sections, status, examples, initial }: 
         </select>
       </label>
       <div role="radiogroup" aria-label="Filter packages by language" className="flex flex-wrap gap-2 max-lg:sm:col-span-2">
-        {["", ...sections.map(s => s.title)].map(value => <label key={value} className="cursor-pointer">
+        {["", ...languages].map(value => <label key={value} className="cursor-pointer">
           <input className="peer sr-only" type="radio" name="language" value={value} defaultChecked={initial.language === value}/>
           <span className="inline-flex min-h-11 items-center rounded-full border border-border px-3 font-headline text-sm font-bold uppercase tracking-wide text-muted-foreground hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
             {value || "All"}
@@ -79,6 +67,37 @@ export default function PackagesClient({ sections, status, examples, initial }: 
       </div>
       <noscript><button type="submit" className={action}>Filter packages</button></noscript>
     </form>
+    <Suspense fallback={<p className="mt-2 text-muted-foreground" id="matches" role="status">Loading packages…</p>}>
+      <Results listing={listing} status={status} filters={filters} reset={reset}/>
+    </Suspense>
+  </>;
+}
+
+function Results({ listing, status, filters, reset }: DirectoryData & { filters: DirectoryFilters; reset: () => void }) {
+  const { sections, examples, empty } = use(listing);
+  const catalog = useMemo(() => sections.map(section => {
+    const index = packageIndex(section.items);
+    const entries = section.items.map((pkg, i) => ({
+      pkg, search: index[i], card: <PackageCard key={pkg._id} pkg={pkg} status={status}/>,
+    }));
+    return { ...section, entries };
+  }), [sections, status]);
+
+  const matches = packageMatch(filters);
+  const visible = catalog.filter(s => !filters.language || s.title === filters.language).map(s => ({
+    ...s, results: s.entries.filter(e => matches(e.pkg, e.search)),
+  }));
+  const count = visible.reduce((n,s) => n + s.results.length, 0);
+  const total = catalog.reduce((n,s) => n + s.entries.length, 0);
+  const active = packageLink(filters) !== packageLink(defaults);
+  const unit = examples ? "example" : "package";
+
+  return <>
+    {examples && <p className="mt-3 border-l-2 border-primary pl-3 text-sm" role="status">
+      The package directory is temporarily unavailable. Showing three installation examples from the public guide.
+      {" "}<a className="underline" href={packageLink(filters).split("#")[0]}>Try again</a>
+    </p>}
+    {empty && <p className="mt-3" role="status">No public packages are listed yet.</p>}
     <div className="mt-2 flex flex-wrap items-center gap-x-5 text-sm">
       <p role="status" aria-atomic="true" className="font-medium tabular-nums">{count} of {total} {unit}{total === 1 ? "" : "s"}</p>
       <a href="#matches" className={action}>Skip to results</a>

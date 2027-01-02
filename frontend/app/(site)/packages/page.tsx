@@ -40,16 +40,12 @@ export default function PackagesPage({ searchParams }: Props) {
 
 async function Directory({ searchParams }: Props) {
   const summary = timedRead("Ecosystem summary", loadEcosystemSummary);
-  const packages = await loadPackages(connectToDatabase, "directory");
-  const sections = directorySections(packages);
+  // Start both reads now. The search form only needs the URL and the known
+  // language choices, so a cold connection must not delay typing or navigation.
+  const listing = loadPackages(connectToDatabase, "directory").then(rows => ({
+    sections: directorySections(rows), examples: rows === null, empty: rows?.length === 0,
+  }));
   const initial = directoryFilters(await searchParams);
-  return <>
-    {packages === null && <p className="mb-3 border-l-2 border-primary pl-3 text-sm" role="status">
-      The package directory is temporarily unavailable. Showing three installation examples from the public guide.
-      {" "}<a className="underline" href={packageLink(initial).split("#")[0]}>Try again</a>
-    </p>}
-    {packages?.length === 0 && <p className="mb-3" role="status">No public packages are listed yet.</p>}
-    <PackagesClient key={packageLink(initial)} sections={sections} status={directoryStatus(sections, summary)}
-      examples={packages === null} initial={initial}/>
-  </>;
+  return <PackagesClient key={packageLink(initial)} initial={initial} listing={listing}
+    status={listing.then(({ sections }) => directoryStatus(sections, summary))}/>;
 }
