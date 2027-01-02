@@ -59,3 +59,25 @@ failed connections and include errors in the availability count. Report
 successful latency percentiles separately. Scheduled Workers can run in
 different locations, so record the sample window and a no-database baseline.
 A planned writer change does not establish zone-level recovery.
+
+### Lost metering replies
+
+This drill covers a fixed synthetic operation (one GraphQL row). Run
+`node --test test/private-latency.test.mjs` from the frontend for offline tests.
+No production module loads the fixture.
+
+Use the isolated PostgreSQL writer and restricted logins above. Install the
+staging access schema first, then `test/synthetic-receipt.sql` as the same
+migration owner. Supply an idle, autocommit pool for the access login. Create
+two active synthetic keys on an empty test account with GraphQL access.
+Call `rehearseMeter(pool, digest, otherDigest)` from `test/rehearse-receipt.mjs`.
+It hides successful responses, resubmits the original IDs on fresh connections
+and races eight attempts on one new ID. Expect three completed requests, two
+charges and one refund. Reconcile the returned IDs and monthly total under a
+separate audit login. Delete the disposable database after verification.
+
+A confirmation is evidence of the same recorded outcome, never permission to
+repeat upstream work. An unmarked reservation, mismatched key or outcome,
+pending status or revoked key cannot confirm success. Keep unresolved cases
+for reconciliation. Never invent a new ID after losing a reply. This drill
+does not prove durability after a server crash or across a billing boundary.
