@@ -50,7 +50,8 @@ export async function openSession(id: number, login: string, member = true,
         return generation ? { bookmark, credential, generation } : null;
       },
       session({ session, token }) {
-        return { expires: session.expires, ...token.bookmark as object };
+        return { expires: session.expires, ...token.bookmark as object,
+          ...(enrollment ? { bookmarkGeneration: token.generation } : {}) };
       },
     },
   };

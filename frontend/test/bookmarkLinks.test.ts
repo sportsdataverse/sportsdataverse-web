@@ -138,14 +138,14 @@ test("saved links through the authenticated handlers after a copy", {
   const first = await openSession(1, handle(1));
   const second = await openSession(2, handle(2));
   const replacement = await openSession(2, handle(1));
-  const alice = await first.read();
-  const bob = await second.read();
+  const unbound = await first.read();
+
   const reused = await replacement.read();
   await assert.rejects(enrollFixture(replacement.read, a), /Unverified/);
   await assert.rejects(enrollFixture(replacement.read, b), /Unverified/);
   await assert.rejects(enrollFixture(first.read, { ...a, actor: identity(3).actor }), /Unavailable/);
-  await assert.rejects(enrollFixture(async () => ({ ...alice, expires: "invalid" }), a), /Unverified/);
-  await assert.rejects(enrollFixture(async () => ({ ...alice, expires: new Date(0).toISOString() }), a), /Unverified/);
+  await assert.rejects(enrollFixture(async () => ({ ...unbound, expires: "invalid" }), a), /Unverified/);
+  await assert.rejects(enrollFixture(async () => ({ ...unbound, expires: new Date(0).toISOString() }), a), /Unverified/);
   await admin.query("INSERT INTO sdv_site.members(actor,erased) VALUES ($1,true)", [identity(3).actor]);
   await assert.rejects(enrollFixture(first.read, { ...a, actor: identity(3).actor }), /Unavailable/);
   await enrollFixture(first.read, a);
@@ -155,12 +155,28 @@ test("saved links through the authenticated handlers after a copy", {
   await assert.rejects(admin.query("INSERT INTO sdv_site.bookmark_owners VALUES ($1,$2,$3,true)",
     [identity(3).subject, a.login, b.actor]), { code: "23505" });
 
+  const enrollment = async (subject: string) => {
+    const result = await admin.query(
+      `SELECT replace(o.generation::text,'-','') AS generation
+       FROM sdv_site.bookmark_owners o JOIN sdv_site.members m USING(actor)
+       WHERE o.subject=$1 AND o.verified AND NOT m.erased`, [subject]);
+    return result.rows[0]?.generation;
+  };
+  const signInBound = async (id: number, login: string) =>
+    (await openSession(id, login, true, enrollment)).read();
+  session = unbound;
+  assert.equal((await GET()).status, 403);
+  const beforeWithdrawal = await signInBound(1, handle(1));
+  const bob = await signInBound(2, handle(2));
+
   // Revocation cannot change the binding during a transaction that uses it.
   const lease = await client.connect();
   const adminLease = await admin.connect();
   try {
     await lease.query("BEGIN");
-    await lease.query("SELECT sdv_site.bookmark_actor($1,$2)", [a.subject, a.login]);
+    const held = await lease.query("SELECT sdv_site.bookmark_actor($1,$2,$3) AS actor",
+      [a.subject, a.login, beforeWithdrawal.bookmarkGeneration]);
+    assert.equal(held.rows[0].actor, a.actor);
     await adminLease.query("BEGIN");
     await adminLease.query("SET LOCAL lock_timeout='100ms'");
     await assert.rejects(
@@ -174,24 +190,19 @@ test("saved links through the authenticated handlers after a copy", {
 
   // No reads occur while these browsers are away. A fresh enrollment
   // must not silently reactivate old cookies, even if membership is active again.
-  await admin.query(`CREATE TABLE sdv_site.trial_enrollments (
-    subject text primary key references sdv_site.bookmark_owners,
-    generation uuid not null default gen_random_uuid())`);
-  await admin.query("INSERT INTO sdv_site.trial_enrollments(subject) VALUES ($1),($2)", [a.subject, b.subject]);
-  await assert.rejects(client.query("SELECT * FROM sdv_site.trial_enrollments"), { code: "42501" });
-  const enrollment = async (subject: string) => {
-    const result = await admin.query(
-      `SELECT replace(e.generation::text,'-','') AS generation
-       FROM sdv_site.trial_enrollments e JOIN sdv_site.bookmark_owners o USING(subject)
-       JOIN sdv_site.members m USING(actor)
-       WHERE e.subject=$1 AND o.verified AND NOT m.erased`, [subject]);
-    return result.rows[0]?.generation;
-  };
   const idle = await Promise.all(Array.from({ length: 3 }, () => openSession(1, handle(1), true, enrollment)));
   const unaffected = await openSession(2, handle(2), true, enrollment);
   for (const browser of idle) assert.equal((await browser.read()).user.id, a.subject);
-  await admin.query("DELETE FROM sdv_site.trial_enrollments WHERE subject=$1", [a.subject]);
-  await admin.query("INSERT INTO sdv_site.trial_enrollments(subject) VALUES ($1)", [a.subject]);
+  await admin.query("UPDATE sdv_site.bookmark_owners SET verified=false WHERE subject=$1", [a.subject]);
+  await admin.query("UPDATE sdv_site.bookmark_owners SET verified=true WHERE subject=$1", [a.subject]);
+  // The provider check completed before revocation, but the database
+  // transaction starts after readmission. A stale authenticated result fails.
+  session = beforeWithdrawal;
+  assert.equal((await GET()).status, 403);
+  assert.equal((await post()).status, 403);
+  assert.equal(await remove(oid(1)), 403);
+  const alice = await signInBound(1, handle(1));
+  assert.notEqual(alice.bookmarkGeneration, beforeWithdrawal.bookmarkGeneration);
   for (const browser of idle) {
     readCookie = browser.read;
     assert.equal((await GET()).status, 401);
@@ -203,7 +214,7 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal((await list())[0].owner, a.login);
 
   // A valid cookie must lose access as soon as the provider's view changes.
-  const active = await openSession(1, handle(1));
+  const active = await openSession(1, handle(1), true, enrollment);
   readCookie = active.read;
   assert.equal((await list())[0].owner, a.login);
   active.directory.membership.state = "pending";
@@ -265,11 +276,12 @@ test("saved links through the authenticated handlers after a copy", {
   await admin.query("UPDATE sdv_site.bookmark_owners SET login=$1, verified=false WHERE subject=$2", [renamed,a.subject]);
   assert.equal((await GET()).status, 403);
   await admin.query("UPDATE sdv_site.bookmark_owners SET verified=true WHERE subject=$1", [a.subject]);
+  session = await signInBound(1, handle(4));
   assert.equal((await list())[0].owner, renamed);
   assert.equal(await remove(id), 200);
   session = alice;
   assert.equal((await GET()).status, 403);
-  session = await signIn(1, handle(4));
+  session = await signInBound(1, handle(4));
   await store.erase(a.actor);
   await assert.rejects(enrollFixture(() => signIn(1, handle(4)), { ...a, login: renamed }), /Unavailable/);
   assert.equal((await post()).status, 403);
@@ -278,12 +290,12 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal((await admin.query("SELECT FROM sdv_site.bookmarks")).rowCount, 0);
   // Database failures remain generic and never fall back to a Mongo read.
   session = bob;
-  await admin.query("REVOKE EXECUTE ON FUNCTION sdv_site.bookmark_actor(text,text) FROM sdv_site_client");
+  await admin.query("REVOKE EXECUTE ON FUNCTION sdv_site.bookmark_actor(text,text,text) FROM sdv_site_client");
   try {
     const failed = await GET();
     assert.equal(failed.status, 500);
     assert.deepEqual(await failed.json(), { message: "Database error", success: false });
   } finally {
-    await admin.query("GRANT EXECUTE ON FUNCTION sdv_site.bookmark_actor(text,text) TO sdv_site_client");
+    await admin.query("GRANT EXECUTE ON FUNCTION sdv_site.bookmark_actor(text,text,text) TO sdv_site_client");
   }
 });

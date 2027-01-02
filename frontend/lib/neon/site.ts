@@ -48,8 +48,8 @@ export function siteStore(pool: Pool) {
       await c.query("BEGIN");
       await c.query("SET LOCAL statement_timeout = '3s'");
       const actor = typeof member === "string" ? member : (
-        await c.query<{ actor: string | null }>("SELECT sdv_site.bookmark_actor($1,$2) AS actor", [
-          member.subject, member.login,
+        await c.query<{ actor: string | null }>("SELECT sdv_site.bookmark_actor($1,$2,$3) AS actor", [
+          member.subject, member.login, member.generation,
         ])
       ).rows[0]?.actor;
       if (!actor) throw new UnverifiedBookmarkOwner();

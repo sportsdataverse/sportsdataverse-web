@@ -17,7 +17,13 @@ async function bookmarkMember() {
   // The synthetic roster must verify BOTH fields. Never derive the stable
   // subject from a mutable login or any identifier supplied by a request.
   return {
-    actor: { login: session.login, subject: session.provider === "github" ? session.user?.id : undefined },
+    actor: {
+      login: session.login,
+      subject: session.provider === "github" ? session.user?.id : undefined,
+      // Only the signed synthetic session carries this value. Never read
+      // it from the request or look up a replacement for a stale cookie.
+      generation: "bookmarkGeneration" in session ? session.bookmarkGeneration : undefined,
+    },
     deny: null,
   };
 }

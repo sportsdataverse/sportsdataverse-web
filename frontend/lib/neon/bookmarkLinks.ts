@@ -1,12 +1,13 @@
 // Only internal fixture callers may supply a raw actor. HTTP routes pass
 // the server session, even when a subject is missing, so staging fails closed.
-export type BookmarkOwner = string | { login: string; subject?: string };
+export type BookmarkOwner = string | { login: string; subject?: string; generation?: unknown };
 export class UnverifiedBookmarkOwner extends Error {}
 
 export function requireSyntheticOwner(owner: BookmarkOwner) {
   if (typeof owner === "string") {
     if (!/^fixture-[a-f0-9]{32}$/.test(owner)) throw new Error("Synthetic member required");
   } else if (
+    typeof owner.generation !== "string" || !/^[a-f0-9]{32}$/.test(owner.generation) ||
     typeof owner.subject !== "string" ||
     !/^subject-[a-f0-9]{32}$/.test(owner.subject) ||
     !/^source-[a-f0-9]{24}$/.test(owner.login)
