@@ -5,6 +5,7 @@
 """Cold restore and journal replay on two synthetic loopback clusters."""
 
 import io
+import multiprocessing
 import os
 import secrets
 import socket
@@ -12,7 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from time import monotonic
 
@@ -24,12 +25,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = "sdv_bookmark_trial"
 
 
-def trial_env():
-    env = {
+def system_env():
+    return {
         k: os.environ[k]
         for k in ("PATH", "SystemRoot", "ComSpec", "TEMP", "TMP", "LANG")
         if k in os.environ
     }
+
+
+def trial_env():
+    env = system_env()
     env.update(BOOKMARK_TRIAL_RUN="local", NODE_ENV="test")
     with socket.socket() as source, socket.socket() as peer:
         for prefix, sock in [
@@ -70,7 +75,7 @@ def cluster(env, binaries, data, peer=False, restore=False):
         password_file = data.with_suffix(".pw")
         password_file.write_text(owner)
         run(
-            env,
+            system_env(),
             binaries / "initdb",
             "-U",
             "bookmark_trial",
@@ -85,7 +90,7 @@ def cluster(env, binaries, data, peer=False, restore=False):
         password_file.unlink()
     ctl = binaries / "pg_ctl"
     run(
-        env,
+        system_env(),
         ctl,
         "-w",
         "-D",
@@ -110,7 +115,7 @@ def cluster(env, binaries, data, peer=False, restore=False):
                     c.execute((ROOT / f).read_text(encoding="utf-8"))
         yield
     finally:
-        run(env, ctl, "-w", "-D", data, "stop")
+        run(system_env(), ctl, "-w", "-D", data, "stop")
 
 
 def backup(source, path):
@@ -144,6 +149,62 @@ def recover(path, key, dest):
         archive.extractall(dest, filter="data")
     # The tar data filter may normalize permissions on POSIX.
     (dest / "pg").chmod(0o700)
+
+
+def archive_worker(channel, source, archive, destinations):
+    # A fresh interpreter gets one synthetic directory and a fixed release plan.
+    # No archive key is serialized to the controller, the other worker or Node.
+    with channel:
+        if any(k.startswith(("PG", "BOOKMARK_TRIAL_")) for k in os.environ):
+            raise RuntimeError("Unexpected database environment in custody worker")
+        key = backup(source, archive)
+        channel.send_bytes(b"sealed")
+        for dest in destinations:
+            while True:
+                if channel.recv_bytes(16) != b"release" or dest.exists():
+                    raise RuntimeError("Unexpected recovery request")
+                # Only the first rehearsal restores inside the active directory.
+                # Final releases wait for disposal of *both* original stores.
+                if dest.parent != source.parent and source.parent.exists():
+                    channel.send_bytes(b"held")
+                    continue
+                recover(archive, key, dest)
+                channel.send_bytes(b"ready")
+                break
+
+
+@contextmanager
+def custody_archive(source, archive, *destinations):
+    # Spawn rather than fork, including on POSIX. Other copies' keys and the
+    # controller's PostgreSQL credentials must never be inherited in memory.
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    worker = ctx.Process(
+        target=archive_worker, args=(child, source, archive, destinations)
+    )
+    worker.start()
+    child.close()
+
+    def expect(status):
+        if not parent.poll(90) or parent.recv_bytes(16) != status:
+            raise RuntimeError("Custody worker failed to verify the requested copy")
+
+    def release(*, expect_hold=False):
+        parent.send_bytes(b"release")
+        expect(b"held" if expect_hold else b"ready")
+
+    try:
+        expect(b"sealed")
+        yield release
+        worker.join(timeout=10)
+        if worker.exitcode != 0:
+            raise RuntimeError("Incomplete custody handoff")
+    finally:
+        parent.close()
+        if worker.is_alive():
+            worker.kill()
+        worker.join()
+        worker.close()
 
 
 def provision(env, prefix, password, peer):
@@ -180,11 +241,9 @@ def provision(env, prefix, password, peer):
 
 
 def custody_test(binaries, root, env, copies):
-    started = monotonic()
     restricted = {k: v for k, v in env.items() if not k.endswith(("_OWNER", "_SITE"))}
-    for prefix, archive, key, password, dest in copies:
+    for prefix, password, dest in copies:
         restricted[prefix + "CUSTODIAN"] = password
-        recover(archive, key, dest)
         # A physical backup also restores the old accounts. Quarantine before startup.
         (dest / "pg" / "pg_hba.conf").write_text(
             f"host {DB} bookmark_custodian 127.0.0.1/32 scram-sha-256\n",
@@ -208,14 +267,11 @@ def custody_test(binaries, root, env, copies):
             "--test",
             "test/bookmarkRelay.test.ts",
         )
-        print(f"Two cold copies through non-owner replay: {monotonic() - started:.2f}s")
 
 
 def rehearse(binaries, root):
     env = trial_env()
-    source, peer = root / "source", root / "peer"
-    archive, restored = root / "copy.enc", root / "restored"
-    journal = root / "journal.enc"
+    rollback, journal = root / "rollback", root / "journal"
     writer, reader = secrets.token_hex(24), secrets.token_hex(24)
 
     def test(phase):
@@ -226,35 +282,58 @@ def rehearse(binaries, root):
             "test/bookmarkRelay.test.ts",
         )
 
-    with cluster(env, binaries, peer, peer=True):
-        with cluster(env, binaries, source):
-            test("start")
-            provision(env, "BOOKMARK_TRIAL_", writer, peer=False)
-        key = backup(source, archive)
-    with cluster(env, binaries, peer, peer=True, restore=True):
-        with cluster(env, binaries, source, restore=True):
-            test("forward")
-            test("reverse")
-        test("unavailable")
-        provision(env, "BOOKMARK_TRIAL_PEER_", reader, peer=True)
-    journal_key = backup(peer, journal)
-    with cluster(env, binaries, peer, peer=True, restore=True):
-        started = monotonic()
-        recover(archive, key, restored)
-        with cluster(env, binaries, restored / "pg", restore=True):
-            test("restore")
-            print(
-                f"Local encrypted restore through verified replay: {monotonic() - started:.2f}s"
+    with ExitStack() as custodians:
+        with tempfile.TemporaryDirectory(dir=root) as active:
+            source, peer = Path(active) / "source", Path(active) / "peer"
+            restored = Path(active) / "restored"
+            with cluster(env, binaries, peer, peer=True):
+                with cluster(env, binaries, source):
+                    test("start")
+                    provision(env, "BOOKMARK_TRIAL_", writer, peer=False)
+                release_source = custodians.enter_context(
+                    custody_archive(source, root / "source.enc", restored, rollback)
+                )
+            with cluster(env, binaries, peer, peer=True, restore=True):
+                with cluster(env, binaries, source, restore=True):
+                    test("forward")
+                    test("reverse")
+                test("unavailable")
+                provision(env, "BOOKMARK_TRIAL_PEER_", reader, peer=True)
+            release_journal = custodians.enter_context(
+                custody_archive(peer, root / "journal.enc", journal)
             )
+            with cluster(env, binaries, peer, peer=True, restore=True):
+                started = monotonic()
+                release_source()
+                with cluster(env, binaries, restored / "pg", restore=True):
+                    test("restore")
+                    print(
+                        f"Local encrypted restore through verified replay: {monotonic() - started:.2f}s"
+                    )
+
+            release_source(expect_hold=True)
+            release_journal(expect_hold=True)
+            if rollback.exists() or journal.exists():
+                raise RuntimeError("Early release wrote recovery data")
+            print("Both custody workers refused an early final release")
+
+        # Remove all three disposable data directories before either final release.
+        if Path(active).exists():
+            raise RuntimeError("Original stores still available")
+        started = monotonic()
+        release_source()
+        release_journal()
+    # Both key processes must have exited successfully before server startup.
     custody_test(
         binaries,
         root,
         env,
         [
-            ("BOOKMARK_TRIAL_", archive, key, writer, root / "rollback"),
-            ("BOOKMARK_TRIAL_PEER_", journal, journal_key, reader, root / "journal"),
+            ("BOOKMARK_TRIAL_", writer, rollback),
+            ("BOOKMARK_TRIAL_PEER_", reader, journal),
         ],
     )
+    print(f"Two cold copies through non-owner replay: {monotonic() - started:.2f}s")
 
 
 if __name__ == "__main__":
@@ -266,8 +345,9 @@ if __name__ == "__main__":
         raise SystemExit(
             "Supply the local PostgreSQL bin directory in a disposable test environment"
         )
-    for name in list(os.environ):
-        if name.startswith("PG"):
-            del os.environ[name]
+    # Child interpreters inherit only the minimal operating system context.
+    keep = system_env()
+    os.environ.clear()
+    os.environ.update(keep)
     with tempfile.TemporaryDirectory(prefix="bookmark-recovery-") as tmp:
         rehearse(Path(sys.argv[1]).resolve(strict=True), Path(tmp))
