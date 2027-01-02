@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
@@ -27,20 +28,25 @@ test("GitHub sign-in, session refresh and sign-out through the app's real Auth.j
     process.env = env;
   });
   const calls: string[] = [];
+  let challenge = "";
   let revoked = false;
   t.mock.method(globalThis, "fetch", async (target: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(target, init);
     const url = new URL(req.url);
     const key = req.method + " " + url.origin + url.pathname;
-    calls.push(key);
     if (key === "POST https://github.com/login/oauth/access_token") {
       const body = new URLSearchParams(await req.text());
       assert.equal(body.get("code"), "synthetic-code");
       assert.equal(body.get("redirect_uri"), host + "/api/auth/callback/github");
-      assert.ok(body.get("code_verifier"));
+      const verifier = body.get("code_verifier");
+      assert.ok(verifier);
+      assert.equal(createHash("sha256").update(verifier).digest("base64url"), challenge);
+      calls.push(key);
       return Response.json({ access_token: bearer, token_type: "bearer" });
     }
+    // The app handles lookup failures. Count only calls that passed the transport assertions.
     assert.equal(req.headers.get("Authorization"), "Bearer " + bearer);
+    calls.push(key);
     if (key === "GET https://api.github.com/user") {
       return Response.json({ id: 123, login: "DemoReader", name: "Demo", email: "demo@example.invalid" });
     }
@@ -80,7 +86,9 @@ test("GitHub sign-in, session refresh and sign-out through the app's real Auth.j
   assert.equal(authorize.origin + authorize.pathname, "https://github.com/login/oauth/authorize");
   assert.equal(authorize.searchParams.get("client_id"), "synthetic-client");
   assert.equal(authorize.searchParams.get("scope"), "read:user read:org");
-  assert.ok(authorize.searchParams.get("code_challenge"));
+  assert.equal(authorize.searchParams.get("code_challenge_method"), "S256");
+  challenge = authorize.searchParams.get("code_challenge") ?? "";
+  assert.ok(challenge);
   const result = await visit("callback/github?code=synthetic-code");
   assert.equal(result.headers.get("location"), callbackUrl);
   const session = await (await visit("session")).json();
