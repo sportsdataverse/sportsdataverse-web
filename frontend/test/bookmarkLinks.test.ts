@@ -122,6 +122,7 @@ test("saved links through the authenticated handlers after a copy", {
   const list = async (): Promise<{ _id: string; owner: string }[]> => {
     const response = await GET();
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
     return (await response.json()).message;
   };
   const remove = async (id: string) => (await DELETE(new Request(url + "?id=" + id, { method: "DELETE" }))).status;
@@ -254,6 +255,38 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal((await unaffected.read()).user.id, b.subject);
   readCookie = (await openSession(1, handle(1), true, enrollment)).read;
   assert.equal((await list())[0].owner, a.login);
+
+  // Hold the result after the database transaction. The session can change
+  // before the response, including a different valid member in the same browser.
+  const originalList = store.listBookmarks;
+  for (const next of ["withdraw", "switch", "reenroll", "unavailable"]) {
+    const browser = await openSession(1, handle(1), true, enrollment);
+    readCookie = browser.read;
+    let finished = false;
+    store.listBookmarks = async owner => {
+      const result = await originalList(owner);
+      assert.equal(result.length, 200);
+      finished = true;
+      if (next === "withdraw") browser.directory.membership.state = "pending";
+      if (next === "switch") readCookie = async () => bob;
+      if (next === "reenroll") readCookie = async () => ({ ...alice, bookmarkGeneration: "0".repeat(32) });
+      if (next === "unavailable") browser.directory.available = false;
+      return result;
+    };
+    try {
+      const response = await GET();
+      assert.ok(finished);
+      assert.equal(response.status, next === "switch" || next === "reenroll" ? 403 : 401, next);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      const payload = await response.json();
+      assert.equal(payload.success, false);
+      assert.equal(typeof payload.message, "string");
+      assert.deepEqual(Object.keys(payload).sort(), ["message", "success"]);
+    } finally {
+      store.listBookmarks = originalList;
+      readCookie = undefined;
+    }
+  }
 
   // A valid cookie must lose access as soon as the provider's view changes.
   const active = await openSession(1, handle(1), true, enrollment);

@@ -10,8 +10,8 @@ import { bookmarkSchema } from "@lib/platform/schemas";
  * GET -> own bookmarks | POST -> save one | DELETE ?id= -> remove own.
  */
 
-async function bookmarkMember() {
-  const { session, deny } = await requireMemberApp();
+async function bookmarkMember(mode?: "refresh") {
+  const { session, deny } = await requireMemberApp(mode);
   if (deny) return { deny };
   if (!session.login) return { deny: NextResponse.json({ success: false }, { status: 401 }) };
   // The synthetic roster must verify BOTH fields. Never derive the stable
@@ -35,13 +35,27 @@ function failure(error: unknown) {
   return NextResponse.json({ message: "Database error", success: false }, { status: 500 });
 }
 
+function privateResponse(response: NextResponse) {
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 export async function GET() {
   const { actor, deny } = await bookmarkMember();
-  if (deny) return deny;
+  if (deny) return privateResponse(deny);
   try {
-    return NextResponse.json({ message: await listBookmarks(actor), success: true });
+    const message = await listBookmarks(actor);
+    // The transaction no longer holds the enrollment lock. Recheck the
+    // signed trial session before releasing any rows from that enrollment.
+    if (actor.generation !== undefined) {
+      const current = await bookmarkMember("refresh");
+      if (current.deny) return privateResponse(current.deny);
+      if (current.actor.subject !== actor.subject || current.actor.login !== actor.login ||
+          current.actor.generation !== actor.generation) throw new UnverifiedBookmarkOwner();
+    }
+    return privateResponse(NextResponse.json({ message, success: true }));
   } catch (error) {
-    return failure(error);
+    return privateResponse(failure(error));
   }
 }
 

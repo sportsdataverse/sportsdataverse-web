@@ -125,12 +125,13 @@ export async function requireStaffApp(): Promise<
  * Route-handler gate: `const { session, deny } = await requireMemberApp();
  * if (deny) return deny;` — deny is a ready 401 JSON response.
  */
-export async function requireMemberApp(): Promise<
+export async function requireMemberApp(mode: "cached" | "refresh" = "cached"): Promise<
   | { session: Session; deny: null }
   | { session: null; deny: NextResponse }
 > {
-  const session = await requireOrgMember();
-  if (!session) {
+  // Reads that span a permission change must bypass the React request cache.
+  const session = mode === "refresh" ? await auth() : await requireOrgMember();
+  if (!session?.isOrgMember) {
     return {
       session: null,
       deny: NextResponse.json(

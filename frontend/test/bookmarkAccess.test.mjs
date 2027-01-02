@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { MongoClient } from "mongodb";
+import { registerHooks } from "node:module";
+import { MongoClient, ObjectId } from "mongodb";
 
 import { webRoles, siteIndexes } from "../scripts/web-roles.ts";
 import { ensureWebIndex, ensureIndexSpec } from "../lib/webIndexes.ts";
@@ -109,6 +110,51 @@ async function withBookmarkRoles(run) {
     await run(principals);
   });
 }
+
+// Resolve only the server-side Mongo connection to an authenticated
+// loopback observer. The query and public mapping are the actual repository.
+let source;
+export const connectToDatabase = async () => ({ db: source });
+export const selectedStore = async () => null;
+
+test("the Mongo reader matches the imported 200-row page across a tie and deletion", {
+  skip: !binary, timeout: 60000,
+}, async () => {
+  await withBookmarkRoles(async principals => {
+    const db = dbName(environments[0]);
+    const records = principals.find(x => x.db === db && !x.readOnly).client.db(db).collection(collection);
+    source = principals.find(x => x.db === db && x.readOnly).client.db(db);
+    const hooks = registerHooks({
+      resolve(name, context, next) {
+        if (name === "@lib/mongodb" || name === "../neon/selection.ts")
+          return { shortCircuit: true, url: import.meta.url };
+        return next(name, context);
+      },
+    });
+    try {
+      const { listBookmarks } = await import("../lib/platform/bookmarks.ts");
+      const owner = "synthetic-owner";
+      const expected = Array.from({ length: 201 }, (_, i) => (i + 1).toString(16).padStart(24, "0"));
+      const docs = expected.map(id => ({
+        _id: new ObjectId(id), owner, created_at: "2026-01-01T00:00:00.000Z",
+        name: "Synthetic", tag: "example", assets: [], sql: "select 1",
+      }));
+      await records.insertMany([...docs].reverse());
+      await records.insertOne({ ...docs[0], owner: "other", _id: new ObjectId("0".repeat(24)) });
+      const page = async () => (await listBookmarks(owner)).map(row => row._id);
+      const newer = await records.insertOne({ ...docs[0], _id: new ObjectId("f".repeat(24)),
+        created_at: "2026-01-01T00:00:00.001Z" });
+      assert.deepEqual(await page(), [String(newer.insertedId), ...expected.slice(0, 199)]);
+      assert.equal((await records.deleteOne({ owner, _id: newer.insertedId })).deletedCount, 1);
+      assert.deepEqual(await page(), expected.slice(0, 200));
+      assert.equal((await records.deleteOne({ owner, _id: docs[0]._id })).deletedCount, 1);
+      assert.deepEqual(await page(), expected.slice(1));
+    } finally {
+      hooks.deregister();
+      source = undefined;
+    }
+  });
+});
 
 test("bookmark roles isolate environments, observer, collections and DDL", {
   skip: !binary, timeout: 60000,
