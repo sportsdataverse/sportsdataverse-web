@@ -7,6 +7,22 @@ create table sdv_site.members (
   newsletter_requested boolean not null default false,
   created_at timestamptz not null default now()
 );
+-- A roster is installed by the owner only after independent verification.
+-- Never infer ownership from a mutable login. Lock the accepted binding until
+-- the request commits so a concurrent revocation cannot pass it in flight.
+create table sdv_site.bookmark_owners (
+  subject text primary key check (subject ~ '^subject-[0-9a-f]{32}$'),
+  login text not null unique check (login ~ '^source-[0-9a-f]{24}$'),
+  actor text not null unique references sdv_site.members,
+  verified boolean not null default false
+);
+create function sdv_site.bookmark_actor(principal text, handle text) returns text
+language sql security definer set search_path=pg_catalog as $$
+  select o.actor from sdv_site.bookmark_owners o
+  join sdv_site.members m on m.actor=o.actor
+  where o.subject=principal and o.login=handle and o.verified and not m.erased
+  for share of o for update of m
+$$;
 create table sdv_site.submissions (
   id uuid primary key,
   actor text not null references sdv_site.members,
@@ -70,6 +86,7 @@ create trigger check_bookmark before insert on sdv_site.bookmarks
 revoke all on all tables in schema sdv_site from public,sdv_site_client;
 revoke all on all functions in schema sdv_site from public;
 grant usage on schema sdv_site to sdv_site_client;
+grant execute on function sdv_site.bookmark_actor(text,text) to sdv_site_client;
 grant execute on function sdv_site.open_member(),sdv_site.erase_member() to sdv_site_client;
 grant select(actor,erased),update(newsletter_requested) on sdv_site.members to sdv_site_client;
 grant insert on sdv_site.submissions to sdv_site_client;

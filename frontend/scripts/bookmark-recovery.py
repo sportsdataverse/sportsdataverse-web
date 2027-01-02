@@ -132,6 +132,13 @@ def recover(path, key, dest):
         pass
     else:
         raise RuntimeError("Damaged archive accepted")
+    # A different recovery key must never unlock even an intact backup.
+    try:
+        AESGCM(AESGCM.generate_key(bit_length=256)).decrypt(data[:12], data[12:], None)
+    except InvalidTag:
+        pass
+    else:
+        raise RuntimeError("Unexpected recovery key accepted")
     plain = AESGCM(key).decrypt(data[:12], data[12:], None)
     with tarfile.open(fileobj=io.BytesIO(plain), mode="r:gz") as archive:
         archive.extractall(dest, filter="data")

@@ -1,14 +1,17 @@
 import { ObjectId, type Document, type WithId } from "mongodb";
+import type { BookmarkOwner } from "../neon/bookmarkLinks.ts";
 import { selectedStore } from "../neon/selection.ts";
 import type { BookmarkDoc, BookmarkInput } from "./schemas";
 
 /** Owner-scoped saved Explore queries (`explore_bookmarks` collection). */
 
+const login = (member: BookmarkOwner) => typeof member === "string" ? member : member.login;
 const COLLECTION = "explore_bookmarks";
 
-export async function listBookmarks(owner: string): Promise<BookmarkDoc[]> {
+export async function listBookmarks(member: BookmarkOwner): Promise<BookmarkDoc[]> {
   const store = await selectedStore();
-  if (store) return store.listBookmarks(owner);
+  if (store) return store.listBookmarks(member);
+  const owner = login(member);
   const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   const docs = await db
@@ -30,9 +33,10 @@ export async function listBookmarks(owner: string): Promise<BookmarkDoc[]> {
   }));
 }
 
-export async function insertBookmark(bookmark: BookmarkInput, owner: string): Promise<string> {
+export async function insertBookmark(bookmark: BookmarkInput, member: BookmarkOwner): Promise<string> {
   const store = await selectedStore();
-  if (store) return store.insertBookmark(bookmark, owner);
+  if (store) return store.insertBookmark(bookmark, member);
+  const owner = login(member);
   const { connectToDatabase } = await import("@lib/mongodb");
   const { db } = await connectToDatabase();
   const result = await db.collection(COLLECTION).insertOne({
@@ -44,9 +48,10 @@ export async function insertBookmark(bookmark: BookmarkInput, owner: string): Pr
 }
 
 /** Delete one of the owner's bookmarks; false when not found / not theirs. */
-export async function deleteBookmark(id: string, owner: string): Promise<boolean> {
+export async function deleteBookmark(id: string, member: BookmarkOwner): Promise<boolean> {
   const store = await selectedStore();
-  if (store) return store.deleteBookmark(id, owner);
+  if (store) return store.deleteBookmark(id, member);
+  const owner = login(member);
   const { connectToDatabase } = await import("@lib/mongodb");
   if (!ObjectId.isValid(id)) return false;
   const { db } = await connectToDatabase();
