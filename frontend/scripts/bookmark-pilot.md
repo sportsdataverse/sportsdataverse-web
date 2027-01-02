@@ -67,3 +67,10 @@ Use the operator-only observeRetirement helper in scripts/retirement.mjs with th
 Track connection closures separately. If the retained socket changed, repeat the exercise. A transport error, metadata change, sign-in page or fixed wait cannot establish retirement. Keep the application fenced until all old pools are drained and the replacement is confirmed. Never run this exercise on the active site.
 
 With admission closed after a restore, reconcile erasures and the owner roster against a current independent record. Invalidate all restored sessions and rotate every recovered enrollment before reopening. A restored database can contain previously withdrawn approvals. If the independent history is unavailable, keep access closed.
+### Older website builds during credential rotation
+
+The offline compatibleWebRole helper describes the transitional website login. Bind it to one named application database and one cluster only. Builds that still call createIndex need that action on seven specific collections. Atlas grants the action per collection, so it cannot restrict the caller to the nine expected index definitions. Verify those definitions separately. The regular trial role keeps index creation disabled.
+
+Before changing a binding, verify every consumer and the current source revision. Rehearse first use on an empty isolated database, including both expiring workspace collections. Reject access to unrelated collections. Keep a tested fallback release using the replacement login. Verify fresh and retained clients, check public reads against a baseline, and confirm the database name and unrelated environment settings have not changed.
+
+After a release using precreated indexes is proven, remove the compatibility grants. Retire the old identity only after its consumers have moved or stopped. Old deployment snapshots may retain a prior value, so prevent a rollback to builds with a retired login.
