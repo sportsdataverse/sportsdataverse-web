@@ -23,3 +23,18 @@ test("membership withdrawal invalidates six independent sessions without affecti
   const reenrolled = await openSession(id, login);
   assert.equal((await reenrolled.read()).user.id, before[0].user.id);
 });
+
+test("unavailable or stale enrollment cannot renew an idle session", async () => {
+  let generation: unknown = "1".repeat(32);
+  const read = async () => {
+    if (generation instanceof Error) throw generation;
+    return generation;
+  };
+  for (const next of [undefined, "invalid", "2".repeat(32), new Error("unavailable")]) {
+    generation = "1".repeat(32);
+    const session = await openSession(123, "trial-member", true, read);
+    assert.equal((await session.read()).isOrgMember, true);
+    generation = next;
+    assert.equal(await session.read(), null);
+  }
+});

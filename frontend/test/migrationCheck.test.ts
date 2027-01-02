@@ -39,6 +39,13 @@ test("a report cannot relax the recovery targets or substitute totals for reconc
   hold({ drill: { ...sample.drill, timeTargetSeconds: 901 } });
   hold({ drill: { ...sample.drill, elapsedSeconds: 901 } });
   hold({ drill: { ...sample.drill, recoveryTargetSeconds: 1, recoveryPointSeconds: 1 } });
+  hold({ custody: undefined });
+  hold({ custody: { ...sample.custody, restoredBy: sample.custody.capturedBy } });
+  for (const key of ["separateStorage", "originalAccountDisabled", "originalMachineUnavailable",
+    "separateKeyAccess", "alteredCopyRejected"]) {
+    hold({ custody: { ...sample.custody, [key]: false } });
+  }
+  assert.throws(() => migrationCheck({ ...sample, custody: { ...sample.custody, capturedBy: 0 } }));
   hold({ receipts: undefined });
   hold({ receipts: { ...sample.receipts, acknowledged: 0, matched: 0 } });
   hold({ receipts: { ...sample.receipts, matched: 39 } });

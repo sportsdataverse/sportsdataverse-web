@@ -87,3 +87,20 @@ export async function enrollFixture(
     await admin.end();
   }
 }
+
+// Bind a disposable Auth.js token to the current reviewed enrollment. The
+// generation is server-side and never comes from a form, client or identity
+// claim. Idle sessions must also expire after withdrawal and readmission.
+export async function checkEnrollment(
+  subject: string,
+  read: (subject: string) => Promise<unknown>,
+  prior: { generation: unknown } | null,
+): Promise<string | null> {
+  try {
+    const current = await read(subject);
+    if (typeof current !== "string" || !/^[0-9a-f]{32}$/.test(current)) return null;
+    return prior === null || prior.generation === current ? current : null;
+  } catch {
+    return null;
+  }
+}
