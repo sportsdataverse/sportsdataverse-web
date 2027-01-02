@@ -19,3 +19,23 @@ Run `node --test test/bookmarkLinks.test.ts` for identifier and sign-in checks. 
 The sign-in exercise reads the simulated account profile and active organization membership again on each session request, using the same synthetic credential for both. A lookup outage, missing membership, different organization, changed account ID or renamed handle clears the browser session. A new login still needs the reviewed roster binding. No credential appears in the session response.
 
 The offline operator step in `scripts/bookmark-auth.ts` requests a fresh server session alongside an independently reviewed fixture roster. Never expose it as a route or accept a client-supplied session or roster. It inserts one new binding for an active actor, refusing duplicates, expired sessions and mismatches. The real membership guard and bookmark handlers then use the restricted role on loopback. The deployed callback remains unchanged. Real provider checks, membership refresh, safe retry limits and independent owner review remain prerequisites for enrollment outside this trial. A cleared browser cookie does not demonstrate global session revocation.
+
+### Disposable PostgreSQL connection test
+
+Run `node --test test/managed-reconnect.test.mjs` from frontend for offline refusal checks.
+For an integration run use only a fresh, isolated PostgreSQL 17 writer named
+`sdv_synthetic_ha`. Install `schema.sql` as the test schema owner with the
+restricted roles above. Do not use a shared, customer or application database.
+Check the target against the trial resource ID outside the test and require
+verified TLS for hosted connections. Role and database names alone cannot
+establish isolation.
+
+Import `testBookmarkReconnect` from `./test/managed-reconnect.mjs`.
+Pass an async function taking a role name and returning a newly connected
+`pg.Client` for that role. Use dedicated logins with no administrative privileges
+or inherited grants. Set finite connection and statement timeouts. Each call
+closes its own connection, including when a transaction is interrupted.
+Use only the site client. The test verifies rollback, owner isolation, duplicate
+saves and erasure. A synthetic erasure marker remains after success.
+Discard the test database after the run. A successful reconnect does not
+establish provider failover, replication durability or recovery time.
