@@ -17,7 +17,8 @@ export async function listBookmarks(member: BookmarkOwner): Promise<BookmarkDoc[
   const docs = await db
     .collection(COLLECTION)
     .find({ owner })
-    .sort({ created_at: -1 })
+    // The imported UUID preserves ObjectId order for timestamp ties.
+    .sort({ created_at: -1, _id: 1 })
     .limit(200)
     .toArray();
   // Whitelist the contract fields — a spread would leak anything else that
