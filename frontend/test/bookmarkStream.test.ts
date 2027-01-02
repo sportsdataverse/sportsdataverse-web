@@ -44,6 +44,30 @@ test("shadow roster rejects ambiguous mappings, revocation and observed changes"
     failures:0, late:0, active:0, trafficAuthorized:false });
 });
 
+test("withdrawal cancels all reads for one owner and holds their slots until settlement", async () => {
+  const seen: [string, AbortSignal][] = [];
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const observer = shadowObserver([a,b], async (actor, signal) => {
+    seen.push([actor, signal]);
+    await wait;
+    if (signal.aborted && signal === seen[0][1]) throw new Error("cancelled");
+    return [];
+  }, 1000, 3);
+  for (const row of [a,b,a]) observer.observe(row.legacy, []);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  observer.revoke(a.legacy);
+  observer.revoke(a.legacy);
+  observer.observe(b.legacy, []);
+  observer.observe(a.legacy, []);
+  release();
+  await drain(observer);
+  assert.deepEqual(seen.map(([actor, signal]) => [actor, signal.aborted]),
+    [[a.actor,true],[b.actor,false],[a.actor,true]]);
+  assert.deepEqual(observer.counts(), { skipped:3, busy:1, matches:1, differences:0,
+    failures:0, late:0, active:0, trafficAuthorized:false });
+});
+
 test("failed, busy and late shadow calls never return private input", async () => {
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
