@@ -12,6 +12,7 @@ import { billingOwner, checkoutEnabled } from "@lib/billing";
 import { isFlagOn } from "@lib/flagGate";
 import { audience } from "@lib/flags";
 import { platformSession } from "@lib/platform/auth";
+import { commercialReview } from "@lib/commercialReview";
 import { isStaff } from "@lib/staff";
 import { PROSE_MEASURE } from "@lib/prose";
 import { CHECKOUT_TIERS, ENTERPRISE_TERMS, LIVE_LEAGUES, NOT_SOLD, TIERS, fmtCalls, labelList } from "@lib/tiers";
@@ -176,6 +177,11 @@ export default async function PricingPage() {
         })}
       </div>
 
+      {commercialReview(session) && (
+        <Link className="mt-6 inline-flex min-h-11 items-center underline" href="/pricing/commercial">
+          Review commercial use · Staff draft
+        </Link>
+      )}
       <section className="mt-14">
         <h2 className="font-display text-2xl font-semibold uppercase tracking-wide">Not in any plan</h2>
         <div className={PROSE_MEASURE}>
