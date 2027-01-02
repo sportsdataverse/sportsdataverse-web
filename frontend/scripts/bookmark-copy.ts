@@ -10,7 +10,7 @@ const identity = z.object({
   _id: z.string().regex(/^[0-9a-f]{24}$/),
   owner: z.string().regex(/^fixture-[0-9a-f]{32}$/),
 });
-const saved = bookmarkSchema.extend({
+export const saved = bookmarkSchema.extend({
   ...identity.shape,
   created_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/).refine(value => {
     const time = Date.parse(value);
@@ -71,7 +71,7 @@ function prefix(plan: ReturnType<typeof prepareCopy>, cursor: number) {
   return digest(plan.journal.slice(0, Math.max(0, cursor - (plan.actions.length - plan.journal.length))));
 }
 
-function localPool(role: "bookmark_trial" | "sdv_site_client") {
+export function localPool(role: "bookmark_trial" | "sdv_site_client") {
   const port = Number(process.env.BOOKMARK_TRIAL_PORT);
   const password = process.env[role === "bookmark_trial" ? "BOOKMARK_TRIAL_OWNER" : "BOOKMARK_TRIAL_SITE"];
   if (process.env.NODE_ENV !== "test" || process.env.BOOKMARK_TRIAL_RUN !== "local" || process.env.VERCEL || !password ||
