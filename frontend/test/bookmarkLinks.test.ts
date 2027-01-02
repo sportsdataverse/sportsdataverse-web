@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import { bookmarkRoute } from "../scripts/private-bookmarks.mjs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { publicId, storageId } from "../lib/neon/bookmarkLinks.ts";
@@ -169,6 +173,42 @@ test("saved links through the authenticated handlers after a copy", {
   const beforeWithdrawal = await signInBound(1, handle(1));
   const bob = await signInBound(2, handle(2));
 
+  // Use a distinct login that can only call the bookmark ID projection.
+  const password = randomBytes(32).toString("hex");
+  await admin.query("CREATE ROLE sdv_route_reader LOGIN NOINHERIT PASSWORD '" + password + "'");
+  await admin.query(await readFile(new URL("../scripts/private-bookmarks.sql", import.meta.url), "utf8"));
+  const reader = new Pool({ host: "127.0.0.1", port: Number(process.env.BOOKMARK_TRIAL_PORT),
+    database: "sdv_bookmark_trial", user: "sdv_route_reader", password,
+    ssl: false, max: 1, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
+  t.after(() => reader.end());
+  for (const sql of ["SELECT * FROM sdv_site.bookmarks", "SELECT sdv_site.erase_member()",
+    "UPDATE sdv_site.private_lease SET issued=clock_timestamp()"]) {
+    await assert.rejects(reader.query(sql), { code: "42501" });
+  }
+  const key = randomBytes(32).toString("hex");
+  const gateway = bookmarkRoute(reader, { key, expires: Date.now() + 120000,
+    subject: a.subject, login: a.login, generation: beforeWithdrawal.bookmarkGeneration });
+  const privateRead = async (principal: typeof beforeWithdrawal) => {
+    assert.ok(principal.isOrgMember && principal.bookmarkGeneration);
+    return gateway(new Request("https://private.invalid/v1/sdv/bookmarks", {
+      headers: { authorization: "Bearer " + key, "x-trial-login": principal.login,
+        "x-trial-subject": principal.user.id, "x-trial-generation": principal.bookmarkGeneration },
+    }));
+  };
+  assert.equal((await privateRead(beforeWithdrawal)).status, 403);
+  await admin.query("INSERT INTO sdv_site.private_lease(principal,handle,enrollment) VALUES ($1,$2,$3)",
+    [a.subject, a.login, beforeWithdrawal.bookmarkGeneration]);
+  const other = await reader.query("SELECT sdv_site.private_bookmarks($1,$2,$3) AS result",
+    [b.subject, b.login, bob.bookmarkGeneration]);
+  assert.equal(other.rows[0].result, null);
+  const visible = await privateRead(beforeWithdrawal);
+  assert.equal(visible.status, 200);
+  assert.deepEqual(await visible.json(), { ids: source.slice(0, 200).map(row => mappedId(row._id)) });
+  assert.equal((await privateRead(bob)).status, 403);
+  await admin.query("UPDATE sdv_site.private_lease SET issued=clock_timestamp()-interval '16 minutes'");
+  assert.equal((await privateRead(beforeWithdrawal)).status, 403);
+  await admin.query("UPDATE sdv_site.private_lease SET issued=clock_timestamp()");
+
   // Revocation cannot change the binding during a transaction that uses it.
   const lease = await client.connect();
   const adminLease = await admin.connect();
@@ -203,6 +243,8 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal(await remove(oid(1)), 403);
   const alice = await signInBound(1, handle(1));
   assert.notEqual(alice.bookmarkGeneration, beforeWithdrawal.bookmarkGeneration);
+  assert.equal((await privateRead(beforeWithdrawal)).status, 403);
+  assert.equal((await privateRead(alice)).status, 403);
   for (const browser of idle) {
     readCookie = browser.read;
     assert.equal((await GET()).status, 401);
