@@ -110,13 +110,44 @@ async function reverse() {
   assert.equal((await relayPage(true)).pending,0);
 }
 
-async function recover(restored: boolean) {
+async function checkCustody() {
+  for (const peer of [false,true]) {
+    const prefix = peer ? "BOOKMARK_TRIAL_PEER_" : "BOOKMARK_TRIAL_";
+    assert.equal(process.env[prefix+"OWNER"],undefined);
+    assert.equal(process.env[prefix+"SITE"],undefined);
+    const pool = localPool("bookmark_custodian",peer);
+    try {
+      const result = await pool.query(
+        "SELECT current_user AS actor, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, " +
+        "pg_has_role('bookmark_trial','MEMBER') AS owns FROM pg_roles WHERE rolname=current_user");
+      assert.deepEqual(result.rows,[{actor:"bookmark_custodian",rolsuper:false,
+        rolbypassrls:false,rolcreatedb:false,rolcreaterole:false,owns:false}]);
+      const denied = [
+        "SELECT * FROM sdv_site.submissions LIMIT 0",
+        "UPDATE sdv_site.bookmark_owners SET verified=false WHERE false",
+        "DELETE FROM trial.removed WHERE false",
+        "DELETE FROM trial.events WHERE false",
+      ];
+      if (peer) denied.push("UPDATE trial.control SET phase='target' WHERE false",
+        "DELETE FROM sdv_site.bookmarks WHERE false");
+      for (const sql of denied) await assert.rejects(pool.query(sql),{code:"42501"});
+    } finally {
+      await pool.end();
+    }
+  }
+}
+
+async function recover(restored: boolean, custody = false) {
   // A cold source backup taken after sealing is safe to catch up, never to
   // activate on age alone. A restarted current receiver must not apply twice.
   await assert.rejects(writeBatch("returned",[save(253,c)]));
   if (restored) await assert.rejects(relayPage(true,true));
   assert.equal((await relayPage(true)).pending,0);
-  if (restored) {
+  if (custody) {
+    // Losing the reply to the replay commit must not duplicate the three events.
+    assert.equal((await relayPage(true)).pending,0);
+    assert.equal(await locked(async (_,state)=>state.applied),255);
+  } else if (restored) {
     // Rotate the verified subject on the peer after the backup. Block stale ownership.
     const next = "subject-" + "d".repeat(32);
     const rotate = (peer: boolean) => locked(db => db.query(
@@ -142,6 +173,10 @@ test("relay an independent journal between two disposable clusters",
     if (phase==="start") return start();
     if (phase==="forward") return forward();
     if (phase==="reverse") return reverse();
+    if (phase==="custody") {
+      await checkCustody();
+      return recover(true,true);
+    }
     if (phase==="unavailable") {
       // The receiving cluster is stopped. Keep the sealed target closed.
       await assert.rejects(relayPage(true,true));
