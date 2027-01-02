@@ -4,6 +4,8 @@ import test from "node:test";
 import { publicId, storageId } from "../lib/neon/bookmarkLinks.ts";
 import { siteStore } from "../lib/neon/site.ts";
 import { copyBatch, localPool, mappedId } from "../scripts/bookmark-copy.ts";
+import { enrollFixture, githubFixture } from "../scripts/bookmark-auth.ts";
+import { signIn } from "./bookmarkSignIn.ts";
 
 const oid = (i: number) => i.toString(16).padStart(24, "0");
 const identity = (i: number) => ({
@@ -27,6 +29,26 @@ test("legacy links have a canonical reversible UUID representation", () => {
   for (const invalid of ["", oid(1) + " ", oid(0).slice(1), "Z".repeat(24), "undefined"]) {
     assert.equal(storageId(invalid), null);
   }
+});
+
+test("the verified provider account keeps the same subject across logins", async () => {
+  const account = { provider: "github", type: "oauth", providerAccountId: "1" };
+  const profile = { id: 1, login: a.login };
+  for (const invalid of [
+    { ...account, provider: "google" }, { ...account, type: "credentials" },
+    { ...account, providerAccountId: "01" }, { ...account, providerAccountId: "2" },
+  ]) assert.equal(githubFixture(invalid, profile, true), null);
+  for (const id of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", null]) {
+    assert.equal(githubFixture({ ...account, providerAccountId: String(id) }, { ...profile, id }, true), null);
+  }
+  assert.equal(githubFixture(account, undefined, true), null);
+  assert.equal(githubFixture(account, { ...profile, login: "ordinary" }, true), null);
+  assert.equal(await signIn(1, a.login, false), null);
+  const { expires, ...principal } = await signIn(1, a.login);
+  assert.ok(Date.parse(expires) > Date.now());
+  assert.deepEqual(principal, member(a));
+  assert.equal((await signIn(1, b.login)).user.id, a.subject);
+  assert.equal((await signIn(2, a.login)).user.id, b.subject);
 });
 
 // Inject just the server session and local pool. Exercise the real membership
@@ -76,9 +98,19 @@ test("saved links through the authenticated handlers after a copy", {
   }));
   assert.ok((await copyBatch(source, [], 201, 201)).complete);
   await admin.query("INSERT INTO sdv_site.members(actor) VALUES ($1)", [b.actor]);
-  for (const { login, subject, actor } of [a,b]) {
-    await admin.query("INSERT INTO sdv_site.bookmark_owners VALUES ($1,$2,$3,true)", [subject,login,actor]);
-  }
+  const alice = await signIn(1, a.login);
+  const bob = await signIn(2, b.login);
+  const reused = await signIn(2, a.login);
+  await assert.rejects(enrollFixture(reused, a), /Unverified/);
+  await assert.rejects(enrollFixture(reused, b), /Unverified/);
+  await assert.rejects(enrollFixture(alice, { ...a, actor: identity(3).actor }), /Unavailable/);
+  await assert.rejects(enrollFixture({ ...alice, expires: "invalid" }, a), /Unverified/);
+  await assert.rejects(enrollFixture({ ...alice, expires: new Date(0).toISOString() }, a), /Unverified/);
+  await admin.query("INSERT INTO sdv_site.members(actor,erased) VALUES ($1,true)", [identity(3).actor]);
+  await assert.rejects(enrollFixture(alice, { ...a, actor: identity(3).actor }), /Unavailable/);
+  await enrollFixture(alice, a);
+  await enrollFixture(bob, b);
+  await assert.rejects(enrollFixture(alice, a), /Unavailable/);
   await assert.rejects(client.query("SELECT * FROM sdv_site.bookmark_owners"), { code: "42501" });
   await assert.rejects(admin.query("INSERT INTO sdv_site.bookmark_owners VALUES ($1,$2,$3,true)",
     [identity(3).subject, a.login, b.actor]), { code: "23505" });
@@ -105,7 +137,7 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal(await remove(oid(1)), 401);
   assert.equal((await post()).status, 401);
   for (const invalid of [
-    { ...member(b), login: a.login }, { ...member(a), provider: "other" },
+    reused, { ...member(a), provider: "other" },
     { ...member(a), user: { id: "" } }, member(identity(3)),
   ]) {
     session = invalid;
@@ -113,12 +145,12 @@ test("saved links through the authenticated handlers after a copy", {
     assert.equal(await remove(oid(1)), 403);
     assert.equal((await post()).status, 403);
   }
-  session = member(b);
+  session = bob;
   assert.deepEqual(await list(), []);
   assert.equal(await remove(oid(1)), 404);
   assert.equal(await remove(mappedId(oid(1))), 404);
 
-  session = member(a);
+  session = alice;
   const saved = await list();
   assert.deepEqual(saved.map(x=>x._id),source.slice(0,200).map(x=>x._id));
   assert.ok(saved.every(x => x.owner === a.login));
@@ -143,29 +175,30 @@ test("saved links through the authenticated handlers after a copy", {
     "SELECT actor,created_at=date_trunc('milliseconds',created_at) AS precise " +
       "FROM sdv_site.bookmarks WHERE id=$1", [mappedId(id)]);
   assert.deepEqual(check.rows, [{ actor: a.actor, precise: true }]);
-  session = member(b);
+  session = bob;
   assert.deepEqual(await list(), []);
   assert.equal(await remove(id), 404);
 
   // A login change is never inferred. Reverify it using the same subject.
   const renamed = identity(4).login;
-  session = { ...member(a), login: renamed };
+  session = await signIn(1, renamed);
   assert.equal((await GET()).status, 403);
   await admin.query("UPDATE sdv_site.bookmark_owners SET login=$1, verified=false WHERE subject=$2", [renamed,a.subject]);
   assert.equal((await GET()).status, 403);
   await admin.query("UPDATE sdv_site.bookmark_owners SET verified=true WHERE subject=$1", [a.subject]);
   assert.equal((await list())[0].owner, renamed);
   assert.equal(await remove(id), 200);
-  session = member(a);
+  session = alice;
   assert.equal((await GET()).status, 403);
-  session = { ...member(a), login: renamed };
+  session = await signIn(1, renamed);
   await store.erase(a.actor);
+  await assert.rejects(enrollFixture(await signIn(1, renamed), { ...a, login: renamed }), /Unavailable/);
   assert.equal((await post()).status, 403);
   assert.equal((await GET()).status, 403);
   assert.equal(await remove(oid(1)), 403);
   assert.equal((await admin.query("SELECT FROM sdv_site.bookmarks")).rowCount, 0);
   // Database failures remain generic and never fall back to a Mongo read.
-  session = member(b);
+  session = bob;
   await admin.query("REVOKE EXECUTE ON FUNCTION sdv_site.bookmark_actor(text,text) FROM sdv_site_client");
   try {
     const failed = await GET();
