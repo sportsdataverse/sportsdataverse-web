@@ -22,16 +22,24 @@ export function shadowObserver(roster: Binding[], read: Reader, budgetMs = 100, 
     if (row.approved === true && row.erased === false) allowed.set(row.legacy, row.actor);
   }
 
-  let active = 0;
+  const pending = new Map<AbortController, string>();
   const counts = { skipped: 0, busy: 0, matches: 0, differences: 0, failures: 0, late: 0 };
   return {
-    revoke(owner: string) { allowed.delete(owner); },
+    revoke(owner: string) {
+      allowed.delete(owner);
+      for (const [controller, subject] of pending) {
+        if (owner === subject && !controller.signal.aborted) {
+          counts.skipped++;
+          controller.abort();
+        }
+      }
+    },
     observe(owner: string, visible: BookmarkDoc[]) {
       const actor = allowed.get(owner);
       if (!actor) { counts.skipped++; return; }
-      if (active >= concurrency) { counts.busy++; return; }
-      active++;
+      if (pending.size >= concurrency) { counts.busy++; return; }
       const controller = new AbortController();
+      pending.set(controller, owner);
       const deadline = performance.now() + budgetMs;
       function expired() {
         if (!controller.signal.aborted) {
@@ -43,7 +51,7 @@ export function shadowObserver(roster: Binding[], read: Reader, budgetMs = 100, 
       // Even an adapter ignoring cancellation retains its slot until completion.
       setImmediate(async () => {
         try {
-          if (!allowed.has(owner)) { counts.skipped++; return; }
+          if (controller.signal.aborted) return;
           if (performance.now() >= deadline) return expired();
           if (visible.length > 200) throw new Error();
           const expected = visible.map(row => {
@@ -53,18 +61,18 @@ export function shadowObserver(roster: Binding[], read: Reader, budgetMs = 100, 
           });
           if (performance.now() >= deadline) return expired();
           const actual = await read(actor, controller.signal);
-          if (performance.now() >= deadline || controller.signal.aborted) return expired();
-          if (!allowed.has(owner)) { counts.skipped++; return; }
+          if (performance.now() >= deadline) return expired();
+          if (controller.signal.aborted) return;
           if (isDeepStrictEqual(actual, expected)) counts.matches++;
           else counts.differences++;
         } catch {
           if (!controller.signal.aborted) counts.failures++;
         } finally {
           clearTimeout(timer);
-          active--;
+          pending.delete(controller);
         }
       });
     },
-    counts: () => ({ ...counts, active, trafficAuthorized: false }),
+    counts: () => ({ ...counts, active: pending.size, trafficAuthorized: false }),
   };
 }

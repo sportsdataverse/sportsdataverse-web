@@ -118,46 +118,64 @@ def cluster(env, binaries, data, peer=False, restore=False):
         run(system_env(), ctl, "-w", "-D", data, "stop")
 
 
-def backup(source, path):
+def backup(source, path, context):
     # A sealed, stopped cluster. Never store the disposable key in the archive.
     key = AESGCM.generate_key(bit_length=256)
     nonce = secrets.token_bytes(12)
     plain = io.BytesIO()
     with tarfile.open(fileobj=plain, mode="w:gz") as archive:
         archive.add(source, arcname="pg")
-    path.write_bytes(nonce + AESGCM(key).encrypt(nonce, plain.getvalue(), None))
+    path.write_bytes(nonce + AESGCM(key).encrypt(nonce, plain.getvalue(), context))
     return key
 
 
-def recover(path, key, dest):
+def recover(path, key, dest, context):
     data = path.read_bytes()
     try:
-        AESGCM(key).decrypt(data[:12], data[12:-1], None)
+        AESGCM(key).decrypt(data[:12], data[12:-1], context)
     except InvalidTag:
         pass
     else:
         raise RuntimeError("Damaged archive accepted")
     # A different recovery key must never unlock even an intact backup.
     try:
-        AESGCM(AESGCM.generate_key(bit_length=256)).decrypt(data[:12], data[12:], None)
+        AESGCM(AESGCM.generate_key(bit_length=256)).decrypt(data[:12], data[12:], context)
     except InvalidTag:
         pass
     else:
         raise RuntimeError("Unexpected recovery key accepted")
-    plain = AESGCM(key).decrypt(data[:12], data[12:], None)
+    try:
+        AESGCM(key).decrypt(data[:12], data[12:], context + b"-different-run")
+    except InvalidTag:
+        pass
+    else:
+        raise RuntimeError("Wrong recovery context accepted")
+    plain = AESGCM(key).decrypt(data[:12], data[12:], context)
     with tarfile.open(fileobj=io.BytesIO(plain), mode="r:gz") as archive:
         archive.extractall(dest, filter="data")
     # The tar data filter may normalize permissions on POSIX.
     (dest / "pg").chmod(0o700)
 
 
-def archive_worker(channel, source, archive, destinations):
-    # A fresh interpreter gets one synthetic directory and a fixed release plan.
-    # No archive key is serialized to the controller, the other worker or Node.
+def isolated():
+    if any(k.startswith(("PG", "BOOKMARK_TRIAL_")) for k in os.environ):
+        raise RuntimeError("Unexpected database environment in custody worker")
+
+
+def seal_worker(output, source, archive, context):
+    # Only this process and the preassigned receiver see this one-time key.
+    with output:
+        isolated()
+        output.send_bytes(backup(source, archive, context))
+
+
+def release_worker(channel, input_pipe, source, archive, context, destinations):
     with channel:
-        if any(k.startswith(("PG", "BOOKMARK_TRIAL_")) for k in os.environ):
-            raise RuntimeError("Unexpected database environment in custody worker")
-        key = backup(source, archive)
+        isolated()
+        with input_pipe:
+            key = input_pipe.recv_bytes(32)
+        if len(key) != 32:
+            raise RuntimeError("Incomplete key transfer")
         channel.send_bytes(b"sealed")
         for dest in destinations:
             while True:
@@ -168,7 +186,7 @@ def archive_worker(channel, source, archive, destinations):
                 if dest.parent != source.parent and source.parent.exists():
                     channel.send_bytes(b"held")
                     continue
-                recover(archive, key, dest)
+                recover(archive, key, dest, context)
                 channel.send_bytes(b"ready")
                 break
 
@@ -179,11 +197,13 @@ def custody_archive(source, archive, *destinations):
     # controller's PostgreSQL credentials must never be inherited in memory.
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe()
+    receiver, sender = ctx.Pipe(duplex=False)
+    context = archive.name.encode("ascii") + secrets.token_bytes(16)
     worker = ctx.Process(
-        target=archive_worker, args=(child, source, archive, destinations)
+        target=release_worker,
+        args=(child, receiver, source, archive, context, destinations),
     )
-    worker.start()
-    child.close()
+    sealer = ctx.Process(target=seal_worker, args=(sender, source, archive, context))
 
     def expect(status):
         if not parent.poll(90) or parent.recv_bytes(16) != status:
@@ -194,17 +214,28 @@ def custody_archive(source, archive, *destinations):
         expect(b"held" if expect_hold else b"ready")
 
     try:
+        worker.start()
+        receiver.close()
+        child.close()
+        sealer.start()
+        sender.close()
         expect(b"sealed")
+        sealer.join(timeout=10)
+        if sealer.exitcode != 0:
+            raise RuntimeError("Archive process still active or failed")
         yield release
         worker.join(timeout=10)
         if worker.exitcode != 0:
             raise RuntimeError("Incomplete custody handoff")
     finally:
-        parent.close()
-        if worker.is_alive():
-            worker.kill()
-        worker.join()
-        worker.close()
+        for endpoint in (parent, child, receiver, sender):
+            endpoint.close()
+        for process in (sealer, worker):
+            if process.pid is not None:
+                if process.is_alive():
+                    process.kill()
+                process.join()
+            process.close()
 
 
 def provision(env, prefix, password, peer):
