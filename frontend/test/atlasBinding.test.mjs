@@ -76,3 +76,36 @@ test("Atlas payloads grant exactly the site actions, with no wildcard, cluster o
     }
   }
 });
+
+function hosted(e) {
+  const fields = sample(e, "1".repeat(72));
+  const { uri, db } = atlasBinding(fields);
+  delete fields["SDV_ATLAS_" + e.toUpperCase() + "_PASSWORD"];
+  return { ...fields, MONGODB_URI: uri + "&maxPoolSize=2", DB_NAME: db };
+}
+
+test("standard names require the exact matching trial and bounded client", () => {
+  for (const e of stages) {
+    const fields = hosted(e);
+    const other = hosted(stages.find(t => t !== e));
+    const uri = fields.MONGODB_URI;
+    assert.deepEqual(atlasBinding(fields), { uri, db: fields.DB_NAME, isolated: true });
+    assert.throws(() => atlasBinding({ VERCEL_ENV: "production", MONGODB_URI: uri, DB_NAME: "production" }));
+    assert.throws(() => atlasBinding({ VERCEL_ENV: "production", ...shared, DB_NAME: fields.DB_NAME }));
+    const client = new MongoClient(uri);
+    assert.equal(client.options.maxPoolSize, 2);
+    assert.equal(client.options.tls, true);
+    assert.equal(client.options.srvHost, fields["SDV_ATLAS_" + e.toUpperCase() + "_HOST"]);
+    for (const wrong of [
+      other.MONGODB_URI, uri.replace("_runtime", "_maintenance"), uri.replace("example", "another"),
+      uri.replace("tls=true", "tls=false"), uri.replace("=2", "=20"), uri + "&directConnection=true",
+      uri.replace("1".repeat(72), "1".repeat(71)), uri.replace("1".repeat(72), "1".repeat(71) + "@"),
+    ]) assert.throws(() => atlasBinding({ ...fields, MONGODB_URI: wrong }), { message: "Invalid isolated MongoDB binding" });
+    for (const delta of [
+      { DB_NAME: other.DB_NAME }, { DB_NAME: undefined }, { MONGODB_URI: undefined },
+      { ["SDV_ATLAS_" + e.toUpperCase() + "_PASSWORD"]: "1".repeat(72) },
+      { VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production" },
+      { MONGODB_INDEX_MODE: undefined },
+    ]) assert.throws(() => atlasBinding({ ...fields, ...delta }));
+  }
+});
