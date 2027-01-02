@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Auth, customFetch, type AuthConfig } from "@auth/core";
 import GitHub from "@auth/core/providers/github";
-import { githubFixture, refreshFixture } from "../scripts/bookmark-auth.ts";
+import { checkEnrollment, githubFixture, refreshFixture } from "../scripts/bookmark-auth.ts";
 
 const origin = "https://fixture.invalid";
 const issuer = "https://provider.invalid";
 
 // Auth.js handles the CSRF, PKCE, state, callback and encrypted session cookie.
 // Only the provider and server membership lookup are fixtures. No network IO.
-export async function openSession(id: number, login: string, member = true) {
+export async function openSession(id: number, login: string, member = true,
+  enrollment?: (subject: string) => Promise<unknown>) {
   const access = randomUUID();
   const directory = {
     profile: { id, login },
@@ -42,7 +43,11 @@ export async function openSession(id: number, login: string, member = true) {
         const credential = account ? account.access_token : token.credential;
         const prior = account ? githubFixture(account, profile, account.access_token === access && member) : token.bookmark;
         const bookmark = await refreshFixture(prior, credential, lookup);
-        return bookmark ? { bookmark, credential } : null;
+        if (!bookmark) return null;
+        if (!enrollment) return { bookmark, credential };
+        const generation = await checkEnrollment(bookmark.user.id, enrollment,
+          account ? null : { generation: token.generation });
+        return generation ? { bookmark, credential, generation } : null;
       },
       session({ session, token }) {
         return { expires: session.expires, ...token.bookmark as object };

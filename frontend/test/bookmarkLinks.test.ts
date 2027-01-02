@@ -172,6 +172,36 @@ test("saved links through the authenticated handlers after a copy", {
     lease.release(true);
   }
 
+  // No reads occur while these browsers are away. A fresh enrollment
+  // must not silently reactivate old cookies, even if membership is active again.
+  await admin.query(`CREATE TABLE sdv_site.trial_enrollments (
+    subject text primary key references sdv_site.bookmark_owners,
+    generation uuid not null default gen_random_uuid())`);
+  await admin.query("INSERT INTO sdv_site.trial_enrollments(subject) VALUES ($1),($2)", [a.subject, b.subject]);
+  await assert.rejects(client.query("SELECT * FROM sdv_site.trial_enrollments"), { code: "42501" });
+  const enrollment = async (subject: string) => {
+    const result = await admin.query(
+      `SELECT replace(e.generation::text,'-','') AS generation
+       FROM sdv_site.trial_enrollments e JOIN sdv_site.bookmark_owners o USING(subject)
+       JOIN sdv_site.members m USING(actor)
+       WHERE e.subject=$1 AND o.verified AND NOT m.erased`, [subject]);
+    return result.rows[0]?.generation;
+  };
+  const idle = await Promise.all(Array.from({ length: 3 }, () => openSession(1, handle(1), true, enrollment)));
+  const unaffected = await openSession(2, handle(2), true, enrollment);
+  for (const browser of idle) assert.equal((await browser.read()).user.id, a.subject);
+  await admin.query("DELETE FROM sdv_site.trial_enrollments WHERE subject=$1", [a.subject]);
+  await admin.query("INSERT INTO sdv_site.trial_enrollments(subject) VALUES ($1)", [a.subject]);
+  for (const browser of idle) {
+    readCookie = browser.read;
+    assert.equal((await GET()).status, 401);
+    assert.equal((await post()).status, 401);
+    assert.equal(await remove(oid(1)), 401);
+  }
+  assert.equal((await unaffected.read()).user.id, b.subject);
+  readCookie = (await openSession(1, handle(1), true, enrollment)).read;
+  assert.equal((await list())[0].owner, a.login);
+
   // A valid cookie must lose access as soon as the provider's view changes.
   const active = await openSession(1, handle(1));
   readCookie = active.read;
