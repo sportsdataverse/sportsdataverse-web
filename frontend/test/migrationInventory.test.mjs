@@ -1,3 +1,4 @@
+import { batchPlan, cohortReview } from "../scripts/migration-capacity.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -120,4 +121,68 @@ test("a quiet window alone cannot qualify shared, stale, undercounted or unteste
     assert.equal(review(input, clock(12)).status, "HOLD", String(change));
   }
   assert.equal(review(sample(), clock(30)).status, "HOLD");
+});
+
+test("simulated pages stop when traffic, measurement or capacity changes", () => {
+  const { atlas } = sample();
+  const p = { measuredAt: clock(12), queueDepth: 0, servingP95Ms: 35, maxServingP95Ms: 80,
+    pendingWrites: 0, sourceRowUpperBytes: 1500, pageByteLimit: 75000, socketsPerMember: 2, requestedRows: 110 };
+  const plan = batchPlan(atlas, p, clock(12));
+  assert.deepEqual(plan, { holds: [], rows: 50, copyAuthorized: false });
+  assert.equal(batchPlan(atlas, { ...p, pageByteLimit: 200000 }, clock(12)).rows, 100);
+  for (const delta of [{ measuredAt: clock(12) - 5001 }, { measuredAt: clock(12) + 1 },
+    { queueDepth: 1 }, { servingP95Ms: 80 }, { pendingWrites: 1 }, { sourceRowUpperBytes: 75001 },
+    { socketsPerMember: 13 }]) assert.equal(batchPlan(atlas, { ...p, ...delta }, clock(12)).rows, 0);
+  // Count reserve on both the modeled and measured side.
+  assert.equal(batchPlan(atlas, { ...p, socketsPerMember: 3 }, clock(12)).rows, 0);
+  atlas.metrics.buckets.forEach(b => { b.maxima = [15, 15]; });
+  atlas.budget.reserve = 74; // Projected headroom is now only two.
+  assert.equal(batchPlan(atlas, p, clock(12)).rows, 0);
+  atlas.metrics.threshold = null;
+  assert.equal(batchPlan(atlas, p, clock(12)).rows, 0);
+});
+
+function candidate() {
+  return {
+    windowEndHour: 96, minimumPerHour: 5, limitMs: 100,
+    hours: Array.from({ length: 48 }, (_, i) => ({
+      hour: i + 48, comparisons: 10, mismatches: 0, failures: 0, skippedForLoad: 0, p95Ms: 25,
+    })),
+    verifiedOwners: 50, unmapped: 0, duplicateOwners: 0, missingRows: 0, unexpectedRows: 0,
+    deletedRowsRevived: 0, writeFenceVerified: true, reverseReplayVerified: true,
+    isolationVerified: true, restoreVerified: true, staffTrialVerified: true, staffHours: 24,
+    eligibleCustomers: 40, requestedCustomers: 2,
+  };
+}
+
+test("48 complete, recent, busy and correct hours precede even a staff review", () => {
+  const now = 96 * 3600000;
+  for (const change of [
+    t => t.windowEndHour++, t => t.hours[4].hour--, t => t.hours[3].mismatches++,
+    t => t.hours[25].failures++, t => t.hours[16].p95Ms = 100, t => t.hours[47].skippedForLoad++,
+    t => t.hours[1].comparisons = 4, t => t.unmapped++, t => t.duplicateOwners++,
+    t => t.missingRows++, t => t.unexpectedRows++, t => t.deletedRowsRevived++,
+    t => t.writeFenceVerified = false, t => t.reverseReplayVerified = false,
+    t => t.restoreVerified = false, t => t.isolationVerified = false,
+  ]) {
+    const trial = candidate();
+    change(trial);
+    const result = cohortReview(trial, now);
+    assert.equal(result.staffReview || result.customerReview || result.trafficAuthorized, false);
+  }
+  assert.throws(() => cohortReview({ ...candidate(), extra: "private" }, now));
+  assert.equal(cohortReview(candidate(), now + 3600000).staffReview, false);
+});
+
+test("cap a prospective cohort at whole customers within five percent, never route traffic", () => {
+  const now = 96 * 3600000;
+  for (const delta of [{ staffTrialVerified: false }, { staffHours: 23 }, { requestedCustomers: 3 },
+    { eligibleCustomers: 19, requestedCustomers: 1 }, { eligibleCustomers: 51 }]) {
+    const result = cohortReview({ ...candidate(), ...delta }, now);
+    assert.equal(result.staffReview, true);
+    assert.equal(result.customerReview, false);
+  }
+  assert.deepEqual(cohortReview(candidate(), now), {
+    holds: [], staffReview: true, customerReview: true, trafficPercent: 0, trafficAuthorized: false,
+  });
 });
