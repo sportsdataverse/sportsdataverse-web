@@ -44,6 +44,8 @@ export function atlasReview(input, now = Date.now()) {
   if (sample.servers !== estimate.members || sample.threshold?.value !== input.budget.warning)
     holds.push("budget does not match measurements");
   if (estimate.warningMargin <= 0) holds.push("peak client budget reaches warning");
+  if (!sample.headroom?.length || sample.headroom.some(n => n <= input.budget.reserve))
+    holds.push("measured connection reserve exhausted or unknown");
   if (input.budget.minutes < 30) holds.push("short client inventory");
   const active = estimate.contributions.filter(row => row.perMember > 0).map(row => row.role === "production" ? "web" : row.role);
   if (sample.consumers.length !== active.length || active.some(role => !sample.consumers.includes(role)))

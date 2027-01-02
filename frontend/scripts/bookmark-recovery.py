@@ -47,12 +47,26 @@ def run(env, *args):
     subprocess.run(args, env=env, cwd=ROOT, check=True)
 
 
+def connect(env, prefix, database=DB, site=False, autocommit=False):
+    return psycopg.connect(
+        host="127.0.0.1",
+        hostaddr="127.0.0.1",
+        user="sdv_site_client" if site else "bookmark_trial",
+        dbname=database,
+        password=env[prefix + ("SITE" if site else "OWNER")],
+        port=int(env[prefix + "PORT"]),
+        autocommit=autocommit,
+        sslmode="disable",
+        connect_timeout=3,
+    )
+
+
 @contextmanager
 def cluster(env, binaries, data, peer=False, restore=False):
     prefix = "BOOKMARK_TRIAL_PEER_" if peer else "BOOKMARK_TRIAL_"
     port = env[prefix + "PORT"]
-    owner = env[prefix + "OWNER"]
     if not restore:
+        owner = env[prefix + "OWNER"]
         password_file = data.with_suffix(".pw")
         password_file.write_text(owner)
         run(
@@ -84,27 +98,13 @@ def cluster(env, binaries, data, peer=False, restore=False):
     )
     try:
         if not restore:
-
-            def connect(db):
-                return psycopg.connect(
-                    host="127.0.0.1",
-                    hostaddr="127.0.0.1",
-                    user="bookmark_trial",
-                    dbname=db,
-                    password=owner,
-                    port=int(port),
-                    autocommit=True,
-                    sslmode="disable",
-                    connect_timeout=3,
-                )
-
-            with connect("postgres") as c:
+            with connect(env, prefix, "postgres", autocommit=True) as c:
                 c.execute("CREATE DATABASE sdv_bookmark_trial")
                 c.execute(
                     "CREATE ROLE sdv_site_client LOGIN PASSWORD "
                     + psycopg.sql.Literal(env[prefix + "SITE"]).as_string(c)
                 )
-            with connect(DB) as c:
+            with connect(env, prefix, autocommit=True) as c:
                 c.execute("CREATE SCHEMA sdv_site")
                 for f in ["lib/neon/schema.sql", "scripts/bookmark-stream.sql"]:
                     c.execute((ROOT / f).read_text(encoding="utf-8"))
@@ -146,10 +146,77 @@ def recover(path, key, dest):
     (dest / "pg").chmod(0o700)
 
 
+def provision(env, prefix, password, peer):
+    with connect(env, prefix) as db:
+        db.execute(
+            "CREATE ROLE bookmark_custodian LOGIN PASSWORD "
+            + psycopg.sql.Literal(password).as_string(db)
+        )
+        db.execute("""
+            GRANT USAGE ON SCHEMA trial, sdv_site TO bookmark_custodian;
+            GRANT SELECT ON trial.control, trial.relay, trial.owners, trial.removed,
+                sdv_site.bookmark_owners TO bookmark_custodian;
+        """)
+        if peer:
+            # SELECT FOR UPDATE needs one updatable column. Never grant phase,
+            # position, journal or roster changes on the sealed sender.
+            db.execute("""
+                GRANT UPDATE(expected) ON trial.control TO bookmark_custodian;
+                GRANT SELECT ON trial.events, sdv_site.bookmarks TO bookmark_custodian;
+                GRANT SELECT(actor,erased) ON sdv_site.members TO bookmark_custodian;
+                CREATE POLICY recovery ON sdv_site.members FOR SELECT
+                    TO bookmark_custodian USING (true);
+                CREATE POLICY recovery ON sdv_site.bookmarks FOR SELECT
+                    TO bookmark_custodian USING (true);
+            """)
+        else:
+            db.execute("""
+                GRANT SELECT ON trial.mapped TO bookmark_custodian;
+                GRANT SELECT,INSERT,DELETE,UPDATE(doc) ON trial.legacy TO bookmark_custodian;
+                GRANT UPDATE(erased) ON trial.owners TO bookmark_custodian;
+                GRANT INSERT ON trial.removed, trial.events TO bookmark_custodian;
+                GRANT UPDATE(phase, applied, newest) ON trial.control TO bookmark_custodian;
+            """)
+
+
+def custody_test(binaries, root, env, copies):
+    started = monotonic()
+    restricted = {k: v for k, v in env.items() if not k.endswith(("_OWNER", "_SITE"))}
+    for prefix, archive, key, password, dest in copies:
+        restricted[prefix + "CUSTODIAN"] = password
+        recover(archive, key, dest)
+        # A physical backup also restores the old accounts. Quarantine before startup.
+        (dest / "pg" / "pg_hba.conf").write_text(
+            f"host {DB} bookmark_custodian 127.0.0.1/32 scram-sha-256\n",
+            encoding="ascii",
+        )
+    with (
+        cluster(restricted, binaries, root / "journal" / "pg", peer=True, restore=True),
+        cluster(restricted, binaries, root / "rollback" / "pg", restore=True),
+    ):
+        for prefix, *_ in copies:
+            for site in (False, True):
+                try:
+                    with connect(env, prefix, site=site):
+                        raise RuntimeError("Previous credentials still accepted")
+                except psycopg.OperationalError as exc:
+                    if "pg_hba.conf" not in str(exc):
+                        raise
+        run(
+            dict(restricted, BOOKMARK_TRIAL_RELAY="custody"),
+            "node",
+            "--test",
+            "test/bookmarkRelay.test.ts",
+        )
+        print(f"Two cold copies through non-owner replay: {monotonic() - started:.2f}s")
+
+
 def rehearse(binaries, root):
     env = trial_env()
     source, peer = root / "source", root / "peer"
     archive, restored = root / "copy.enc", root / "restored"
+    journal = root / "journal.enc"
+    writer, reader = secrets.token_hex(24), secrets.token_hex(24)
 
     def test(phase):
         run(
@@ -162,12 +229,16 @@ def rehearse(binaries, root):
     with cluster(env, binaries, peer, peer=True):
         with cluster(env, binaries, source):
             test("start")
+            provision(env, "BOOKMARK_TRIAL_", writer, peer=False)
         key = backup(source, archive)
     with cluster(env, binaries, peer, peer=True, restore=True):
         with cluster(env, binaries, source, restore=True):
             test("forward")
             test("reverse")
         test("unavailable")
+        provision(env, "BOOKMARK_TRIAL_PEER_", reader, peer=True)
+    journal_key = backup(peer, journal)
+    with cluster(env, binaries, peer, peer=True, restore=True):
         started = monotonic()
         recover(archive, key, restored)
         with cluster(env, binaries, restored / "pg", restore=True):
@@ -175,6 +246,15 @@ def rehearse(binaries, root):
             print(
                 f"Local encrypted restore through verified replay: {monotonic() - started:.2f}s"
             )
+    custody_test(
+        binaries,
+        root,
+        env,
+        [
+            ("BOOKMARK_TRIAL_", archive, key, writer, root / "rollback"),
+            ("BOOKMARK_TRIAL_PEER_", journal, journal_key, reader, root / "journal"),
+        ],
+    )
 
 
 if __name__ == "__main__":

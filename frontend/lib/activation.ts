@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import { createHmac } from "node:crypto";
 import type { Db } from "mongodb";
 import { TIERS, type TierName } from "./tiers.ts";
@@ -25,7 +26,7 @@ export function subject(owner: string, secret: string) {
 }
 
 export const ensureExpiry = (db: Db) =>
-  collection(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  ensureWebIndex(db, "activity");
 
 // One short-lived record per pseudonymous account. A server-rendered page visit
 // supplies the verified plan but cannot count as a query or a return.

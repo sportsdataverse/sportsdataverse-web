@@ -68,10 +68,11 @@ function prefix(plan: ReturnType<typeof prepareCopy>, cursor: number) {
   return digest(plan.journal.slice(0, Math.max(0, cursor - (plan.actions.length - plan.journal.length))));
 }
 
-export function localPool(role: "bookmark_trial" | "sdv_site_client", peer = false) {
+export function localPool(role: "bookmark_trial" | "sdv_site_client" | "bookmark_custodian", peer = false) {
   const prefix = peer ? "BOOKMARK_TRIAL_PEER_" : "BOOKMARK_TRIAL_";
   const port = Number(process.env[prefix + "PORT"]);
-  const password = process.env[prefix + (role === "bookmark_trial" ? "OWNER" : "SITE")];
+  const secret = {bookmark_trial:"OWNER",sdv_site_client:"SITE",bookmark_custodian:"CUSTODIAN"};
+  const password = process.env[prefix + secret[role]];
   if (peer) valid(port !== Number(process.env.BOOKMARK_TRIAL_PORT));
   if (process.env.NODE_ENV !== "test" || process.env.BOOKMARK_TRIAL_RUN !== "local" || process.env.VERCEL || !password ||
       !Number.isInteger(port) || port < 1024 || port > 65535) {

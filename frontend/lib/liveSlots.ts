@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import { createHmac, randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
 
@@ -17,7 +18,7 @@ export async function reserveLiveSlot(owner: string, cap: number): Promise<LiveS
   const { connectToDatabase } = await import("./mongodb.ts");
   const { db } = await connectToDatabase();
   const slots = collection(db);
-  ready ??= slots.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  ready ??= ensureWebIndex(db, "slots")
     .catch(error => { ready = undefined; throw error; });
   await ready;
   const id = createHmac("sha256", secret).update("live-slot:v1\0").update(owner).digest("hex");

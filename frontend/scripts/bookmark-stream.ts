@@ -27,7 +27,8 @@ export function originalId(value: string) {
 }
 
 export async function locked<T>(work: (c: PoolClient, state: Control) => Promise<T>, peer = false) {
-  const pool = localPool("bookmark_trial", peer);
+  const custody = process.env.BOOKMARK_TRIAL_RELAY === "custody";
+  const pool = localPool(custody ? "bookmark_custodian" : "bookmark_trial", peer);
   try {
     const c = await pool.connect();
     try {

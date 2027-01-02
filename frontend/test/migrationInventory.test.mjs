@@ -1,3 +1,4 @@
+import { firstSaveReview } from "../scripts/first-save.mjs";
 import { batchPlan, cohortReview } from "../scripts/migration-capacity.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -185,4 +186,32 @@ test("cap a prospective cohort at whole customers within five percent, never rou
   assert.deepEqual(cohortReview(candidate(), now), {
     holds: [], staffReview: true, customerReview: true, trafficPercent: 0, trafficAuthorized: false,
   });
+});
+
+test("an empty source never earns comparison hours or bypasses a migration hold", () => {
+  const now = clock(12);
+  const fixture = {
+    observedAt: now, releaseMatches: true, catalog: "absent", visibleSaves: 0,
+    restrictedRuntime: true, maintenanceSeparated: true, pendingGrants: 0, unresolvedKeys: 0,
+    independentCustody: true, remoteFence: true, oneWriter: true, providerSubjectVerified: true,
+    nominatedOperator: true, stopRehearsed: true, firstSaveProtocolApproved: true,
+    completedCycles: 1, failedCycles: 0,
+  };
+  assert.deepEqual(firstSaveReview(sample(), fixture, now), {
+    status: "REQUEST_REVIEW", holds: [], comparisonHours: 0,
+    copyAuthorized: false, trafficAuthorized: false,
+  });
+  for (const delta of [
+    ...Object.keys(fixture).filter(k => fixture[k] === true).map(k => ({ [k]: false })),
+    { observedAt: now + 1 }, { observedAt: now - 300001 }, { visibleSaves: null },
+    { visibleSaves: 1 }, { catalog: "unknown" }, { failedCycles: 1 }, { completedCycles: 0 },
+    { pendingGrants: 1 }, { unresolvedKeys: 1 },
+  ]) {
+    const report = firstSaveReview(sample(), { ...fixture, ...delta }, now);
+    assert.equal(report.status, "HOLD", JSON.stringify(delta));
+  }
+  const other = sample();
+  other.atlas.metrics.buckets.at(-1).maxima[1] = 90;
+  assert.ok(firstSaveReview(other, fixture, now).holds.includes("measured connection reserve exhausted or unknown"));
+  assert.throws(() => firstSaveReview(sample(), { ...fixture, account: "private" }, now));
 });
