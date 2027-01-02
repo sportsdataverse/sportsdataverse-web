@@ -81,3 +81,22 @@ repeat upstream work. An unmarked reservation, mismatched key or outcome,
 pending status or revoked key cannot confirm success. Keep unresolved cases
 for reconciliation. Never invent a new ID after losing a reply. This drill
 does not prove durability after a server crash or across a billing boundary.
+
+### Recovery acceptance checks
+
+Run `node --test test/continuity-check.test.mjs test/session-continuity.test.ts` from frontend.
+These offline checks take no credentials and cannot authorize a release.
+
+Use reconcileMeter on one fresh synthetic run inside one UTC billing month.
+Pass acknowledged IDs with accounts and outcomes, all writer receipts joined
+to the fixed-operation intent markers and every account counter including
+zero balances. The session test checks six independent cookies after a single
+membership withdrawal in a synthetic provider.
+
+For each independent client path, pass ordered observations from a single
+clock to recoveryWindow. Report successful latency and failed attempts
+separately. Require an observed interruption followed by recovery, a maximum
+gap of 900 seconds and zero missing acknowledged changes. The maximum gap
+includes sampling delays. A planned replacement does not prove crash recovery.
+Also measure the full handoff including fencing, archive retrieval, replay
+and verification by an independent operator.
