@@ -38,13 +38,21 @@ export function sealRelay(peer: boolean) {
 // in microseconds so the JavaScript Date conversion cannot conceal a mismatch.
 async function evidence(c: PoolClient, peer: boolean) {
   const roster = await c.query("SELECT legacy,actor,verified FROM trial.owners ORDER BY legacy");
+  // A healthy data copy with a stale or unverified subject would restore access incorrectly.
+  const subjects = await c.query(
+    "SELECT o.subject,o.login,o.actor,o.verified,t.legacy FROM sdv_site.bookmark_owners o " +
+    "FULL JOIN trial.owners t ON t.actor=o.actor ORDER BY o.subject"
+  );
+  requireMatch(subjects.rowCount === roster.rowCount &&
+    subjects.rows.every(r => r.subject && r.verified && r.login === r.legacy) &&
+    roster.rows.every(r => r.verified));
   const rows = await c.query("SELECT id,actor,name,tag,assets,query_text, " +
     "(extract(epoch FROM created_at)*1000000)::bigint AS us FROM " +
     (peer ? "sdv_site.bookmarks" : "trial.mapped") + " ORDER BY id");
   const erased = await c.query("SELECT actor FROM " +
     (peer ? "sdv_site.members" : "trial.owners") + " WHERE erased ORDER BY actor");
   const removed = await c.query("SELECT id FROM trial.removed ORDER BY id");
-  return [roster.rows, rows.rows, erased.rows, removed.rows];
+  return [roster.rows, subjects.rows, rows.rows, erased.rows, removed.rows];
 }
 
 async function runId(c: PoolClient, peer: boolean, sealed: boolean) {

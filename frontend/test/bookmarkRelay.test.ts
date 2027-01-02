@@ -32,6 +32,9 @@ async function start() {
     await initializeRelay(peer, run);
     await locked(async db => {
       for (const row of [a,b,c]) {
+        await db.query("INSERT INTO sdv_site.members(actor) VALUES ($1)", [row.actor]);
+        await db.query("INSERT INTO sdv_site.bookmark_owners VALUES ($1,$2,$3,true)",
+          [row.actor.replace("fixture-", "subject-"),row.owner,row.actor]);
         await db.query("INSERT INTO trial.owners VALUES ($1,$2,true)", [row.owner,row.actor]);
       }
     },peer);
@@ -113,6 +116,16 @@ async function recover(restored: boolean) {
   await assert.rejects(writeBatch("returned",[save(253,c)]));
   if (restored) await assert.rejects(relayPage(true,true));
   assert.equal((await relayPage(true)).pending,0);
+  if (restored) {
+    // Rotate the verified subject on the peer after the backup. Block stale ownership.
+    const next = "subject-" + "d".repeat(32);
+    const rotate = (peer: boolean) => locked(db => db.query(
+      "UPDATE sdv_site.bookmark_owners SET subject=$1 WHERE actor=$2", [next, c.actor]), peer);
+    await rotate(true);
+    await assert.rejects(relayPage(true,true), /Bookmark stream held/);
+    await assert.rejects(writeBatch("returned",[save(253,c)]));
+    await rotate(false);
+  }
   assert.deepEqual(await relayPage(true,true),{pending:0,trafficAuthorized:false});
   await assert.rejects(writeBatch("target",[save(253,c)],true));
   await assert.rejects(writeBatch("returned",[save(253,a)]));
