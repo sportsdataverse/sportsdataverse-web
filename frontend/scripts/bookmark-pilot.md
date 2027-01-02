@@ -74,3 +74,28 @@ The offline compatibleWebRole helper describes the transitional website login. B
 Before changing a binding, verify every consumer and the current source revision. Rehearse first use on an empty isolated database, including both expiring workspace collections. Reject access to unrelated collections. Keep a tested fallback release using the replacement login. Verify fresh and retained clients, check public reads against a baseline, and confirm the database name and unrelated environment settings have not changed.
 
 After a release using precreated indexes is proven, remove the compatibility grants. Retire the old identity only after its consumers have moved or stopped. Old deployment snapshots may retain a prior value, so prevent a rollback to builds with a retired login.
+
+## Private read rehearsal
+
+The optional loopback test in `test/bookmarkLinks.test.ts` installs
+`private-bookmarks.sql` after the site schema in a fresh disposable
+database. Use a dedicated, unprivileged `sdv_route_reader` with no inherited
+roles. Deny it connections to other databases. The projection returns only
+the ordered first 200 storage IDs for a verified fixture. Compare them to
+mapped IDs on the trusted side. Never send a saved query or connection
+string through the transport.
+
+Issue one short-lived service credential per enrollment, outside the
+browser. Install one matching lease as the schema owner. The private
+handler checks its caller and the expected session tuple. PostgreSQL
+rechecks the active generation, the server start time and the 15-minute
+lease while holding row locks. Delete the lease to withdraw the route and
+drain in-flight reads. After a restart or recovery, require a fresh
+verification and rotate both the lease and service credential.
+
+Run `node --test test/privateBookmarks.test.mjs` for offline rejection tests.
+The handler takes a trusted pool with bounded connection and statement
+timeouts. It must stay behind an authenticated private binding. No public
+listener, production credential, enrollment service or routing change
+is included. The service header is an internal check and cannot replace
+provider authentication or a secure network path.
