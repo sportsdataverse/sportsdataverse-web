@@ -18,6 +18,35 @@ function recorder(status: number, body: unknown = {}, headers: Record<string, st
 // accounts on, as the Data API would say (test/signupFlag.test.ts covers the flag itself)
 before(() => refreshSignupFlag(ON, (async () => Response.json({ signup_enabled: true })) as unknown as typeof fetch));
 
+test('a preview allowlist cannot be inferred from the two registration responses', async () => {
+  const env = { ...ON, VERCEL_ENV: 'preview' };
+  const attempts: string[] = [];
+  const simulatedMail: string[] = [];
+  const api: typeof fetch = async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    if (new Headers(init?.headers).get('X-SDV-Proxy-Key') !== ON.SDV_API_AUTH_PROXY_KEY)
+      throw new Error('Missing preview proof');
+    if (path === '/v1/auth/status') return Response.json({ signup_enabled: true, preview: true });
+    if (path !== '/v1/auth/register') throw new Error('Unexpected route');
+    const { email } = JSON.parse(String(init?.body));
+    attempts.push(email);
+    const allowed = email === 'inside@example.test';
+    if (allowed) simulatedMail.push(email);
+    return Response.json({ allowed, email }, { status: 202 });
+  };
+  assert.equal(await refreshSignupFlag(env, api), true);
+  const results = [];
+  for (const email of [' Inside@example.test ', 'outside@example.test']) {
+    const response = await accountPost(req({ email }), '/v1/auth/register', ['email'], '192.0.2.4', env, api);
+    assert.equal(response.status, 202);
+    results.push(await response.text());
+  }
+  assert.deepEqual(attempts, ['inside@example.test', 'outside@example.test']);
+  assert.deepEqual(simulatedMail, ['inside@example.test']);
+  assert.equal(results[0], results[1]);
+  assert.doesNotMatch(results[0], /allowed|@example/);
+});
+
 test('off means 404 before any call', async () => {
   const OFF = { ...ON, SDV_SIGNUP_ENABLED: '0' };
   assert.equal(signupEnabled(OFF), false);
