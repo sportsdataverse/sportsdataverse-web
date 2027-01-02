@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { mongoPoolOptions } from './mongoPoolOptions.ts';
+import { atlasBinding } from './atlasBinding.ts';
 import dns from 'dns';
 import { measureDb, monitorPool } from './dbTiming.ts';
 import { MongoClient, ServerApiVersion, type Db } from 'mongodb';
 
-const MONGODB_URI = process.env.MONGODB_URI || ''
-const MONGODB_DB = process.env.DB_NAME || ''
+const { uri: MONGODB_URI, db: MONGODB_DB, isolated } = atlasBinding(process.env)
 
 // `mongodb+srv://` requires a DNS SRV lookup, which Node performs with its
 // bundled resolver (c-ares) rather than the OS resolver. On some Windows / VPN
@@ -35,7 +35,7 @@ type Connection = { client: MongoClient; db: Db }
 const cacheKey = Symbol.for('sportsdataverse.web.mongo.v1')
 const runtime = globalThis as typeof globalThis & { [cacheKey]?: Map<string, Promise<Connection>> }
 const connections = runtime[cacheKey] ??= new Map<string, Promise<Connection>>()
-const limits = mongoPoolOptions(MONGODB_URI, process.env.MONGODB_MAX_POOL_SIZE)
+const limits = mongoPoolOptions(MONGODB_URI, isolated ? '2' : process.env.MONGODB_MAX_POOL_SIZE)
 const identity = createHash('sha256')
   .update(JSON.stringify([MONGODB_URI, MONGODB_DB, limits]))
   .digest('hex')
