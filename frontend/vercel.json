@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "staging/neon-users": false, "codex/staging-migration-33": false, "codex/staging-migration-32": false, "codex/staging-launch-31": false, "codex/staging-packages-30": false, "codex/staging-accounts-29": false, "codex/staging-login-28": false, "codex/pilot-rehearsal-23": false, "codex/pilot-checks-22": false, "codex/erasure-types-21": false, "codex/synthetic-evidence-21": false, "codex/synthetic-gates-20": false, "codex/neon-nw9": false, "codex/neon-nw10": false } },
+  "git": { "deploymentEnabled": { "staging/neon-users": false, "codex/staging-recovery-34": false, "codex/staging-migration-33": false, "codex/staging-migration-32": false, "codex/staging-launch-31": false, "codex/staging-packages-30": false, "codex/staging-accounts-29": false, "codex/staging-login-28": false, "codex/pilot-rehearsal-23": false, "codex/pilot-checks-22": false, "codex/erasure-types-21": false, "codex/synthetic-evidence-21": false, "codex/synthetic-gates-20": false, "codex/neon-nw9": false, "codex/neon-nw10": false } },
   "cleanUrls": true,
   "headers": [
     {

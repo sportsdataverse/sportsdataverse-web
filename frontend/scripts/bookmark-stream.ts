@@ -26,8 +26,8 @@ export function originalId(value: string) {
   return value.slice(9).replaceAll("-", "");
 }
 
-async function locked<T>(work: (c: PoolClient, state: Control) => Promise<T>) {
-  const pool = localPool("bookmark_trial");
+export async function locked<T>(work: (c: PoolClient, state: Control) => Promise<T>, peer = false) {
+  const pool = localPool("bookmark_trial", peer);
   try {
     const c = await pool.connect();
     try {
@@ -89,9 +89,29 @@ async function apply(c: PoolClient, event: Action, target: boolean) {
   requireMatch(result.rowCount === 1);
 }
 
+// A separate receiver must rebuild its own removed-ID set, including owners
+// with no remaining bookmarks. Revalidate the serialized journal on receipt.
+export async function recordMutation(c: PoolClient, input: unknown, target: boolean) {
+  const event = mutation.parse(input);
+  if (event.op === "put") {
+    requireMatch(!(await c.query("SELECT FROM trial.removed WHERE id=$1", [event.row._id])).rowCount);
+  } else if (event.op === "erase") {
+    // Remember IDs even when erasure removes a whole actor.
+    if (target) {
+      await c.query(`INSERT INTO trial.removed SELECT substr(replace(id::text,'-',''),9)
+        FROM sdv_site.bookmarks JOIN trial.owners USING(actor) WHERE legacy=$1`, [event.row.owner]);
+    } else {
+      await c.query("INSERT INTO trial.removed SELECT id FROM trial.legacy WHERE owner=$1", [event.row.owner]);
+    }
+  } else {
+    await c.query("INSERT INTO trial.removed VALUES ($1)", [event.row._id]);
+  }
+  await apply(c, event, target);
+}
+
 // Mutations, writer phase and append position commit together. Failed writes
 // leave no holes. Only fixture owners from the pre-verified roster can resolve.
-export function writeBatch(side: Side, inputs: Action[]) {
+export function writeBatch(side: Side, inputs: Action[], peer = false) {
   return locked(async (c, state) => {
     requireMatch(state.phase !== "frozen" && state.phase === side && inputs.length > 0 && inputs.length <= 100);
     for (const event of z.array(mutation).parse(inputs)) {
@@ -99,27 +119,14 @@ export function writeBatch(side: Side, inputs: Action[]) {
         requireMatch(event.op === "put");
         requireMatch(!(await c.query("SELECT FROM trial.legacy WHERE id=$1", [event.row._id])).rowCount);
       }
-      if (event.op === "put") {
-        requireMatch(!(await c.query("SELECT FROM trial.removed WHERE id=$1", [event.row._id])).rowCount);
-      } else if (event.op === "erase") {
-        // Remember IDs even when erasure removes a whole actor.
-        if (side === "target") {
-          await c.query(`INSERT INTO trial.removed SELECT substr(replace(id::text,'-',''),9)
-            FROM sdv_site.bookmarks JOIN trial.owners USING(actor) WHERE legacy=$1`, [event.row.owner]);
-        } else {
-          await c.query("INSERT INTO trial.removed SELECT id FROM trial.legacy WHERE owner=$1", [event.row.owner]);
-        }
-      } else {
-        await c.query("INSERT INTO trial.removed VALUES ($1)", [event.row._id]);
-      }
-      await apply(c, event, side === "target");
+      await recordMutation(c, event, side === "target");
       if (side === "copy" || side === "target") {
         await c.query("INSERT INTO trial.events VALUES ($1,$2,$3)", [++state.newest, side, event]);
       }
     }
     await c.query("UPDATE trial.control SET newest=$1", [state.newest]);
     return { accepted: inputs.length };
-  });
+  }, peer);
 }
 
 export function beginSnapshot(expected: number) {
