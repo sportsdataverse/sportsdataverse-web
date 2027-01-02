@@ -4,12 +4,13 @@ import test from "node:test";
 import { publicId, storageId } from "../lib/neon/bookmarkLinks.ts";
 import { siteStore } from "../lib/neon/site.ts";
 import { copyBatch, localPool, mappedId } from "../scripts/bookmark-copy.ts";
-import { enrollFixture, githubFixture } from "../scripts/bookmark-auth.ts";
-import { signIn } from "./bookmarkSignIn.ts";
+import { enrollFixture, fixtureAlias, githubFixture, refreshFixture } from "../scripts/bookmark-auth.ts";
+import { openSession, signIn } from "./bookmarkSignIn.ts";
 
 const oid = (i: number) => i.toString(16).padStart(24, "0");
+const handle = (i: number) => "trial-contributor-" + i;
 const identity = (i: number) => ({
-  login: "source-" + oid(i),
+  login: fixtureAlias(handle(i)),
   subject: "subject-" + i.toString(16).padStart(32, "0"),
   actor: "fixture-" + (100 + i).toString(16).padStart(32, "0"),
 });
@@ -33,7 +34,7 @@ test("legacy links have a canonical reversible UUID representation", () => {
 
 test("the verified provider account keeps the same subject across logins", async () => {
   const account = { provider: "github", type: "oauth", providerAccountId: "1" };
-  const profile = { id: 1, login: a.login };
+  const profile = { id: 1, login: handle(1) };
   for (const invalid of [
     { ...account, provider: "google" }, { ...account, type: "credentials" },
     { ...account, providerAccountId: "01" }, { ...account, providerAccountId: "2" },
@@ -42,13 +43,44 @@ test("the verified provider account keeps the same subject across logins", async
     assert.equal(githubFixture({ ...account, providerAccountId: String(id) }, { ...profile, id }, true), null);
   }
   assert.equal(githubFixture(account, undefined, true), null);
-  assert.equal(githubFixture(account, { ...profile, login: "ordinary" }, true), null);
-  assert.equal(await signIn(1, a.login, false), null);
-  const { expires, ...principal } = await signIn(1, a.login);
+  for (const login of ["", 1, "user__name", "a--b", "user ", "-name", "a".repeat(40)]) {
+    assert.equal(githubFixture(account, { ...profile, login }, true), null);
+  }
+  assert.equal(await signIn(1, handle(1), false), null);
+  const { expires, ...principal } = await signIn(1, handle(1));
   assert.ok(Date.parse(expires) > Date.now());
   assert.deepEqual(principal, member(a));
-  assert.equal((await signIn(1, b.login)).user.id, a.subject);
-  assert.equal((await signIn(2, a.login)).user.id, b.subject);
+  assert.equal((await signIn(1, handle(2))).user.id, a.subject);
+  assert.equal((await signIn(2, handle(1))).user.id, b.subject);
+});
+
+test("encrypted sessions recheck the provider ID, handle and active organization each time", async () => {
+  const id = 89765432;
+  const original = "Trial-Account";
+  for (const change of ["id", "login", "state", "organization", "unavailable"]) {
+    const { directory, read } = await openSession(id, original);
+    const before = await read();
+    assert.ok(before.isOrgMember);
+    assert.equal(before.login, fixtureAlias(original));
+    assert.deepEqual(Object.keys(before).sort(), ["expires", "isOrgMember", "login", "provider", "user"]);
+    directory.profile.login = original.toLowerCase();
+    assert.equal((await read()).user.id, before.user.id);
+    switch (change) {
+      case "id": directory.profile.id++; break;
+      case "login": directory.profile.login = "trial-renamed"; break;
+      case "state": directory.membership.state = "pending"; break;
+      case "organization": directory.membership.organization.login = "another-org"; break;
+      case "unavailable": directory.available = false; break;
+    }
+    assert.equal(await read(), null, change);
+    directory.available = true;
+    directory.profile = { id, login: original };
+    directory.membership = { state: "active", organization: { login: "sportsdataverse" } };
+    assert.equal(await read(), null, "invalidated cookie must not silently reactivate");
+  }
+  const never = async (): Promise<never> => { throw new Error("Unavailable"); };
+  assert.equal(await refreshFixture(member(a), undefined, never), null);
+  assert.equal(await refreshFixture(undefined, "fixture", never), null);
 });
 
 // Inject just the server session and local pool. Exercise the real membership
@@ -58,7 +90,8 @@ const member = ({ login, subject }: typeof a) => ({
 });
 let session = member(a);
 let store: ReturnType<typeof siteStore>;
-export const auth = async () => session;
+let readCookie: (() => Promise<unknown>) | undefined;
+export const auth = async () => readCookie ? readCookie() : session;
 export const selectedStore = async () => store;
 
 test("saved links through the authenticated handlers after a copy", {
@@ -98,19 +131,26 @@ test("saved links through the authenticated handlers after a copy", {
   }));
   assert.ok((await copyBatch(source, [], 201, 201)).complete);
   await admin.query("INSERT INTO sdv_site.members(actor) VALUES ($1)", [b.actor]);
-  const alice = await signIn(1, a.login);
-  const bob = await signIn(2, b.login);
-  const reused = await signIn(2, a.login);
-  await assert.rejects(enrollFixture(reused, a), /Unverified/);
-  await assert.rejects(enrollFixture(reused, b), /Unverified/);
-  await assert.rejects(enrollFixture(alice, { ...a, actor: identity(3).actor }), /Unavailable/);
-  await assert.rejects(enrollFixture({ ...alice, expires: "invalid" }, a), /Unverified/);
-  await assert.rejects(enrollFixture({ ...alice, expires: new Date(0).toISOString() }, a), /Unverified/);
+  const former = await openSession(1, handle(1));
+  assert.ok((await former.read()).isOrgMember);
+  former.directory.membership.state = "pending";
+  await assert.rejects(enrollFixture(former.read, a), /Unverified/);
+  const first = await openSession(1, handle(1));
+  const second = await openSession(2, handle(2));
+  const replacement = await openSession(2, handle(1));
+  const alice = await first.read();
+  const bob = await second.read();
+  const reused = await replacement.read();
+  await assert.rejects(enrollFixture(replacement.read, a), /Unverified/);
+  await assert.rejects(enrollFixture(replacement.read, b), /Unverified/);
+  await assert.rejects(enrollFixture(first.read, { ...a, actor: identity(3).actor }), /Unavailable/);
+  await assert.rejects(enrollFixture(async () => ({ ...alice, expires: "invalid" }), a), /Unverified/);
+  await assert.rejects(enrollFixture(async () => ({ ...alice, expires: new Date(0).toISOString() }), a), /Unverified/);
   await admin.query("INSERT INTO sdv_site.members(actor,erased) VALUES ($1,true)", [identity(3).actor]);
-  await assert.rejects(enrollFixture(alice, { ...a, actor: identity(3).actor }), /Unavailable/);
-  await enrollFixture(alice, a);
-  await enrollFixture(bob, b);
-  await assert.rejects(enrollFixture(alice, a), /Unavailable/);
+  await assert.rejects(enrollFixture(first.read, { ...a, actor: identity(3).actor }), /Unavailable/);
+  await enrollFixture(first.read, a);
+  await enrollFixture(second.read, b);
+  await assert.rejects(enrollFixture(first.read, a), /Unavailable/);
   await assert.rejects(client.query("SELECT * FROM sdv_site.bookmark_owners"), { code: "42501" });
   await assert.rejects(admin.query("INSERT INTO sdv_site.bookmark_owners VALUES ($1,$2,$3,true)",
     [identity(3).subject, a.login, b.actor]), { code: "23505" });
@@ -132,6 +172,15 @@ test("saved links through the authenticated handlers after a copy", {
     lease.release(true);
   }
 
+  // A valid cookie must lose access as soon as the provider's view changes.
+  const active = await openSession(1, handle(1));
+  readCookie = active.read;
+  assert.equal((await list())[0].owner, a.login);
+  active.directory.membership.state = "pending";
+  assert.equal((await GET()).status, 401);
+  assert.equal(await remove(oid(1)), 401);
+  assert.equal((await post()).status, 401);
+  readCookie = undefined;
   session = { ...member(a), isOrgMember: false };
   assert.equal((await GET()).status, 401);
   assert.equal(await remove(oid(1)), 401);
@@ -181,7 +230,7 @@ test("saved links through the authenticated handlers after a copy", {
 
   // A login change is never inferred. Reverify it using the same subject.
   const renamed = identity(4).login;
-  session = await signIn(1, renamed);
+  session = await signIn(1, handle(4));
   assert.equal((await GET()).status, 403);
   await admin.query("UPDATE sdv_site.bookmark_owners SET login=$1, verified=false WHERE subject=$2", [renamed,a.subject]);
   assert.equal((await GET()).status, 403);
@@ -190,9 +239,9 @@ test("saved links through the authenticated handlers after a copy", {
   assert.equal(await remove(id), 200);
   session = alice;
   assert.equal((await GET()).status, 403);
-  session = await signIn(1, renamed);
+  session = await signIn(1, handle(4));
   await store.erase(a.actor);
-  await assert.rejects(enrollFixture(await signIn(1, renamed), { ...a, login: renamed }), /Unavailable/);
+  await assert.rejects(enrollFixture(() => signIn(1, handle(4)), { ...a, login: renamed }), /Unavailable/);
   assert.equal((await post()).status, 403);
   assert.equal((await GET()).status, 403);
   assert.equal(await remove(oid(1)), 403);
