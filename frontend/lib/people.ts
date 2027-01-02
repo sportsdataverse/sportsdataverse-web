@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import { ObjectId, type Db } from "mongodb";
 import { QUESTIONS, SURVEY_SECTIONS, type Answers } from "../content/survey.ts";
 import type { Affiliation, Identity, Location, Socials } from "./identity.ts";
@@ -63,10 +64,9 @@ export type PersonId = PersonDoc["_id"];
 const people = (db: Db) => db.collection<PersonDoc>("people");
 
 export async function ensurePeopleIndexes(db: Db): Promise<void> {
-  const c = people(db);
-  await c.createIndex({ email: 1 }, { unique: true, sparse: true });
-  await c.createIndex({ githubLogin: 1 }, { unique: true, sparse: true });
-  await c.createIndex({ status: 1, createdAt: -1 });
+  await ensureWebIndex(db, "email");
+  await ensureWebIndex(db, "login");
+  await ensureWebIndex(db, "status");
 }
 
 export async function upsertNewsletterSignup(

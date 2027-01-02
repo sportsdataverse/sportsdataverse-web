@@ -1,3 +1,4 @@
+import { ensureIndexSpec, type WebIndex } from "./webIndexes.ts";
 import type { Db, ObjectId } from "mongodb";
 import { z } from "zod";
 import { line, optLine } from "./text.ts";
@@ -80,11 +81,13 @@ export async function upsertStickerRequest(
  * personId alone, 98 of 4,500 concurrent upserts on MongoDB 7 threw E11000
  * instead of being retried.
  */
+export const stickerIndex = {
+  collection: "sticker_requests", key: { personId: 1, status: 1 },
+  options: { unique: true, partialFilterExpression: { status: "requested" } },
+} satisfies WebIndex;
+
 export async function ensureStickerIndexes(db: Db): Promise<void> {
-  await col(db).createIndex(
-    { personId: 1, status: 1 },
-    { unique: true, partialFilterExpression: { status: "requested" } }
-  );
+  await ensureIndexSpec(db, stickerIndex);
 }
 
 /** The ONLY read that returns addresses. Its one caller is the admin-gated

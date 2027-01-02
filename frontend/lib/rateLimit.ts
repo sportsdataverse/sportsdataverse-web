@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import type { Db } from "mongodb";
 
 /**
@@ -10,7 +11,7 @@ export type RateLimitOpts = { limit: number; windowSec: number; now?: () => Date
 type Bucket = { _id: string; hits: number; expiresAt: Date };
 
 export async function ensureRateLimitIndex(db: Db): Promise<void> {
-  await db.collection<Bucket>("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await ensureWebIndex(db, "rate");
 }
 
 export async function allowRequest(

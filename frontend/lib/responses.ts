@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import type { Db, ObjectId } from "mongodb";
 import type { Answers } from "../content/survey.ts";
 import type { Identity } from "./identity.ts";
@@ -30,5 +31,5 @@ export async function deleteResponsesForPerson(db: Db, personId: ObjectId): Prom
 }
 
 export async function ensureResponseIndexes(db: Db): Promise<void> {
-  await col(db).createIndex({ personId: 1, createdAt: -1 });
+  await ensureWebIndex(db, "responses");
 }

@@ -11,6 +11,11 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { MongoClient } from "mongodb";
 
+import { webRoles, siteIndexes } from "../scripts/web-roles.ts";
+import { ensureWebIndex, ensureIndexSpec } from "../lib/webIndexes.ts";
+import { allowRequest } from "../lib/rateLimit.ts";
+import { mongoPoolOptions } from "../lib/mongoPoolOptions.ts";
+
 const binary = process.env.SYNTHETIC_MONGOD;
 const host = "127.0.0.1";
 const collection = "explore_bookmarks";
@@ -56,10 +61,10 @@ async function withServer(run) {
   { env, windowsHide: true, stdio: "ignore" });
   const stopped = new Promise(resolve => child.once("exit", resolve).once("error", resolve));
   const clients = [];
-  const connect = (username, password) => {
+  const connect = (username, password, options = {}) => {
     const auth = username ? { auth: { username, password }, authSource: "admin" } : {};
     const client = new MongoClient("mongodb://" + host + ":" + port, {
-      ...auth, maxPoolSize: 1, directConnection: true, retryWrites: false,
+      ...auth, maxPoolSize: 1, ...options, directConnection: true, retryWrites: false,
       serverSelectionTimeoutMS: 4000, connectTimeoutMS: 2000,
     });
     clients.push(client);
@@ -72,6 +77,17 @@ async function withServer(run) {
     await setup.db("admin").command({ createUser: "bootstrap", pwd: password, roles: ["root"] });
     await setup.close();
     const bootstrap = connect("bootstrap", password);
+    await run(bootstrap, connect);
+  } finally {
+    await Promise.allSettled(clients.map(c => c.close()));
+    if (child.pid && child.exitCode === null && !child.signalCode) child.kill();
+    await stopped;
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+async function withBookmarkRoles(run) {
+  await withServer(async (bootstrap, connect) => {
     const principals = [];
     for (const environment of environments) {
       const db = dbName(environment);
@@ -91,18 +107,13 @@ async function withServer(run) {
     }
     await bootstrap.close();
     await run(principals);
-  } finally {
-    await Promise.allSettled(clients.map(c => c.close()));
-    if (child.pid && child.exitCode === null && !child.signalCode) child.kill();
-    await stopped;
-    await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  }
+  });
 }
 
 test("bookmark roles isolate environments, observer, collections and DDL", {
   skip: !binary, timeout: 60000,
 }, async () => {
-  await withServer(async principals => {
+  await withBookmarkRoles(async principals => {
     assert.equal(principals.length, 6);
     for (const { client, db, readOnly } of principals) {
       const records = client.db(db).collection(collection);
@@ -131,4 +142,97 @@ test("bookmark roles isolate environments, observer, collections and DDL", {
       assert.equal(await observer.client.db(db).collection(collection).findOne({ _id: insertedId }), null);
     }
   });
+});
+
+// All three deployments use the same synthetic database and role names. Only
+// the intended host can authenticate the application or maintenance password.
+async function isolatedTrial(remaining, run, ready = []) {
+  if (!remaining) return run(ready);
+  await withServer(async (bootstrap, connect) => {
+    const db = "synthetic_site";
+    const roles = webRoles(db);
+    for (const { resource } of roles.runtime) await bootstrap.db(db).createCollection(resource.collection);
+    const credentials = {};
+    for (const [role, privileges] of Object.entries(roles)) {
+      const pwd = secret();
+      credentials[role] = pwd;
+      await bootstrap.db("admin").command({ createRole: role, privileges, roles: [] });
+      await bootstrap.db("admin").command({ createUser: role, pwd, roles: [role] });
+    }
+    await bootstrap.close();
+    const trial = { db, connect, credentials };
+    return isolatedTrial(remaining - 1, run, [...ready, trial]);
+  });
+}
+
+async function verifyWebRoles({ db, connect, credentials }) {
+  const maintainer = connect("maintenance", credentials.maintenance);
+  const runtime = connect("runtime", credentials.runtime, {
+    ...mongoPoolOptions("", "2"),
+    serverApi: { version: "1", strict: true, deprecationErrors: true },
+  });
+  let open = 0, peak = 0;
+  runtime.on("connectionCreated", () => { peak = Math.max(peak, ++open); });
+  runtime.on("connectionClosed", () => { open--; });
+  const site = runtime.db(db);
+  await assert.rejects(ensureWebIndex(site, "email"), /Required index unavailable/);
+  for (const { collection, key, options } of siteIndexes) {
+    const target = maintainer.db(db).collection(collection);
+    await target.createIndex(key, options);
+    await denied(target.findOne({}));
+    await denied(target.insertOne({}));
+    await denied(site.collection(collection).createIndex({ other: 1 }));
+    await denied(site.collection(collection).drop());
+  }
+  await denied(maintainer.db(db).collection("projects").createIndex({ other: 1 }));
+  await maintainer.close();
+  await Promise.all(siteIndexes.map(index => ensureIndexSpec(site, index)));
+  const who = { email: "synthetic@example.invalid" };
+  const people = site.collection("people");
+  await people.insertOne({ ...who });
+  await assert.rejects(people.insertOne({ ...who }), { code: 11000 });
+  assert.equal((await people.updateOne(who, { $set: { state: "review" } })).matchedCount, 1);
+  assert.equal((await people.deleteOne(who)).deletedCount, 1);
+  await site.collection("admin_audit").insertOne({ event: "trial" });
+  await denied(site.collection("admin_audit").findOne({}));
+  await denied(site.collection("admin_audit").deleteMany({}));
+  await denied(site.collection("workspace_daily_updates").insertOne({}));
+  await denied(site.collection("unrelated").findOne({}));
+  await denied(runtime.db("other").collection("people").findOne({}));
+  const time = new Date();
+  const results = await Promise.all(Array.from({ length: 20 }, () =>
+    allowRequest(site, "trial", { limit: 3, windowSec: 60, now: () => time })));
+  assert.equal(results.filter(r => r.allowed).length, 3);
+  assert.ok(peak > 0 && peak <= 2);
+  await runtime.close();
+  assert.equal(open, 0);
+  // usersInfo is outside Stable API v1. Require an authorization denial even
+  // without API strictness, using the same restricted account.
+  const probe = connect("runtime", credentials.runtime);
+  await denied(probe.db("admin").command({ usersInfo: 1 }));
+  await probe.close();
+}
+
+test("three independent servers reject foreign credentials and separate index maintenance", {
+  skip: !binary, timeout: 120000,
+}, async () => {
+  const old = process.env.MONGODB_INDEX_MODE;
+  process.env.MONGODB_INDEX_MODE = "verify";
+  try {
+    await isolatedTrial(3, async trials => {
+      for (const trial of trials) {
+        for (const other of trials.filter(entry => entry !== trial)) {
+          for (const [role, password] of Object.entries(other.credentials)) {
+            const wrong = trial.connect(role, password);
+            await assert.rejects(wrong.connect(), { code: 18 });
+            await wrong.close();
+          }
+        }
+        await verifyWebRoles(trial);
+      }
+    });
+  } finally {
+    if (old === undefined) delete process.env.MONGODB_INDEX_MODE;
+    else process.env.MONGODB_INDEX_MODE = old;
+  }
 });

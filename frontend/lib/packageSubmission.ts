@@ -1,3 +1,4 @@
+import { ensureWebIndex } from "./webIndexes.ts";
 import type { Db, ObjectId } from "mongodb";
 import { packageSubmissionSchema, type PackageSubmissionInput } from "./packageSchema.ts";
 
@@ -72,8 +73,5 @@ export async function submitPackage(
  * legacy and member-created packages, which have none, are exempt.
  */
 export async function ensurePackageIndexes(db: Db): Promise<void> {
-  await db.collection("packages").createIndex(
-    { submittedBy: 1, title: 1 },
-    { unique: true, partialFilterExpression: { submittedBy: { $exists: true } } }
-  );
+  await ensureWebIndex(db, "packages");
 }
