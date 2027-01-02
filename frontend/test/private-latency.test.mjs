@@ -1,3 +1,4 @@
+import { settleFixture } from './recovery-receipt.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bookmarkRead, meteredCall } from './private-latency.mjs'
@@ -59,4 +60,39 @@ test('one synthetic charge per request, with no silent retry after an ambiguous 
     assert.deepEqual(p.releases, [true])
     assert.equal(p.calls.length, rows.length + 2)
   }
+})
+
+const digest = 'c'.repeat(64)
+const settle = p => settleFixture(p, digest, id, 200)
+test('fixed operation binds the original request and checks current role', async () => {
+  for (const verdict of ['settled','confirmed','pending','denied','limited','conflict']) {
+    const p = session([allowed, [{ verdict }]])
+    assert.equal(await settle(p), verdict)
+    assert.equal(p.calls[0][1][1], 'sdv_access_client')
+    assert.deepEqual(p.calls[1][1], [digest, id, 200])
+    assert.deepEqual(p.releases, [false])
+  }
+})
+
+test('rejects malformed inputs before borrowing a session', async () => {
+  const p = session([])
+  await assert.rejects(settleFixture(p, digest, id, 201))
+  await assert.rejects(settleFixture(p, digest, '', 200))
+  await assert.rejects(settleFixture(p, [digest], id, 200))
+  assert.equal(p.calls.length, 0)
+})
+
+test('missing, ambiguous and interrupted outcomes discard the connection', async () => {
+  for (const reply of [[], [{ verdict: 'unknown' }], new Error('disconnect')]) {
+    const p = session([allowed, reply])
+    await assert.rejects(settle(p))
+    assert.deepEqual(p.releases, [true])
+    assert.equal(p.calls.length, 2)
+  }
+})
+test('recovery rejects the wrong writer before modifying data', async () => {
+  const p = session([[{ allowed: false }]])
+  await assert.rejects(settle(p))
+  assert.equal(p.calls.length, 1)
+  assert.deepEqual(p.releases, [true])
 })
