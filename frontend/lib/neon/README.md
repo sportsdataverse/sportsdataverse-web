@@ -142,3 +142,7 @@ Use this check only before activation. After the first schema, data or
 login is introduced, require a separate active-state review. Check trusted
 sources, administrator access, backups and actual application bindings
 outside SQL. Never use a production credential in these tests.
+
+### Enrollment in the disposable bookmark schema
+
+Use a fresh synthetic schema. The replacement for the old two-argument lookup requires the server session generation as its third argument and locks the matching verified owner for the transaction. Every roster change invalidates earlier sessions. Missing generations fail closed on PostgreSQL. Only the synthetic issuer in the local test is wired for this exercise. Do not deploy the fixture issuer or enable the staged store for real traffic. Follow the [pilot procedure](../../scripts/bookmark-pilot.md) for withdrawals and restores.
