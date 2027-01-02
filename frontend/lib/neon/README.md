@@ -39,3 +39,23 @@ Use only the site client. The test verifies rollback, owner isolation, duplicate
 saves and erasure. A synthetic erasure marker remains after success.
 Discard the test database after the run. A successful reconnect does not
 establish provider failover, replication durability or recovery time.
+
+### Private latency checks
+
+Run `node --test test/private-latency.test.mjs` from frontend for offline tests.
+Use `./test/private-latency.mjs` only from an isolated test runner with dedicated,
+verified TLS pools and synthetic rows. Pin each pool to its own private writer
+and check the cluster identity before connecting. Use the role and database
+names from the connection test. Do not point these checks at a production pool.
+
+Call `bookmarkRead(pool, actor, id)` for an existing saved query and use the
+separate metering login for `meteredCall(pool, digest, requestId)`. Use an
+isolated meter fixture with a unique request ID per call. This covers the
+database portion of a successful charge. Reconcile committed IDs after an
+interruption before retrying anything.
+
+Measure local pooled calls independently from Worker round trips. Discard
+failed connections and include errors in the availability count. Report
+successful latency percentiles separately. Scheduled Workers can run in
+different locations, so record the sample window and a no-database baseline.
+A planned writer change does not establish zone-level recovery.
