@@ -24,3 +24,26 @@ test("documented rehearsal holds on technical and process evidence separately", 
   }
   assert.throws(() => migrationCheck({ ...sample, email: "private" }));
 });
+
+test("a report cannot relax the recovery targets or substitute totals for reconciled changes", () => {
+  const sample = fixture();
+  sample.controls.independentReview = true;
+  sample.drill.reverseSyncTested = true;
+  sample.drill.elapsedSeconds = 900;
+  assert.equal(migrationCheck(sample).status, "REVIEW");
+  const hold = (change: object) => {
+    const report = migrationCheck({ ...sample, ...change });
+    assert.equal(report.status, "HOLD");
+    assert.equal(report.cutoverAuthorized, false);
+  };
+  hold({ drill: { ...sample.drill, timeTargetSeconds: 901 } });
+  hold({ drill: { ...sample.drill, elapsedSeconds: 901 } });
+  hold({ drill: { ...sample.drill, recoveryTargetSeconds: 1, recoveryPointSeconds: 1 } });
+  hold({ receipts: undefined });
+  hold({ receipts: { ...sample.receipts, acknowledged: 0, matched: 0 } });
+  hold({ receipts: { ...sample.receipts, matched: 39 } });
+  for (const key of ["missing", "changed", "unexpected", "pending", "duplicates"]) {
+    hold({ receipts: { ...sample.receipts, [key]: 1 } });
+  }
+  assert.throws(() => migrationCheck({ ...sample, receipts: { ...sample.receipts, raw: [] } }));
+});

@@ -14,6 +14,10 @@ From frontend run `node --experimental-strip-types scripts/migration-check.mjs r
     "recoveryPointSeconds": 0, "recoveryTargetSeconds": 0,
     "elapsedSeconds": 540, "timeTargetSeconds": 900
   },
+  "receipts": {
+    "acknowledged": 40, "matched": 40, "missing": 0, "changed": 0,
+    "unexpected": 0, "pending": 0, "duplicates": 0
+  },
   "controls": {
     "isolatedTarget": true, "scopedCredentials": true, "encryptionVerified": true,
     "authorizationParity": true, "deletionReplayed": true, "monitoringTested": true,
@@ -22,7 +26,7 @@ From frontend run `node --experimental-strip-types scripts/migration-check.mjs r
 }
 ```
 
-Use the age of lost writes and elapsed time to verified service against pre-agreed maximums. Compare server and driver versions, index options, validators, uniqueness and expiration separately. Test rollback after new writes using a reverse synchronization drill before marking that flag.
+Require zero lost acknowledged changes and verified recovery within 900 seconds. Start timing before retrieval and fencing, and include replay and restricted application checks. Match each original acknowledgment to its effect in the restored store. Count confirmed retries of the same operation only once. Distinct changes may affect the same record. Record each discrepancy separately, including unexpected effects. Empty or missing receipt evidence keeps the drill on hold. Compare server and driver versions, index options, validators, uniqueness and expiration separately. Test rollback after new writes using a reverse synchronization drill before marking that flag.
 
 An independent reviewer should inspect the evidence for each control. Confirm separation from other environments, temporary least-privilege roles, transport and storage encryption, allowed and denied operations by role, replay of deletions since backup, working alerts, and a disposal owner and deadline for every temporary copy. Keep evidence in restricted storage outside the repository. Mark unverified controls false.
 
