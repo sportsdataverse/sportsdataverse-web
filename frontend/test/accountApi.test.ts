@@ -235,3 +235,23 @@ test('reportSignIn: one best-effort row for sdv-db, the browser named; never thr
   await reportSignIn({ owner: 'gh:octo', method: 'github', ok: true }, undefined, {}, r.fetchImpl); // not configured
   assert.equal(r.calls.length, 2);
 });
+
+test('signup accepts aliases and returns safe, actionable retry and denial messages', async () => {
+  const email = 'reader+stats@dept.relay.example';
+  for (const status of [422, 429, 202]) {
+    const { calls, fetchImpl } = recorder(status, { detail: 'internal screening result', email }, { 'retry-after': '30' });
+    const res = await accountPost(req({ email }), '/v1/auth/register', ['email'], '192.0.2.1', ON, fetchImpl);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { email });
+    assert.equal(res.status, status);
+    const reply = await res.json();
+    assert.equal(reply.ok, status === 202);
+    assert.doesNotMatch(reply.message, /internal screening|relay\.example|password/i);
+    if (status === 422) assert.match(reply.message, /email address/i);
+    if (status === 429) {
+      assert.match(reply.message, /try again/i);
+      assert.equal(res.headers.get('retry-after'), '30');
+    }
+    if (status === 202) assert.match(reply.message, /if this address can receive mail/i);
+  }
+});

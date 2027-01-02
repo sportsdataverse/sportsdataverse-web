@@ -4,18 +4,19 @@
 param([Parameter(Mandatory)][string] $ScratchRoot)
 $ErrorActionPreference = 'Stop'
 
-function Write-SampleScores([int] $Count) {
+function Write-SampleScores([int] $Count, [int] $Day = 0) {
     # Import the download as a library, never invoke its HTTP entry point.
     @'
 from pathlib import Path
 from scores import refresh
 import sys
 
-rows = [dict(game_date=f"2025-03-0{i}", away_display_name="New, North",
-             away_score=40+i, home_display_name="Aces", home_score=50+i)
+offset = int(sys.argv[2])
+rows = [dict(game_date=f"2025-03-{i+offset:02}", away_display_name="New, North",
+             away_score=40+i, home_display_name="Aces", home_score=50+i+offset)
         for i in range(1, 4)]
 refresh(rows[:int(sys.argv[1])], Path("sdv-scores.csv"))
-'@ | python - $Count
+'@ | python - $Count $Day
     if ($LASTEXITCODE) { throw 'Could not replace the sample CSV.' }
 }
 
@@ -68,17 +69,24 @@ try {
     $summary.Range('A2').Formula = '=ROWS(Scores[game_date])'
     $wb.SaveAs($book, 51)
     $wb.Close($false)
-    $wb = $app.Workbooks.Open($book)
-    $summary = $wb.Worksheets.Item('Summary')
-    foreach ($count in 1, 2) {
-        Write-SampleScores $count
+    $wb = $app.Workbooks.Open($book, 0)
+    $samples = @(
+        @{ day = 1; rows = 1; total = 51 }
+        @{ day = 2; rows = 2; total = 105 }
+    )
+    foreach ($sample in $samples) {
+        Write-SampleScores $sample.rows ($sample.day - 1)
         $wb.RefreshAll()
         $app.CalculateUntilAsyncQueriesDone()
         $app.Calculate()
+        $wb.Save()
+        $wb.Close($false)
+        $wb = $app.Workbooks.Open($book, 0)
+        $summary = $wb.Worksheets.Item('Summary')
         $table = $wb.Worksheets.Item('Results').ListObjects.Item('Scores')
         $total = $summary.Range('A1').Value2
         $rows = $summary.Range('A2').Value2
-        if ($table.ListRows.Count -ne $count -or $rows -ne $count -or $total -ne (50*$count + $count*($count+1)/2)) {
+        if ($table.ListRows.Count -ne $sample.rows -or $rows -ne $sample.rows -or $total -ne $sample.total) {
             throw 'The refreshed table or formula results were stale.'
         }
         if ($summary.Range('A1').Formula -ne '=SUM(Scores[home_score])' -or
@@ -86,9 +94,10 @@ try {
         if ($table.ListColumns.Item('away_display_name').DataBodyRange.Cells.Item(1,1).Value2 -ne 'New, North') {
             throw 'Quoted CSV field was lost.'
         }
-        Write-Output "Refreshed $rows row(s), total $total, formulas intact."
+        $day = [datetime]::FromOADate($table.ListColumns.Item('game_date').DataBodyRange.Cells.Item(1,1).Value2)
+        if ($day -ne [datetime]::new(2025, 3, $sample.day)) { throw 'The persisted game date was stale.' }
+        Write-Output "Reopened simulated day $($sample.day) with $rows row(s), total $total, formulas intact."
     }
-    $wb.Save()
 } finally {
     try {
         if ($wb) { $wb.Close($false) }
