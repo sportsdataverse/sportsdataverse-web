@@ -4,7 +4,10 @@ import { isDeepStrictEqual } from "node:util";
 import { Pool } from "pg";
 import { z } from "zod";
 import { bookmarkSchema, type BookmarkDoc } from "../lib/platform/schemas.ts";
+import { mappedId } from "../lib/neon/bookmarkLinks.ts";
 import { siteStore } from "../lib/neon/site.ts";
+
+export { mappedId };
 
 const identity = z.object({
   _id: z.string().regex(/^[0-9a-f]{24}$/),
@@ -22,12 +25,6 @@ const change = z.discriminatedUnion("op", [
   z.object({ at: z.number().int(), op: z.literal("delete"), row: identity.strict() }).strict(),
 ]);
 export type Change = z.infer<typeof change>;
-
-// A reversible namespace for the 12-byte ObjectId in the staging UUID column.
-export function mappedId(id: string) {
-  if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("Invalid bookmark identifier");
-  return `00000000-${id.slice(0, 4)}-${id.slice(4, 8)}-${id.slice(8, 12)}-${id.slice(12)}`;
-}
 
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function valid(ok: boolean): asserts ok {
