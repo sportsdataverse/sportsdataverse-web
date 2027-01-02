@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { MongoClient } from "mongodb";
 import { mongoPoolOptions } from "../lib/mongoPoolOptions.ts";
 
-const uri = "mongodb://unused.invalid/";
+const uri = "mongodb://127.0.0.1:27017/";
 const defaults = {
   maxPoolSize: 5, minPoolSize: 0, maxConnecting: 1,
   maxIdleTimeMS: 60_000, waitQueueTimeoutMS: 5_000,
@@ -38,7 +38,10 @@ let bundle = 0;
 function mockConnections(t: TestContext) {
   const previous = process.env;
   process.env = { ...previous, MONGODB_URI: uri, DB_NAME: "offline" + bundle, MONGODB_MAX_POOL_SIZE: "3" };
-  delete process.env.MONGODB_DNS_SERVERS;
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith("SDV_ATLAS_") || name.startsWith("VERCEL") || name === "MONGODB_DNS_SERVERS")
+      delete process.env[name];
+  }
   t.after(() => { process.env = previous; });
   const connect = t.mock.method(MongoClient.prototype, "connect", async function (this: MongoClient) { return this; });
   const close = t.mock.method(MongoClient.prototype, "close", async () => {});
@@ -70,7 +73,7 @@ test("a different database, URI or effective cap cannot reuse the previous conne
   const other = await (await load()).connectToDatabase();
   assert.equal(other.db.databaseName, "other");
   process.env.DB_NAME = db;
-  process.env.MONGODB_URI = "mongodb://other.invalid/";
+  process.env.MONGODB_URI = "mongodb://127.0.0.1:27018/";
   const host = await (await load()).connectToDatabase();
   process.env.MONGODB_URI = uri;
   process.env.MONGODB_MAX_POOL_SIZE = "2";
