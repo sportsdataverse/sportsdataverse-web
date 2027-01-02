@@ -41,3 +41,26 @@ test("reconnect denial alone cannot establish retirement", async () => {
   existing = failure("ECONNRESET");
   assert.equal((await check()).denied, false);
 });
+
+test("Atlas read denials count on retained sockets only and never expose the namespace", async () => {
+  let existing = ok, reconnect = ok;
+  const check = await observeRetirement({
+    retained: () => existing(), fresh: () => reconnect(), replacement: ok,
+  });
+  const denied = (action, codeName = "AtlasError") => async () => {
+    const message = "user is not allowed to do action [" + action + "] on [private.collection]";
+    throw Object.assign(new Error(message), { code: 8000, codeName });
+  };
+  for (const action of ["find", "listIndexes"]) {
+    existing = reconnect = denied(action);
+    assert.equal((await check()).denied, false);
+    reconnect = failure(18);
+    const result = await check();
+    assert.equal(result.denied, true);
+    assert.ok(!JSON.stringify(result).includes("private"));
+  }
+  for (const other of [denied("insert"), denied("find", "Other"), failure(8000)]) {
+    existing = other;
+    assert.equal((await check()).existing, "unknown");
+  }
+});

@@ -9,6 +9,13 @@ async function probe(read) {
         /^bad auth : Authentication failed\.?$/i.test(error.message))) return "authentication";
     if (error?.code === 8000 && error.codeName === "AtlasError" &&
         /^cannot find user\b[^\r\n]{1,256}\breload\.?$/i.test(error.message)) return "removed";
+    // After the first user-cache reload, Atlas can report a read-specific
+    // permission denial on the same socket. Never accept this for reconnects.
+    if (error?.code === 8000 && error.codeName === "AtlasError" &&
+        typeof error.message === "string" &&
+        /^user is not allowed to do action \[(?:find|listIndexes)\] on \[[^\r\n\]]{1,256}\]\.?$/i.test(error.message)) {
+      return "permission";
+    }
     if (error?.code === 13) return "permission";
     return "unknown";
   }
