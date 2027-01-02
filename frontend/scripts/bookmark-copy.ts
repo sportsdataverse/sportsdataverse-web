@@ -71,9 +71,11 @@ function prefix(plan: ReturnType<typeof prepareCopy>, cursor: number) {
   return digest(plan.journal.slice(0, Math.max(0, cursor - (plan.actions.length - plan.journal.length))));
 }
 
-export function localPool(role: "bookmark_trial" | "sdv_site_client") {
-  const port = Number(process.env.BOOKMARK_TRIAL_PORT);
-  const password = process.env[role === "bookmark_trial" ? "BOOKMARK_TRIAL_OWNER" : "BOOKMARK_TRIAL_SITE"];
+export function localPool(role: "bookmark_trial" | "sdv_site_client", peer = false) {
+  const prefix = peer ? "BOOKMARK_TRIAL_PEER_" : "BOOKMARK_TRIAL_";
+  const port = Number(process.env[prefix + "PORT"]);
+  const password = process.env[prefix + (role === "bookmark_trial" ? "OWNER" : "SITE")];
+  if (peer) valid(port !== Number(process.env.BOOKMARK_TRIAL_PORT));
   if (process.env.NODE_ENV !== "test" || process.env.BOOKMARK_TRIAL_RUN !== "local" || process.env.VERCEL || !password ||
       !Number.isInteger(port) || port < 1024 || port > 65535) {
     throw new Error("Isolated bookmark trial required");
